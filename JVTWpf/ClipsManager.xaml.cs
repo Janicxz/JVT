@@ -35,6 +35,7 @@ namespace JVTWpf
         private readonly ExportPresets presets;
         private bool applyingPreset;
         private bool exporting;
+        internal Func<string, Task> QueueRecording { get; set; }
         private bool applyingEncoder;
         private bool probing = true;
         private bool cpuReady = true; // Software is the default until detection reports otherwise.
@@ -57,6 +58,9 @@ namespace JVTWpf
             Closing += (sender, args) => { if (exporting) args.Cancel = true; };
             dataGridClips.Unloaded += DataGridClips_Unloaded;
             dataGridClips.ItemsSource = videoClips;
+            dataGridClips.AllowDrop = true;
+            dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDragOverEvent, new System.Windows.DragEventHandler(RecordingDragOver), true);
+            dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDropEvent, new System.Windows.DragEventHandler(RecordingDrop), true);
             buttonEncode.Click += ButtonEncode_Click;
             dataGridContextDelete.Click += DataGridContextDelete_Click;
             buttonClearClips.Click += ButtonClearClips_Click;
@@ -193,6 +197,33 @@ namespace JVTWpf
                 return null;
             }
             throw new InvalidOperationException(chosen.Label + " cannot be used. Choose a working encoder or enable CPU fallback, if available. " + chosen.Detail);
+        }
+
+        private void RecordingDragOver(object sender, System.Windows.DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)) return;
+            var paths = e.Data.GetData(System.Windows.DataFormats.FileDrop) as string[];
+            e.Effects = QueueRecording != null && !exporting && paths != null && paths.Any(RecentRecordings.Supported)
+                ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private async void RecordingDrop(object sender, System.Windows.DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)) return;
+            e.Handled = true;
+            if (QueueRecording == null || exporting) return;
+            var paths = e.Data.GetData(System.Windows.DataFormats.FileDrop) as string[];
+            if (paths == null) return;
+            foreach (var path in paths.Where(RecentRecordings.Supported).Take(20))
+            {
+                try { await QueueRecording(path).ConfigureAwait(false); }
+                catch (Exception ex)
+                {
+                    await Dispatcher.InvokeAsync(() => presetStatus.Text = ex.Message).Task.ConfigureAwait(false);
+                    return;
+                }
+            }
         }
 
         private void DataGridContextDelete_Click(object sender, RoutedEventArgs e)

@@ -1,0 +1,58 @@
+<Window x:Class="JVTWpf.RecentRecordingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="JVT · Recent recordings" Width="870" Height="525" MinWidth="670" MinHeight="395"
+        Background="#FAFBFD" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Recent recordings" FontSize="26" FontWeight="SemiBold" Foreground="#172033"/>
+            <TextBlock Text="Open the newest clip or drag a recording into the Clip Manager to queue the full clip."
+                       Foreground="#475569" Margin="0,3,0,13" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Border Grid.Row="1" Background="#EEF2F7" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,0,12">
+            <StackPanel>
+                <DockPanel LastChildFill="True">
+                    <TextBlock DockPanel.Dock="Left" Text="Recording folders" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button DockPanel.Dock="Right" Content="Remove" Click="RemoveFolder" Padding="9,3" Margin="6,0,0,0"/>
+                    <Button DockPanel.Dock="Right" Content="Add folder…" Click="AddFolder" Padding="9,3" Margin="6,0,0,0"/>
+                    <ComboBox x:Name="folderPicker" MinWidth="160" ToolTip="Folders checked for finished recordings"/>
+                </DockPanel>
+                <CheckBox x:Name="loadOnStartup" Content="Load the newest finished recording at startup" Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+        <ListView Grid.Row="2" x:Name="recordingList" ItemsSource="{Binding}" SelectionMode="Single"
+                  ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
+                  VirtualizingPanel.VirtualizationMode="Recycling" MouseDoubleClick="OpenDoubleClick"
+                  PreviewMouseLeftButtonDown="RememberDrag" PreviewMouseMove="DragRecording">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="Preview" Width="140">
+                        <GridViewColumn.CellTemplate><DataTemplate>
+                            <Border Width="122" Height="68" Margin="0,3" CornerRadius="4" Background="#172033"
+                                    Loaded="RowLoaded" DataContextChanged="RowChanged">
+                                <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                            </Border>
+                        </DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="Recording" Width="320">
+                        <GridViewColumn.CellTemplate><DataTemplate>
+                            <TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                        </DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="Modified" Width="164" DisplayMemberBinding="{Binding Recorded}"/>
+                    <GridViewColumn Header="Duration" Width="90" DisplayMemberBinding="{Binding Length}"/>
+                </GridView>
+            </ListView.View>
+        </ListView>
+        <DockPanel Grid.Row="3" Margin="0,12,0,0" LastChildFill="True">
+            <Button DockPanel.Dock="Right" Content="Open selected" Click="OpenSelected" Padding="12,5" Margin="8,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="Queue full clip" Click="QueueSelected" Padding="12,5" Margin="8,0,0,0"/>
+            <Button DockPanel.Dock="Right" Content="Refresh" Click="RefreshClicked" Padding="12,5" Margin="8,0,0,0"/>
+            <TextBlock x:Name="status" Text="Looking for recordings…" TextWrapping="Wrap" Foreground="#475569" VerticalAlignment="Center"/>
+        </DockPanel>
+    </Grid>
+</Window>

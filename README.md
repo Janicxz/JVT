@@ -13,6 +13,12 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
 
+## Recent recordings
+
+Open **Recent recordings…** and add the folders where OBS, NVIDIA, Steam, or another recorder saves regular video files. You can add multiple folders. JVT shows the newest finished recordings first, skips files still being written, and refreshes the list when folders change. Thumbnails load for visible rows; put `ffprobe.exe` beside `ffmpeg.exe` to see durations and queue full recordings.
+
+Press **Ctrl+R** or click **Load newest** to open the newest finished recording. You can also enable startup loading in the browser. Double-click a row to open it, or use **Queue full clip** or drag the row into an open Clip Manager to queue the entire recording without changing the source.
+
 ## Export presets and quick export
 
 Choose **Fast / lossless**, **Discord Free**, **Discord Nitro Basic**, **Discord Nitro**, **High quality**, or **Custom** in the Clip Manager. Change resolution, FPS, bitrate, codec or cap and select **Save preset** to keep your changes. JVT remembers the last selected preset and shows the effective export settings below the controls.
