@@ -18,3 +18,5 @@ The solution configuration is named `AnyCPU`, but the editor is intentionally co
 - Start the app from a different working directory to catch install-path regressions. Use `JVTWpf.exe --check-ffmpeg` for a non-interactive check of native playback loading and encoder-path resolution: exit code `0` means both passed; `2` means FFmpeg setup failed.
 - Open a small local MP4, seek, mark two clips, and export them in software mode. Verify the individual clips and merged output open and have audio.
 - Replace the playback folder with only newer shared DLLs. The app should show the setup error instead of opening with a broken player. Then put the original DLLs back, keep the newer standalone encoder, and retest.
+
+Windows CI also exercises capped and unlimited exports, exact byte limits, retries, preservation of an existing output, and copying the selected output path.

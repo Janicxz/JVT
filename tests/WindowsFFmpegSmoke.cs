@@ -1,9 +1,12 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 using JVTWpf;
 using Unosquare.FFME;
@@ -38,7 +41,6 @@ internal static class WindowsFFmpegSmoke
             if (!ready) throw new Exception("JVT playback never reached MediaReady for the test MP4.");
             Console.WriteLine("The JVT window opened the test clip and reached MediaReady.");
             window.Close();
-            app.Shutdown();
 
             var clips = new ObservableCollection<VideoClip>();
             for (int i = 1; i <= 2; i++)
@@ -47,7 +49,22 @@ internal static class WindowsFFmpegSmoke
                     Volume = 100, HasAudio = true, Merge = true, Encode = true });
             var encoderType = typeof(VideoClip).Assembly.GetType("JVTWpf.FFmpegEncoder", true);
             var encoder = Activator.CreateInstance(encoderType, new object[] { clips });
-            encoderType.GetMethod("Encode").Invoke(encoder, new object[] { 320, 240, 1000, 24, false });
+            var encode = encoderType.GetMethod("Encode");
+            var unlimited = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L });
+            if (unlimited.Count != 3) throw new Exception("Unlimited export did not return all 3 outputs.");
+            const long limit = 60000;
+            var results = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, limit });
+            if (results.Count != 3) throw new Exception("Capped export did not return all 3 outputs.");
+            foreach (var result in results)
+            {
+                var type = result.GetType();
+                var path = (string)type.GetProperty("Path").GetValue(result);
+                long bytes = (long)type.GetProperty("Bytes").GetValue(result);
+                if (bytes != new FileInfo(path).Length || bytes > limit)
+                    throw new Exception("Recorded size did not match the output or exceeded the cap: " + path);
+            }
+            TestVerifiedRetries(typeof(VideoClip).Assembly);
+            TestCopyPath(typeof(VideoClip).Assembly, results);
 
             foreach (var name in new[] { "segment-1.mp4", "segment-2.mp4", "segment-1.mp4_merged.mp4" })
             {
@@ -64,8 +81,69 @@ internal static class WindowsFFmpegSmoke
                 }
             }
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
+            app.Shutdown();
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    private static void TestVerifiedRetries(Assembly assembly)
+    {
+        var method = assembly.GetType("JVTWpf.VerifiedExport", true).GetMethod("Write",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        string directory = Path.Combine(Path.GetTempPath(), "jvt-retry-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string output = Path.Combine(directory, "retry.mp4");
+        try
+        {
+            var rates = new List<int>();
+            Action<string, int, int> retry = (temp, video, audio) =>
+            {
+                rates.Add(video);
+                File.WriteAllBytes(temp, new byte[rates.Count == 1 ? 1800 : 1000]);
+            };
+            var result = method.Invoke(null, new object[] { output, true, 1000L, 0.02, 250, 96, retry });
+            if (rates.Count != 2 || rates[1] >= rates[0] || new FileInfo(output).Length != 1000 ||
+                (int)result.GetType().GetProperty("Attempts").GetValue(result) != 2)
+                throw new Exception("Retry did not lower the bitrate or honor the exact byte limit.");
+
+            File.WriteAllText(output, "previous good output");
+            int attempts = 0;
+            Action<string, int, int> oversized = (temp, video, audio) =>
+            {
+                attempts++;
+                File.WriteAllBytes(temp, new byte[1500]);
+            };
+            try
+            {
+                method.Invoke(null, new object[] { output, true, 1000L, 0.008, 400, 96, oversized });
+                throw new Exception("Unreachable cap unexpectedly succeeded.");
+            }
+            catch (TargetInvocationException ex)
+            {
+                if (!(ex.InnerException is InvalidOperationException)) throw;
+            }
+            if (attempts < 2 || attempts > 4 || File.ReadAllText(output) != "previous good output" ||
+                Directory.GetFiles(directory).Length != 1)
+                throw new Exception("Failure did not preserve the old output, stop retrying, or clean up its temporary file.");
+            Console.WriteLine("Capped export: retry, exact boundary, and preservation tests passed.");
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    private static void TestCopyPath(Assembly assembly, IList results)
+    {
+        var type = assembly.GetType("JVTWpf.ExportResultsWindow", true);
+        var dialog = (Window)Activator.CreateInstance(type, new object[] { results });
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var list = (ListBox)type.GetField("Outputs", flags).GetValue(dialog);
+        var copy = (Button)type.GetField("CopyPath", flags).GetValue(dialog);
+        list.SelectedIndex = 1;
+        var selected = list.SelectedItem;
+        string expected = (string)selected.GetType().GetProperty("Path").GetValue(selected);
+        copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (Clipboard.GetText() != expected) throw new Exception("Copy output path did not copy the selected output.");
+        dialog.Close();
+        Console.WriteLine("Copy output path copied the selected file to the Windows clipboard.");
     }
 }

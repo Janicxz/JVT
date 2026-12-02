@@ -81,6 +81,8 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FFmpegEncoder.cs" />
+    <Compile Include="VerifiedExport.cs" />
+    <Compile Include="ExportResultsWindow.cs" />
     <Compile Include="UserControlSlider.xaml.cs">
       <DependentUpon>UserControlSlider.xaml</DependentUpon>
     </Compile>

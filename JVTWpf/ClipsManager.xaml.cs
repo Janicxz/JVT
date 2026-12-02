@@ -116,64 +116,44 @@ namespace JVTWpf
                 System.Windows.Forms.MessageBox.Show("Invalid encoder settings detected, canceling encoding.");
                 return;
             }
-            encoder = new FFmpegEncoder(videoClips);
-            Console.WriteLine("Setting encoding values: {0}, {1}, {2}", resW + "x" + resH, bitrate, framerate);
-            encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
-            encoder.OnEncodingFinished += Encoder_OnEncodingFinished;
-            bool hwEncoding = false;
-            this.Dispatcher.Invoke(() =>
+            if (resW <= 0 || resH <= 0 || bitrate <= 0 || framerate <= 0 || maxFileSize < 0)
             {
-                hwEncoding = (bool)checkBoxHardwareAccel.IsChecked;
-                this.TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
-                this.Opacity = 0.4;
-                this.buttonEncode.IsEnabled = false;
-            });
-            if(maxFileSize > 0)
-            {
-                foreach(VideoClip clip in videoClips)
-                {
-                    clip.bitRate = (maxFileSize*8192) / (int)clip.Length.TotalSeconds;
-                    clip.bitRate -= 384; // Take audio bitrate into account
-                    clip.bitRate = clip.bitRate - ((clip.bitRate / 100) * 3);
-                }
+                System.Windows.MessageBox.Show(this, "Use positive export settings and a size limit of zero or more.",
+                    "Invalid export settings", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
             }
+            if (!videoClips.Any(clip => clip.Encode || clip.Merge))
+            {
+                System.Windows.MessageBox.Show(this, "Select a clip to encode or merge.");
+                return;
+            }
+            encoder = new FFmpegEncoder(videoClips);
+            encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
+            bool hwEncoding = checkBoxHardwareAccel.IsChecked == true;
+            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
+            Opacity = 0.4;
+            buttonEncode.IsEnabled = false;
+            List<ExportResult> results = null;
             try
             {
-                await Task.Run(() => encoder.Encode(resW, resH, bitrate, framerate, hwEncoding));
+                long maxBytes = maxFileSize * 1048576L;
+                results = await Task.Run(() => encoder.Encode(resW, resH, bitrate, framerate, hwEncoding, maxBytes));
             }
             catch (Exception ex)
             {
-                encoder.OnEncodingFinished -= Encoder_OnEncodingFinished;
-                encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
-                this.Title = "ClipsManager";
-                this.Opacity = 1.0;
-                this.buttonEncode.IsEnabled = true;
-                this.encodingProgressBar.Value = 0.0;
-                this.TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
                 System.Windows.MessageBox.Show(this, ex.Message, "Encoding failed", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
-
-        private void Encoder_OnEncodingFinished(object sender, EventArgs e)
-        {
-            Console.WriteLine("Event: Encoding finished.");
-            //System.Windows.Forms.MessageBox.Show("Encoding finished! \n" +
-            //    "Encoded clips can be found in " + Environment.CurrentDirectory + "\\videos");
-            DialogResult result = System.Windows.Forms.MessageBox.Show("Encoding finished.\n Open the output folder?", "Encoder message", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-            if (result == System.Windows.Forms.DialogResult.Yes)
+            finally
             {
-                Process.Start(new ProcessStartInfo() { FileName = Environment.CurrentDirectory + "\\videos", UseShellExecute = true, Verb = "open" });
+                encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
+                Title = "ClipsManager";
+                Opacity = 1.0;
+                buttonEncode.IsEnabled = true;
+                encodingProgressBar.Value = 0.0;
+                TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
             }
-            this.Dispatcher.Invoke(() =>
-            {
-                this.Title = "ClipsManager";
-                this.Opacity = 1.0;
-                this.buttonEncode.IsEnabled = true;
-                this.encodingProgressBar.Value = 0.0;
-                this.TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
-            });
-            encoder.OnEncodingFinished -= Encoder_OnEncodingFinished;
-            encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
+            if (results != null && results.Count > 0)
+                new ExportResultsWindow(results) { Owner = this }.ShowDialog();
         }
 
         private void Encoder_OnEncodingProgress(object sender, EncoderProgressEventArgs e)

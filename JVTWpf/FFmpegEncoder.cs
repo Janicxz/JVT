@@ -29,190 +29,95 @@ namespace JVTWpf
     class FFmpegEncoder
     {
         private ObservableCollection<VideoClip> videoClips;
-        public event EventHandler OnEncodingFinished = delegate { };
         public event EventHandler<EncoderProgressEventArgs> OnEncodingProgress = delegate { };
+
         public FFmpegEncoder(ObservableCollection<VideoClip> clipsToEncode)
         {
             videoClips = clipsToEncode;
         }
 
-        public void Encode(int videoWidth, int videoHeight, int videoBitrate, int videoFramerate, bool hwAccel)
+        public List<ExportResult> Encode(int videoWidth, int videoHeight, int videoBitrate,
+            int videoFramerate, bool hwAccel, long maxBytes)
         {
-            // FIXME: finish encoder, add encoding status events.
-            // Encode all the clips
-            //bool keepAspectRatio = true;
-            bool mergeClips = false;
-            string outputFolder = Environment.CurrentDirectory + "\\videos\\";
+            string outputFolder = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "videos"));
             Directory.CreateDirectory(outputFolder);
-            string mergeCommand = "";
-            string mergeConcatCmd = "";
-            int mergeNum = 0;
-            bool hwEncOnly = false;
-
-            //if (hwAccel)
-            //    mergeCommand += "-vsync 0 -hwaccel cuvid -c:v h264_cuvid ";
-            int clipsToEncodeNum = 0;
-            int clipsEncoded = 0;
-            // We need to get the number of clips to encode for the events.
-            bool tmpMerge = false;
-            foreach(VideoClip clip in videoClips)
+            var results = new List<ExportResult>();
+            var merge = videoClips.Where(clip => clip.Merge).ToList();
+            int total = videoClips.Count(clip => clip.Encode) + (merge.Count > 0 ? 1 : 0);
+            string codec = hwAccel ? "-c:v h264_nvenc " : "-c:v libx264 -preset medium ";
+            string scale = string.Format(CultureInfo.InvariantCulture,
+                "-vf scale={0}:{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1 ",
+                videoWidth, videoHeight);
+            foreach (var clip in videoClips.Where(item => item.Encode))
             {
-                if (clip.Encode)
-                    clipsToEncodeNum++;
-                if(clip.Merge)
-                {
-                    if(!tmpMerge)
+                string destination = Path.Combine(outputFolder, clip.OutputName);
+                string input = string.Format(CultureInfo.InvariantCulture, "-ss {0:c} -i \"{1}\" ", clip.Start, clip.filePath);
+                string volume = (clip.Volume / 100d).ToString(CultureInfo.InvariantCulture);
+                if (clip.MergeAudioTracks && clip.HasAudio)
+                    input += "-filter_complex \"[0:a:0]volume=" + volume +
+                        "[a1];[0:a:1][a1]amerge=inputs=2[a]\" -map 0:v:0 -map \"[a]\" ";
+                else if (clip.HasAudio && clip.Volume != 100)
+                    input += "-filter:a \"volume=" + volume + "\" ";
+                TimeSpan duration = clip.End - clip.Start;
+                Report(results.Count, total, 0);
+                results.Add(VerifiedExport.Write(destination, clip.forceOverwrite, maxBytes, duration.TotalSeconds,
+                    videoBitrate, clip.HasAudio ? 384 : 0, (temporary, video, audio) =>
                     {
-                        // Add the final merge clip (if enabled) only once
-                        clipsToEncodeNum++;
-                        tmpMerge = true;
-                    }
-                }
+                        string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
+                        ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
+                            "{0}{1}{2}{3} -r {4} {5} -t {6:c} -y \"{7}\"",
+                            input, codec, scale, RateOptions(video, maxBytes), videoFramerate, audioOptions, duration, temporary));
+                    }));
+                Report(results.Count, total, 100);
             }
-
-            foreach (VideoClip clip in videoClips)
+            if (merge.Count > 0)
             {
-                string inputFilename = clip.filePath;
-                string outputFilename = outputFolder + clip.OutputName;
-                string forceOverwrite = clip.forceOverwrite ? "-y" : "-n";
-                string hwDecoder = "-vsync 0 -hwaccel cuvid -c:v h264_cuvid ";
-                if (clip.bitRate > 0)
-                    videoBitrate = clip.bitRate;
-
-                switch (clip.inputFileCodec)
+                var inputs = new StringBuilder();
+                var silence = new StringBuilder();
+                var streams = new StringBuilder();
+                double seconds = 0;
+                for (int i = 0; i < merge.Count; i++)
                 {
-                 /*   case "h264":
-                        hwDecoder = "-vsync 0 -hwaccel cuvid -c:v h264_cuvid ";
-                        break;
-                      case "vp8":
-                        hwDecoder = "-vsync 0 -hwaccel cuvid -c:v vp8_cuvid ";
-                        break;*/
-                    default:
-                        // DXVA2 doesn't support -resize? so we have to use software cmd for rest, and then hw encode at end.
-                        hwDecoder = " ";
-                        hwEncOnly = true;
-                        Console.WriteLine("using only nvencoder, nvdec disabled");
-                        break;
-                }
-
-                if (clip.Merge)
-                {
-                    // Decode each input file on the gpu decoder or else gpu encoder fails.
-                    /*if (hwAccel)
-                    {
-                        // on clip files we have hardcoded output to h264 so we can hardcode input here to h264
-                        mergeCommand += "-vsync 0 -hwaccel cuvid -c:v h264_cuvid ";
-                        mergeCommand += string.Format("-resize {0}x{1} ", videoWidth, videoHeight);
-                    }*/
-
-                    mergeCommand += string.Format("-i \"{0}\" ", outputFilename);
-                    // add silent audio track if no audio for merging.
-                    mergeConcatCmd += String.Format("[{0}:v:0]", mergeNum); 
-                    if (!clip.HasAudio)
-                    {
-                       // mergeConcatCmd += String.Format("[{0}:v:0]", mergeNum);
-                        mergeConcatCmd += String.Format("[{0}:a]", videoClips.Count); // last stream will be our silent track
-                    }
+                    var clip = merge[i];
+                    var duration = clip.End - clip.Start;
+                    seconds += duration.TotalSeconds;
+                    inputs.AppendFormat("-i \"{0}\" ", Path.Combine(outputFolder, clip.OutputName));
+                    streams.AppendFormat("[{0}:v:0]", i);
+                    if (clip.HasAudio)
+                        streams.AppendFormat("[{0}:a:0]", i);
                     else
                     {
-                        mergeConcatCmd += String.Format("[{0}:a:0]", mergeNum);
-                    }
-                    mergeNum++;
-                    mergeClips = true;
-                }
-
-                float clipVolume = (float)clip.Volume / 100;
-                /*if (clip.MergeAudioTracks) // Dead code, replaced by the command string builder.
-                {
-                    // Merge mic and game audio tracks
-                    if(clip.Encode)
-                    {
-                        // string.Format("-ss {5} -i \"{0}\" -filter_complex \"[0:a:0]volume={8}[a1];[0:a:1][a1]amerge=inputs=2[a]\" -map 0:v:0 -map \"[a]\" -c:v libx264 -preset medium -maxrate {1}K -vf scale={2}x{3},setsar=1 -framerate {4} -ac 2 -c:a aac -b:a 384k -t {6} \"{7}\"", inputFilename, videoBitrate, videoWidth, videoHeight, videoFramerate,clip.Start,clip.End-clip.Start, outputFilename, clipVolume.ToString(CultureInfo.InvariantCulture));
-
-                        string ffmpegCommand = "";
-                        if (hwAccel)
-                            ffmpegCommand += string.Format("-vsync 0 -hwaccel cuvid -c:v h264_cuvid -resize {0}x{1} ", videoWidth, videoHeight);
-                        // Build command string
-                        ffmpegCommand += string.Format("-ss {1} -i \"{0}\" -filter_complex \"[0:a:0]volume={2}[a1];[0:a:1][a1]amerge=inputs=2[a]\" -map 0:v:0 -map \"[a]\" ", inputFilename,clip.Start, clipVolume.ToString(CultureInfo.InvariantCulture));
-                        if (hwAccel)
-                            ffmpegCommand += "-c:v h264_nvenc ";
-                        else
-                            ffmpegCommand += string.Format("-c:v libx264 -preset medium -vf scale={0}x{1},setsar=1 ", videoWidth, videoHeight);
-
-                        ffmpegCommand += string.Format("-b:v {1}K -maxrate {1}K -framerate {4} -ac 2 -c:a aac -b:a 384k -t {6} \"{7}\"", inputFilename, videoBitrate, videoWidth, videoHeight, videoFramerate, clip.Start, clip.End - clip.Start, outputFilename, clipVolume.ToString(CultureInfo.InvariantCulture));
-                        // execute it
-                        Console.WriteLine("Running ffmpeg with merge audio cmd: " + ffmpegCommand);
-                        ffmpegCommandExecute(ffmpegCommand);
+                        silence.AppendFormat(CultureInfo.InvariantCulture,
+                            "anullsrc=r=48000:cl=stereo,atrim=duration={0:0.000000}[silence{1}];",
+                            duration.TotalSeconds, i);
+                        streams.AppendFormat("[silence{0}]", i);
                     }
                 }
-                else
-                {*/
-                string ffmpegCommand = "";
-                // set hw decoder
-                if (hwAccel && !hwEncOnly)
-                {
-                    ffmpegCommand += hwDecoder;
-                    ffmpegCommand += string.Format("-resize {0}x{1} ", videoWidth, videoHeight);
-                }
-
-                // build command string
-                ffmpegCommand += string.Format("-ss {1} -i \"{0}\" ", inputFilename, clip.Start);
-                if (clip.MergeAudioTracks && clip.HasAudio)
-                    ffmpegCommand += string.Format("-filter_complex \"[0:a:0]volume={0}[a1];[0:a:1][a1]amerge=inputs=2[a]\" -map 0:v:0 -map \"[a]\" ", clipVolume.ToString(CultureInfo.InvariantCulture));
-
-                // Hardcode encoder output to h264 mp4 for now.
-                if (hwAccel && !hwEncOnly)
-                    ffmpegCommand += "-c:v h264_nvenc ";
-                else if (hwAccel && hwEncOnly)
-                {
-                    // We did not scale the video before the input here
-                    ffmpegCommand += string.Format("-c:v h264_nvenc -vf scale={0}x{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1 ", videoWidth, videoHeight);
-                }
-                else
-                    ffmpegCommand += string.Format("-c:v libx264 -preset medium -vf scale={0}x{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1 ", videoWidth, videoHeight);
-                ffmpegCommand += string.Format("-b:v {1}K -maxrate {1}K -framerate {4} ", inputFilename, videoBitrate, videoWidth, videoHeight, videoFramerate, clip.Start);
-
-
-                if (clipVolume != 1.0 && !clip.MergeAudioTracks && clip.HasAudio) // adjust volume only if necessary and only if we didn't already adjust it in audio merge.
-                    ffmpegCommand += String.Format("-filter:a \"volume={0}\" ", clipVolume.ToString(CultureInfo.InvariantCulture));
-                ffmpegCommand += String.Format("-ac 2 -c:a aac -b:a 384k -t {0}  {2} \"{1}\"", clip.End - clip.Start, outputFilename, forceOverwrite);
-                if(clip.Encode)
-                {
-                    Console.WriteLine("Running ffmpeg with cmd: " + ffmpegCommand);
-                    OnEncodingProgress(this, new EncoderProgressEventArgs { ClipsEncoded = clipsEncoded, ClipsTotal = clipsToEncodeNum, CurrentClipProcess = 0 });
-                    ffmpegCommandExecute(ffmpegCommand);
-                    clipsEncoded++;
-                    OnEncodingProgress(this, new EncoderProgressEventArgs {ClipsEncoded = clipsEncoded, ClipsTotal = clipsToEncodeNum, CurrentClipProcess = 100 });
-                }
-                //}
+                string format =
+                    "{0}{1}{2} -c:a aac -b:a {3}k -filter_complex \"{4}{5}concat=n={6}:v=1:a=1[outv][outa]\"" +
+                    " -map \"[outv]\" -map \"[outa]\" {7} -y \"{8}\"";
+                string sync = GetVariableFrameRateOption();
+                string destination = Path.Combine(outputFolder, merge[0].OutputName + "_merged.mp4");
+                Report(results.Count, total, 0);
+                results.Add(VerifiedExport.Write(destination, true, maxBytes, seconds, videoBitrate, 192,
+                    (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
+                        format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary))));
+                Report(results.Count, total, 100);
             }
-            if(mergeClips)
-            {
-                //clipsToEncodeNum++; // +1 for merged final clip
-                // Merge all the selected clips together
-                string mergeFilename = String.Format("{0}_merged.mp4", videoClips[0].OutputName);//string mergeFilename = "clips_merged.mp4";
+            return results;
+        }
 
-                mergeCommand += "-f lavfi -t 0.1 -i anullsrc "; // add silent track for no audio files
+        private static string RateOptions(int video, long maxBytes)
+        {
+            return maxBytes == 0
+                ? string.Format(CultureInfo.InvariantCulture, "-b:v {0}k", video)
+                : string.Format(CultureInfo.InvariantCulture, "-b:v {0}k -maxrate {0}k -bufsize {1}k", video, (long)video * 2);
+        }
 
-                if (hwAccel)
-                    mergeCommand += string.Format("-c:v h264_nvenc ");
-                else
-                    mergeCommand += string.Format("-c:v libx264 -preset medium ");
-
-                mergeCommand += string.Format("-b:v {0}K -maxrate {0}K -framerate {1} ", videoBitrate,videoFramerate);
-                // Always override file for merge clip
-                // ffmpeg -i "G:\Programming\repos\JVT\JVTWpf\bin\Debug\videos\1563902695388.mp4" -i "G:\Programming\repos\JVT\JVTWpf\bin\Debug\videos\1566147609312.mp4" -i "G:\Programming\repos\JVT\JVTWpf\bin\Debug\videos\1566100824189.mp4" -f lavfi -t 0.1 -i anullsrc -filter_complex "[0:v:0][3:a][1:v:0][3:a][2:v:0][3:a]concat=n=3:v=1:a=1[outv][outa]" -map "[outv]" -map "[outa]" -vsync 2 -y "G:\Programming\repos\JVT\JVTWpf\bin\Debug\videos\clips_merged.mp4"
-                mergeCommand += string.Format("-filter_complex \"{2}concat=n={0}:v=1:a=1[outv][outa]\" -map \"[outv]\" -map \"[outa]\" {3} -y \"{1}\"", mergeNum, outputFolder + mergeFilename, mergeConcatCmd, GetVariableFrameRateOption());
-                // build command string
-                Console.WriteLine("Running ffmpeg with merge cmd: " + mergeCommand);
-                OnEncodingProgress(this, new EncoderProgressEventArgs { ClipsEncoded = clipsEncoded, ClipsTotal = clipsToEncodeNum, CurrentClipProcess = 0 });
-                ffmpegCommandExecute(mergeCommand);
-                clipsEncoded++;
-                OnEncodingProgress(this, new EncoderProgressEventArgs { ClipsEncoded = clipsEncoded, ClipsTotal = clipsToEncodeNum, CurrentClipProcess = 100 });
-
-            }
-            Console.WriteLine("Encoding finished.");
-            OnEncodingFinished(this, EventArgs.Empty);
+        private void Report(int completed, int total, int progress)
+        {
+            OnEncodingProgress(this, new EncoderProgressEventArgs
+            { ClipsEncoded = completed, ClipsTotal = total, CurrentClipProcess = progress });
         }
 
         private static string GetVariableFrameRateOption()
