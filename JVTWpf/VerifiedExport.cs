@@ -38,8 +38,14 @@ namespace JVTWpf
         internal static ExportResult Write(string path, bool overwrite, long maxBytes, double seconds,
             int requestedVideo, int requestedAudio, Action<string, int, int> encode)
         {
+            return WriteWithAudioTracks(path, overwrite, maxBytes, seconds, requestedVideo, requestedAudio, 1, encode);
+        }
+
+        internal static ExportResult WriteWithAudioTracks(string path, bool overwrite, long maxBytes, double seconds,
+            int requestedVideo, int requestedAudio, int trackCount, Action<string, int, int> encode)
+        {
             path = Path.GetFullPath(path);
-            if (maxBytes < 0 || seconds <= 0 || requestedVideo <= 0 || requestedAudio < 0)
+            if (maxBytes < 0 || seconds <= 0 || requestedVideo <= 0 || requestedAudio < 0 || trackCount < 1)
                 throw new ArgumentOutOfRangeException("export settings", "Duration and video bitrate must be positive.");
             if (!overwrite && File.Exists(path))
                 throw new IOException("An export already exists: " + path);
@@ -50,8 +56,8 @@ namespace JVTWpf
             {
                 double budget = maxBytes * 8d * 0.94 / (1000d * seconds);
                 if (audio > 0)
-                    audio = Math.Min(audio, (int)Math.Max(MinimumAudio, Math.Min(128, budget / 3)));
-                video = Math.Min(video, (int)Math.Max(MinimumVideo, Math.Min(int.MaxValue, budget - audio)));
+                    audio = Math.Min(audio, (int)Math.Max(MinimumAudio, Math.Min(128, budget / (3 * trackCount))));
+                video = Math.Min(video, (int)Math.Max(MinimumVideo, Math.Min(int.MaxValue, budget - audio * trackCount)));
             }
 
             // Use the same volume and extension as the final output to preserve muxer selection and permit atomic publication.

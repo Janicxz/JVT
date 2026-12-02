@@ -56,6 +56,14 @@ Discord’s [published attachment limits](https://support.discord.com/hc/en-us/a
 
 Press **Ctrl+Enter** from the player or Clip Manager, or click **Quick export** to export the queued clips with the displayed settings. Quick export never replaces an existing output. Use **Export…** if you want to approve a replacement.
 
+## Multi-track audio
+
+In Clip Manager, select a clip and choose **Audio mixer…**. JVT lists the recording's audio streams and their layouts. Mute or solo tracks and set their gain from −24 to +12 dB. **Limit peaks** reduces clipping, and **Preview audio** plays up to eight seconds starting at the clip's in-point.
+
+Use **Mix into one stereo track** for sharing and merged videos. **Keep as separate stereo tracks** makes one MP4 audio track per enabled source stream; select a row to audition it. Most players play just one separate audio track at a time. If all tracks are muted or the source has none, the individual clip exports without audio. Mixed or separate tracks use accurate encoding and replace the old Volume and Combine audio tracks settings for that clip. Use **Use legacy settings** to restore those controls.
+
+Mixer settings save with editing sessions. To inspect tracks and generate previews, put `ffprobe.exe` beside the standalone `ffmpeg.exe`.
+
 ## Automatic output filenames
 
 In Clip Manager, select **Output names…** to preview both individual and merged filenames. Enable a template to use `{source}` (recording name), `{index}` (position in the queue), `{date}` (YYYY-MM-DD), `{time}` (local HHmmss), and an optional `{label}`. For example, `{source}-{label}-{index}` with the label `ranked` gives `capture-ranked-01.mp4`.

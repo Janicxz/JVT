@@ -95,6 +95,7 @@ internal static class WindowsFFmpegSmoke
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
             TestOutputNaming(dir, sample);
+            TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
             TestRecentRecordings(dir, sample);
             app.Shutdown();
@@ -290,6 +291,182 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Corrupt presets did not recover to defaults.");
         manager.Close();
         Console.WriteLine("Preset defaults, persistence, invalid input, Ctrl+Enter HEVC export and overwrite refusal passed.");
+    }
+
+    private static void TestAudioMixer(string dir)
+    {
+        const BindingFlags internalInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        string source = Path.Combine(Environment.CurrentDirectory, "Audio mixer sample.mkv");
+        RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=320x240:r=24 -f lavfi -i sine=f=250:r=48000 " +
+            "-f lavfi -i sine=f=1000:r=48000 -filter_complex \"[2:a]pan=stereo|c0=c0|c1=c0[voice]\" " +
+            "-map 0:v:0 -map 1:a:0 -map \"[voice]\" -t 2 -c:v libx264 -c:a aac " +
+            "-metadata:s:a:0 title=\"Game audio\" -metadata:s:a:1 title=\"Voice chat\" \"" + source + "\"");
+        byte[] sourceBytes = File.ReadAllBytes(source);
+        var mixed = FastClip(source, "mixer-mixed.mp4", 0.2, 1.4, false);
+        var separate = FastClip(source, "mixer-separate.mp4", 0.2, 1.4, false);
+        var muted = FastClip(source, "mixer-muted.mp4", 0.2, 1.4, false);
+        var balanced = FastClip(source, "mixer-both.mp4", 0.2, 1.4, false);
+        var clips = new ObservableCollection<VideoClip> { mixed, separate, muted, balanced };
+        var manager = OpenPresetManager(clips, Path.Combine(Environment.CurrentDirectory, "mixer-config", "export-presets.json"));
+        manager.Show();
+        var queue = (DataGrid)manager.FindName("dataGridClips");
+
+        byte[] preview = ApplyAudioMixer(manager, queue, mixed, delegate(Window dialog, AudioMixerRow game, AudioMixerRow voice)
+        {
+            if (game.Name != "Game audio" || game.Layout != "Mono" || voice.Name != "Voice chat" || voice.Layout != "Stereo")
+                throw new Exception("Mixer did not show tagged mono and stereo streams.");
+            game.Solo = true;
+            game.GainDb = -6;
+            voice.Muted = true;
+            CapturePresetWindow(dialog, "jvt-audio-mixer.png");
+        }, true);
+        ApplyAudioMixer(manager, queue, separate, delegate(Window dialog, AudioMixerRow game, AudioMixerRow voice)
+        {
+            ((ComboBox)dialog.FindName("mixMode")).SelectedIndex = 1;
+            game.GainDb = -6;
+        }, false);
+        ApplyAudioMixer(manager, queue, muted, delegate(Window dialog, AudioMixerRow game, AudioMixerRow voice)
+        {
+            game.Muted = true;
+            voice.Muted = true;
+        }, false);
+        ApplyAudioMixer(manager, queue, balanced, delegate(Window dialog, AudioMixerRow game, AudioMixerRow voice)
+        {
+            game.GainDb = -6;
+            voice.GainDb = -6;
+        }, false);
+
+        var clipSettings = typeof(VideoClip).GetProperty("CustomAudio", internalInstance);
+        if (mixed.AudioMixSummary != "Mixed" || separate.AudioMixSummary != "Separate")
+            throw new Exception("Applying mixer settings did not update the clip.");
+        var sessionClip = assembly.GetType("JVTWpf.SessionClip", true);
+        object sessionEntry = sessionClip.GetMethod("FromClip", BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new object[] { separate });
+        var restored = (VideoClip)sessionClip.GetMethod("ToClip", internalInstance).Invoke(sessionEntry, new object[0]);
+        if (restored.AudioMixSummary != "Separate" || clipSettings.GetValue(restored) == null)
+            throw new Exception("Mixer settings did not survive the editing session model.");
+
+        ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+        ((ComboBox)manager.FindName("comboBoxFileSizeMax")).Text = "1";
+        var type = assembly.GetType("JVTWpf.AudioMixer", true);
+        var probe = type.GetMethod("Probe", BindingFlags.Static | BindingFlags.NonPublic);
+        var probeArgs = System.Threading.CancellationToken.None;
+        var export = typeof(ClipsManager).GetMethod("ExportCurrentAsync", internalInstance);
+        separate.Merge = true;
+        var rejected = (Task)export.Invoke(manager, new object[] { true });
+        WaitForDispatcher(() => rejected.IsCompleted);
+        try { rejected.GetAwaiter().GetResult(); throw new Exception("Multi-track merged export was accepted."); }
+        catch (InvalidDataException ex) { if (!ex.Message.Contains("merged videos need one audio track")) throw; }
+        separate.Merge = false;
+
+        var exportTask = (Task)export.Invoke(manager, new object[] { true });
+        WaitForDispatcher(() => exportTask.IsCompleted);
+        exportTask.GetAwaiter().GetResult();
+        var folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        string mixedPath = Path.Combine(folder, mixed.OutputName);
+        string separatePath = Path.Combine(folder, separate.OutputName);
+        string mutedPath = Path.Combine(folder, muted.OutputName);
+        string bothPath = Path.Combine(folder, balanced.OutputName);
+        foreach (var item in new[] { mixedPath, separatePath, mutedPath, bothPath })
+            if (!File.Exists(item) || new FileInfo(item).Length > 1048576L)
+                throw new Exception("Mixer export was missing or exceeded the cap: " + item);
+        if (((Array)probe.Invoke(null, new object[] { mixedPath, probeArgs })).Length != 1 ||
+            ((Array)probe.Invoke(null, new object[] { separatePath, probeArgs })).Length != 2 ||
+            ((Array)probe.Invoke(null, new object[] { mutedPath, probeArgs })).Length != 0 ||
+            ((Array)probe.Invoke(null, new object[] { bothPath, probeArgs })).Length != 1)
+            throw new Exception("Mix, separate track, or video-only export had the wrong audio stream count.");
+
+        string previewPath = Path.Combine(Environment.CurrentDirectory, "mixer-preview.wav");
+        File.WriteAllBytes(previewPath, preview);
+        double previewGame = AudioStrength(ffmpeg, previewPath, 0, 250);
+        double mixedGame = AudioStrength(ffmpeg, mixedPath, 0, 250);
+        if (mixedGame < 100 || Math.Abs(mixedGame / previewGame - 1) > 0.15 ||
+            AudioStrength(ffmpeg, mixedPath, 0, 1000) > mixedGame * 0.06 ||
+            AudioStrength(ffmpeg, separatePath, 0, 250) < 100 ||
+            AudioStrength(ffmpeg, separatePath, 1, 1000) < 100 ||
+            AudioStrength(ffmpeg, bothPath, 0, 250) < 100 ||
+            AudioStrength(ffmpeg, bothPath, 0, 1000) < 100)
+            throw new Exception("Decoded output did not match the preview, mute/solo, or separate settings.");
+        var missing = FastClip(mutedPath, "mixer-missing-track.mp4", 0, 0.8, false);
+        clipSettings.SetValue(missing, clipSettings.GetValue(mixed));
+        clips.Clear();
+        clips.Add(missing);
+        var missingTask = (Task)export.Invoke(manager, new object[] { true });
+        WaitForDispatcher(() => missingTask.IsCompleted);
+        try { missingTask.GetAwaiter().GetResult(); throw new Exception("A missing enabled track was ignored."); }
+        catch (InvalidDataException ex) { if (!ex.Message.Contains("enabled audio track is missing")) throw; }
+        if (File.Exists(Path.Combine(folder, missing.OutputName)) ||
+            !System.Linq.Enumerable.SequenceEqual(sourceBytes, File.ReadAllBytes(source)))
+            throw new Exception("Audio mixing changed the original file or published a missing-track result.");
+        manager.Close();
+        Console.WriteLine("Audio mixer verified: named mono/stereo streams, rendered preview, gain/mute/solo, mixed+separate audio, no audio, and missing-track rejection.");
+    }
+
+    private static byte[] ApplyAudioMixer(ClipsManager manager, DataGrid queue, VideoClip clip,
+        Action<Window, AudioMixerRow, AudioMixerRow> configure, bool render)
+    {
+        queue.SelectedItem = clip;
+        bool applied = false;
+        byte[] preview = null;
+        Exception error = null;
+        var timeout = Stopwatch.StartNew();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += async (s, e) =>
+        {
+            var dialog = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Audio mixer");
+            if (dialog == null)
+            {
+                if (timeout.Elapsed.TotalSeconds > 25) { timer.Stop(); error = new Exception("Mixer did not open."); }
+                return;
+            }
+            timer.Stop();
+            try
+            {
+                var rows = (DataGrid)dialog.FindName("trackRows");
+                if (rows.Items.Count != 2) throw new Exception("The mixer did not probe both audio tracks.");
+                configure(dialog, (AudioMixerRow)rows.Items[0], (AudioMixerRow)rows.Items[1]);
+                if (render)
+                {
+                    var method = dialog.GetType().GetMethod("RenderCurrentPreviewAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+                    preview = await (Task<byte[]>)method.Invoke(dialog, new object[0]);
+                    if (preview.Length < 4096) throw new Exception("The preview produced no WAV samples.");
+                }
+                ClickHistoryButton(dialog, "mixApply");
+                if (dialog.IsVisible) throw new Exception("The mixer did not accept valid settings.");
+                applied = true;
+            }
+            catch (Exception ex) { error = ex; dialog.Close(); }
+        };
+        timer.Start();
+        ClickHistoryButton(manager, "audioMixerButton");
+        WaitForDispatcher(() => applied || error != null);
+        timer.Stop();
+        if (error != null) throw error;
+        return preview;
+    }
+
+    private static double AudioStrength(string ffmpeg, string source, int stream, double frequency)
+    {
+        string raw = Path.Combine(Environment.CurrentDirectory, "mixer-analysis.raw");
+        RunFfmpeg(ffmpeg, "-y -i \"" + source + "\" -map 0:a:" + stream +
+            " -ss 0.1 -t 0.5 -ar 48000 -ac 1 -c:a pcm_s16le -f s16le \"" + raw + "\"");
+        var samples = File.ReadAllBytes(raw);
+        if (samples.Length != 48000) throw new Exception("The audio signal was too short to analyze.");
+        double sin = 0, cos = 0;
+        for (int i = 0; i < samples.Length / 2; i++)
+        {
+            var sample = BitConverter.ToInt16(samples, i * 2);
+            var phase = 2 * Math.PI * frequency * i / 48000;
+            sin += sample * Math.Sin(phase);
+            cos += sample * Math.Cos(phase);
+        }
+        return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
     }
 
     private static void TestOutputNaming(string dir, string sample)
