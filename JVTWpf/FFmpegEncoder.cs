@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -28,7 +29,6 @@ namespace JVTWpf
     class FFmpegEncoder
     {
         private ObservableCollection<VideoClip> videoClips;
-        private string FFmpegPath = Environment.CurrentDirectory + @"\ffmpeg";
         public event EventHandler OnEncodingFinished = delegate { };
         public event EventHandler<EncoderProgressEventArgs> OnEncodingProgress = delegate { };
         public FFmpegEncoder(ObservableCollection<VideoClip> clipsToEncode)
@@ -43,6 +43,7 @@ namespace JVTWpf
             //bool keepAspectRatio = true;
             bool mergeClips = false;
             string outputFolder = Environment.CurrentDirectory + "\\videos\\";
+            Directory.CreateDirectory(outputFolder);
             string mergeCommand = "";
             string mergeConcatCmd = "";
             int mergeNum = 0;
@@ -162,7 +163,7 @@ namespace JVTWpf
                 // Hardcode encoder output to h264 mp4 for now.
                 if (hwAccel && !hwEncOnly)
                     ffmpegCommand += "-c:v h264_nvenc ";
-                else if (hwEncOnly)
+                else if (hwAccel && hwEncOnly)
                 {
                     // We did not scale the video before the input here
                     ffmpegCommand += string.Format("-c:v h264_nvenc -vf scale={0}x{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1 ", videoWidth, videoHeight);
@@ -216,31 +217,32 @@ namespace JVTWpf
 
         private void ffmpegCommandExecute(string command)
         {
-            Process ffmpegProcess = new Process();
-            Console.WriteLine("Working dir: " + FFmpegPath);
-            Console.WriteLine("Args: " + command);
-            ffmpegProcess.StartInfo.WorkingDirectory = FFmpegPath;
-            ffmpegProcess.StartInfo.FileName = "ffmpeg.exe";
-            ffmpegProcess.StartInfo.Arguments = command;
-            ffmpegProcess.StartInfo.UseShellExecute = false;
-            ffmpegProcess.StartInfo.CreateNoWindow = true;
-            ffmpegProcess.StartInfo.RedirectStandardOutput = true;
-            ffmpegProcess.StartInfo.RedirectStandardError = true;
-            ffmpegProcess.OutputDataReceived += FfmpegProcess_OutputDataReceived;
-            ffmpegProcess.ErrorDataReceived += FfmpegProcess_ErrorDataReceived;
-            ffmpegProcess.Start();
-            ffmpegProcess.BeginOutputReadLine();
-            ffmpegProcess.BeginErrorReadLine();
-            /*string output = ffmpegProcess.StandardOutput.ReadToEnd();
-            Console.WriteLine("FFMPEG output: " + output);
-            string error = ffmpegProcess.StandardError.ReadToEnd();
-            Console.WriteLine("FFMPEG ERR: " + error);*/
-            ffmpegProcess.WaitForExit();
-        }
-
-        private void FfmpegProcess_ErrorDataReceived(object sender, DataReceivedEventArgs e)
-        {
-            Console.WriteLine("FFmpeg E: " + e.Data);
+            string executable = FFmpegRuntime.GetEncoderPath();
+            using (var process = new Process())
+            {
+                var error = new StringBuilder();
+                process.StartInfo.WorkingDirectory = Path.GetDirectoryName(executable);
+                process.StartInfo.FileName = executable;
+                process.StartInfo.Arguments = command;
+                process.StartInfo.UseShellExecute = false;
+                process.StartInfo.CreateNoWindow = true;
+                process.StartInfo.RedirectStandardOutput = true;
+                process.StartInfo.RedirectStandardError = true;
+                process.OutputDataReceived += FfmpegProcess_OutputDataReceived;
+                process.ErrorDataReceived += (sender, args) =>
+                {
+                    if (args.Data == null) return;
+                    Console.WriteLine("FFmpeg E: " + args.Data);
+                    if (error.Length > 2400) error.Remove(0, error.Length - 2400);
+                    error.AppendLine(args.Data);
+                };
+                process.Start();
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+                process.WaitForExit();
+                if (process.ExitCode != 0)
+                    throw new InvalidOperationException("FFmpeg exited with code " + process.ExitCode + ".\n" + error);
+            }
         }
 
         private void FfmpegProcess_OutputDataReceived(object sender, DataReceivedEventArgs e)

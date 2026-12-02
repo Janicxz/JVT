@@ -1,0 +1,84 @@
+name: JVT Windows build and smoke tests
+on:
+  push:
+    branches: [master, fix/ffmpeg-runtime-compatibility]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: NuGet/setup-nuget@v2
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build clean Release
+        shell: pwsh
+        run: |
+          nuget restore JVT.sln -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild JVTWpf/JVTWpf.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Package clean application build
+        shell: pwsh
+        run: |
+          $bin = 'JVTWpf/bin/Release'
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item "$bin/*.exe","$bin/*.dll","$bin/*.config",README.md,DEVELOPMENT.md package
+          Compress-Archive -Path 'package/*' -DestinationPath JVT-1.0.1-Windows.zip
+          $hash = (Get-FileHash JVT-1.0.1-Windows.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  JVT-1.0.1-Windows.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
+      - name: Check startup and exercise the real preview and software encoder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = (Resolve-Path JVTWpf/bin/Release).Path
+          $app = Join-Path $bin 'JVTWpf.exe'
+          $playback = Join-Path $bin 'ffmpeg/playback'
+          $encode = Join-Path $bin 'ffmpeg/encoder'
+          New-Item -ItemType Directory -Force $playback,$encode | Out-Null
+          # Marker with the newer ABI's actual filename. The full newer build was
+          # exercised against the unpatched loader on the reproduction branch.
+          New-Item -ItemType File -Path (Join-Path $playback 'avcodec-63.dll') | Out-Null
+          $bad = Start-Process $app -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
+          if ($bad.ExitCode -ne 2) { throw "Invalid DLL set should exit 2, got $($bad.ExitCode)" }
+          Remove-Item (Join-Path $playback 'avcodec-63.dll')
+          git restore --source 985437c2fd821df6a5a0df2450cd3c71ec0d34ba -- JVTWpf/ffmpeg
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item 'JVTWpf/ffmpeg/*.dll' $playback
+          Invoke-WebRequest 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z' -OutFile modern.7z
+          & 7z x modern.7z -omodern -y | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $ffmpeg = Get-ChildItem modern -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (!$ffmpeg) { throw 'Standalone encoder missing' }
+          Copy-Item $ffmpeg.FullName $encode
+          $good = Start-Process $app -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
+          if ($good.ExitCode -ne 0) { throw "Valid installation should exit 0, got $($good.ExitCode)" }
+          $sample = Join-Path $env:RUNNER_TEMP 'jvt-sample.mp4'
+          & (Join-Path $encode 'ffmpeg.exe') -hide_banner -loglevel error -f lavfi -i testsrc2=s=320x240:r=24 -f lavfi -i sine=frequency=400 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac -y $sample
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework/v4.0.30319/csc.exe'
+          $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.7.2'
+          $smoke = Join-Path $bin 'WindowsFFmpegSmoke.exe'
+          & $csc /nologo /target:exe /platform:x86 "/out:$smoke" "/reference:$app" "/reference:$bin/ffme.win.dll" "/reference:$refs/PresentationFramework.dll" "/reference:$refs/PresentationCore.dll" "/reference:$refs/WindowsBase.dll" tests/WindowsFFmpegSmoke.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & $smoke $sample
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JVT-1.0.1-Windows
+          path: |
+            JVT-1.0.1-Windows.zip
+            SHA256SUMS.txt
+          if-no-files-found: error

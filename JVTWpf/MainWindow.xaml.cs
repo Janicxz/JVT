@@ -30,7 +30,6 @@ namespace JVTWpf
         // Check if we're rendering same files with same settings again in clipmanager, skip unnecessary encoding jobs.
         public MainWindow()
         {
-            Unosquare.FFME.Library.FFmpegDirectory = Environment.CurrentDirectory + @"\ffmpeg";
             InitializeComponent();
 
             this.Loaded += MainWindow_Loaded;
