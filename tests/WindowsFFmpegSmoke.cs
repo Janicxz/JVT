@@ -222,7 +222,14 @@ internal static class WindowsFFmpegSmoke
             var view = (FrameworkElement)window.Content;
             var bitmap = new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth),
                 (int)Math.Ceiling(view.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(view);
+            var backdrop = new DrawingVisual();
+            var rect = new Rect(0, 0, view.ActualWidth, view.ActualHeight);
+            using (var draw = backdrop.RenderOpen())
+            {
+                draw.DrawRectangle(SystemColors.WindowBrush, null, rect);
+                draw.DrawRectangle(new VisualBrush(view), null, rect);
+            }
+            bitmap.Render(backdrop);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bitmap));
             using (var stream = File.Create(Path.Combine(Environment.CurrentDirectory, name))) png.Save(stream);
