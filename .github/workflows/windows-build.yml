@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size]
   pull_request:
     branches: [master]
   workflow_dispatch:
