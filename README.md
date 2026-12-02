@@ -7,11 +7,19 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 1. Download the Windows ZIP from [Releases](https://github.com/Janicxz/JVT/releases) and extract it to a writable folder.
 2. Follow the [FFmpeg setup](#ffmpeg-setup) below, then open `JVTWpf.exe`.
 3. Drag a local video onto the player. Scrub or play to the first frame you want and select **Clip Start** (`I`). Select **Clip End** (`O`) at the end, then **Add clip** (`X`). Repeat for each clip.
-4. Select **Encode**, review the clip list and check the merge option on clips to include in a single video. Choose the output settings and select **Start encoding**. The results window shows the actual sizes. Select a result to **Copy output path** or **Open output folder**.
+4. Select **Encode**, review the clip list and check the merge option on clips to include in a single video. Choose the output settings and select **Export…** or **Quick export**. The results window shows the actual sizes. Select a result to **Copy output path** or **Open output folder**.
 
 **Max size (MiB)** applies to each output, including the merged video. Use `0` for no cap. If an export is too large, JVT retries at a lower bitrate. If it still cannot fit, JVT reports the failure and leaves any existing copy of that output intact.
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
+
+## Export presets and quick export
+
+Choose **Fast / lossless**, **Discord Free**, **Discord Nitro Basic**, **Discord Nitro**, **High quality**, or **Custom** in the Clip Manager. Change resolution, FPS, bitrate, codec or cap and select **Save preset** to keep your changes. JVT remembers the last selected preset and shows the effective export settings below the controls.
+
+Discord’s [published attachment limits](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ) are 20 MB for Free, 50 MB for Nitro Basic and 1 GB for Nitro. JVT starts slightly below those limits at **19, 47, and 953 MiB**, respectively. These are editable defaults, not a live check of your Discord account.
+
+Press **Ctrl+Enter** from the player or Clip Manager, or click **Quick export** to export the queued clips with the displayed settings. Quick export never replaces an existing output. Use **Export…** if you want to approve a replacement.
 
 ## Fast or Accurate export
 

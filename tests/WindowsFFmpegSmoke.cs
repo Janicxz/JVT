@@ -8,6 +8,9 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using JVTWpf;
 using Unosquare.FFME;
 
@@ -82,6 +85,7 @@ internal static class WindowsFFmpegSmoke
             }
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
+            TestPresetUi(dir, sample);
             app.Shutdown();
             return 0;
         }
@@ -202,5 +206,122 @@ internal static class WindowsFFmpegSmoke
             process.WaitForExit();
             if (process.ExitCode != 0) throw new Exception("FFmpeg smoke command failed: " + args);
         }
+    }
+
+    private static ClipsManager OpenPresetManager(ObservableCollection<VideoClip> clips, string path)
+    {
+        return (ClipsManager)Activator.CreateInstance(typeof(ClipsManager),
+            BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { clips, path }, null);
+    }
+
+    private static void TestPresetUi(string dir, string sample)
+    {
+        string path = Path.Combine(Environment.CurrentDirectory, "test-config", "export-presets.json");
+        var clips = new ObservableCollection<VideoClip>();
+        clips.Add(FastClip(sample, "gameplay-highlight.mp4", 0, 1, false));
+        clips[0].Length = TimeSpan.FromSeconds(1);
+        var manager = OpenPresetManager(clips, path);
+        var picker = (ComboBox)manager.FindName("presetPicker");
+        picker.SelectedItem = "Discord Free";
+        var limit = (ComboBox)manager.FindName("comboBoxFileSizeMax");
+        if (limit.Text != "19") throw new Exception("Discord Free should have the conservative 19 MiB default.");
+        CapturePresetWindow(manager, "jvt-preset-discord-free.png");
+        picker.SelectedItem = "Discord Nitro";
+        if (limit.Text != "953") throw new Exception("Discord Nitro should allow the higher cap.");
+        CapturePresetWindow(manager, "jvt-preset-discord-nitro.png");
+        picker.SelectedItem = "Discord Nitro Basic";
+        if (limit.Text != "47") throw new Exception("Discord Nitro Basic preset is missing or incorrect.");
+
+        picker.SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        var fps = (ComboBox)manager.FindName("comboBoxFPS");
+        fps.Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+        limit.Text = "1";
+        ((ComboBox)manager.FindName("codecPicker")).SelectedIndex = 1;
+        var save = (Button)manager.FindName("savePresetButton");
+        save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        byte[] firstSettings = File.ReadAllBytes(path);
+        fps.Text = "0";
+        save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (!System.Linq.Enumerable.SequenceEqual(firstSettings, File.ReadAllBytes(path)))
+            throw new Exception("Invalid preset unexpectedly replaced saved settings.");
+        manager.Close();
+
+        manager = OpenPresetManager(clips, path);
+        manager.Show();
+        if ((string)((ComboBox)manager.FindName("presetPicker")).SelectedItem != "Custom" ||
+            ((ComboBox)manager.FindName("comboBoxFPS")).Text != "24" ||
+            ((ComboBox)manager.FindName("comboBoxFileSizeMax")).Text != "1" ||
+            ((ComboBox)manager.FindName("codecPicker")).SelectedIndex != 1)
+            throw new Exception("Active preset and edits did not persist.");
+        var binding = System.Linq.Enumerable.FirstOrDefault(
+            System.Linq.Enumerable.OfType<KeyBinding>(manager.InputBindings),
+            key => key.Key == Key.Enter && key.Modifiers == ModifierKeys.Control);
+        if (binding == null) throw new Exception("Ctrl+Enter is not bound to quick export.");
+        var command = (RoutedUICommand)binding.Command;
+        string output = Path.Combine(Environment.CurrentDirectory, "videos", "gameplay-highlight.mp4");
+        var state = (TextBlock)manager.FindName("presetStatus");
+        RunQuickCommand(manager, command, () => File.Exists(output) && state.Text.Contains("output(s) saved"));
+        byte[] bytes = File.ReadAllBytes(output);
+        if (bytes.LongLength > 1048576L) throw new Exception("Quick export skipped the cap.");
+        var ffmpeg = Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe");
+        RunFfmpeg(ffmpeg, "-c:v hevc -i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
+        RunQuickCommand(manager, command, () => state.Text.Contains("already exists"));
+        if (!System.Linq.Enumerable.SequenceEqual(bytes, File.ReadAllBytes(output)))
+            throw new Exception("Quick export overwrote an output.");
+        manager.Close();
+
+        File.WriteAllText(path, "{invalid json}");
+        manager = OpenPresetManager(clips, path);
+        if ((string)((ComboBox)manager.FindName("presetPicker")).SelectedItem != "High quality" ||
+            !((TextBlock)manager.FindName("presetStatus")).Text.Contains("Defaults"))
+            throw new Exception("Corrupt presets did not recover to defaults.");
+        manager.Close();
+        Console.WriteLine("Preset defaults, persistence, invalid input, Ctrl+Enter HEVC export and overwrite refusal passed.");
+    }
+
+    private static void RunQuickCommand(ClipsManager manager, RoutedUICommand command, Func<bool> finished)
+    {
+        bool sawResults = false;
+        var frame = new DispatcherFrame();
+        var due = DateTime.UtcNow.AddSeconds(35);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        timer.Tick += (s, e) =>
+        {
+            var results = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export results");
+            if (results != null) { sawResults = true; results.Close(); }
+            if ((finished() && (sawResults || ((TextBlock)manager.FindName("presetStatus")).Text.Contains("already exists"))) ||
+                DateTime.UtcNow >= due) frame.Continue = false;
+        };
+        timer.Start();
+        command.Execute(null, manager);
+        Dispatcher.PushFrame(frame);
+        timer.Stop();
+        if (!finished()) throw new Exception("Quick export did not finish: " + ((TextBlock)manager.FindName("presetStatus")).Text);
+    }
+
+    private static void CapturePresetWindow(Window window, string name)
+    {
+        string folder = Environment.GetEnvironmentVariable("JVT_PRESET_SCREENSHOTS");
+        if (string.IsNullOrEmpty(folder)) return;
+        Directory.CreateDirectory(folder);
+        if (!window.IsVisible) window.Show();
+        window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
+        window.UpdateLayout();
+        var view = (FrameworkElement)window.Content;
+        var bounds = new Rect(0, 0, view.ActualWidth, view.ActualHeight);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height), 96, 96, PixelFormats.Pbgra32);
+        var backdrop = new DrawingVisual();
+        using (var draw = backdrop.RenderOpen())
+        {
+            draw.DrawRectangle(SystemColors.WindowBrush, null, bounds);
+            draw.DrawRectangle(new VisualBrush(view), null, bounds);
+        }
+        bitmap.Render(backdrop);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        using (var stream = File.Create(Path.Combine(folder, name))) png.Save(stream);
     }
 }

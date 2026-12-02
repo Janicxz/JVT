@@ -1,0 +1,117 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+
+namespace JVTWpf
+{
+    [DataContract]
+    internal sealed class ExportPreset
+    {
+        [DataMember] public string Name { get; set; }
+        [DataMember] public int Width { get; set; }
+        [DataMember] public int Height { get; set; }
+        [DataMember] public int Fps { get; set; }
+        [DataMember] public int Bitrate { get; set; }
+        [DataMember] public int LimitMiB { get; set; }
+        [DataMember] public string Codec { get; set; }
+        [DataMember] public bool Fast { get; set; }
+
+        internal void Validate()
+        {
+            if (string.IsNullOrWhiteSpace(Name) || Width < 2 || Height < 2 ||
+                Width > 8192 || Height > 8192 || Width % 2 != 0 || Height % 2 != 0 ||
+                Fps < 1 || Fps > 240 || Bitrate < 16 || Bitrate > 250000 ||
+                LimitMiB < 0 || LimitMiB > 102400 ||
+                (Codec != "H.264" && Codec != "HEVC"))
+                throw new InvalidDataException("Use even dimensions from 2 to 8192, 1–240 FPS, 16–250000 kb/s, and a size limit of 0–102400 MiB.");
+            if (Fast && Codec != "H.264")
+                throw new InvalidDataException("Fast stream copy currently supports H.264. Choose H.264 or turn Fast off.");
+        }
+
+        internal string Describe(bool hardware)
+        {
+            string encode = string.Format(CultureInfo.InvariantCulture, "{0} × {1} · {2} FPS · {3:N0} kb/s · {4}{5} · {6}",
+                Width, Height, Fps, Bitrate, Codec, hardware ? " NVENC" : "",
+                LimitMiB == 0 ? "No size cap" : LimitMiB + " MiB per output");
+            return Fast && LimitMiB == 0 ? "Fast: keep source settings when compatible. Accurate fallback: " + encode
+                : "Accurate: " + encode + (Fast ? " (cap requires encoding)" : "");
+        }
+    }
+
+    [DataContract]
+    internal sealed class ExportPresets
+    {
+        [DataMember] public int Version { get; set; }
+        [DataMember] public string Active { get; set; }
+        [DataMember] public List<ExportPreset> Items { get; set; }
+
+        internal static string DefaultPath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JVT", "export-presets.json"); }
+        }
+
+        internal static ExportPresets Defaults()
+        {
+            return new ExportPresets { Version = 1, Active = "High quality", Items = new List<ExportPreset>
+            {
+                new ExportPreset { Name = "Fast / lossless", Width = 1920, Height = 1080, Fps = 60, Bitrate = 12000, Codec = "H.264", Fast = true },
+                // Conservative integer MiB equivalents of Discord's published 20 MB, 50 MB and 1 GB.
+                new ExportPreset { Name = "Discord Free", Width = 1280, Height = 720, Fps = 30, Bitrate = 4500, LimitMiB = 19, Codec = "H.264" },
+                new ExportPreset { Name = "Discord Nitro Basic", Width = 1920, Height = 1080, Fps = 60, Bitrate = 8500, LimitMiB = 47, Codec = "H.264" },
+                new ExportPreset { Name = "Discord Nitro", Width = 1920, Height = 1080, Fps = 60, Bitrate = 16000, LimitMiB = 953, Codec = "H.264" },
+                new ExportPreset { Name = "High quality", Width = 1920, Height = 1080, Fps = 60, Bitrate = 12000, Codec = "H.264" },
+                new ExportPreset { Name = "Custom", Width = 1920, Height = 1080, Fps = 60, Bitrate = 12000, Codec = "H.264" }
+            }};
+        }
+
+        private void Validate()
+        {
+            if (Version != 1 || Items == null || Items.Count != 6 ||
+                !Items.Select(item => item == null ? "" : item.Name).SequenceEqual(Defaults().Items.Select(item => item.Name)) ||
+                !Items.Any(item => item.Name == Active))
+                throw new InvalidDataException("The saved export presets are invalid.");
+            foreach (var item in Items) item.Validate();
+        }
+
+        internal static ExportPresets Load(string path, out string warning)
+        {
+            warning = "";
+            if (!File.Exists(path)) return Defaults();
+            try
+            {
+                using (var stream = File.OpenRead(path))
+                {
+                    if (stream.Length > 65536) throw new InvalidDataException("The preset file is too large.");
+                    var result = (ExportPresets)new DataContractJsonSerializer(typeof(ExportPresets)).ReadObject(stream);
+                    if (result == null) throw new InvalidDataException("The preset file is empty.");
+                    result.Validate();
+                    return result;
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SerializationException || ex is System.Xml.XmlException)
+            {
+                warning = "Saved presets could not be loaded. Defaults are shown. " + ex.Message;
+                return Defaults();
+            }
+        }
+
+        internal void Save(string path)
+        {
+            Validate();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var stream = File.Create(temporary))
+                    new DataContractJsonSerializer(typeof(ExportPresets)).WriteObject(stream, this);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+    }
+}

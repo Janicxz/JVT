@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Data;
 using System.Diagnostics;
+using System.IO;
+using Path = System.IO.Path;
+using System.Globalization;
+using TextBoxBase = System.Windows.Controls.Primitives.TextBoxBase;
 using System.Linq;
 using System.Management;
 using System.Text;
@@ -28,20 +32,121 @@ namespace JVTWpf
         ObservableCollection<VideoClip> videoClips;
         FFmpegEncoder encoder;
         public event EventHandler OnEncodingBegin = delegate { };
-        public ClipsManager(ObservableCollection<VideoClip> videoClipsList)
+        private readonly string presetPath;
+        private readonly ExportPresets presets;
+        private bool applyingPreset;
+        private bool exporting;
+        internal static readonly RoutedUICommand QuickExportCommand = new RoutedUICommand("Quick export", "QuickExport", typeof(ClipsManager));
+
+        public ClipsManager(ObservableCollection<VideoClip> videoClipsList) : this(videoClipsList, ExportPresets.DefaultPath)
+        {
+        }
+
+        internal ClipsManager(ObservableCollection<VideoClip> videoClipsList, string presetPath)
         {
             InitializeComponent();
-            DataContext = videoClips;
             videoClips = videoClipsList;
-            this.Loaded += ClipsManager_Loaded;
+            this.presetPath = presetPath;
+            string warning;
+            presets = ExportPresets.Load(presetPath, out warning);
+            TaskbarItemInfo = new System.Windows.Shell.TaskbarItemInfo();
+            Loaded += ClipsManager_Loaded;
+            Closing += (sender, args) => { if (exporting) args.Cancel = true; };
             dataGridClips.Unloaded += DataGridClips_Unloaded;
-            // this.Closing += ClipsManager_Closing;
-            //dataGridClips.DataContext = videoClips;
             dataGridClips.ItemsSource = videoClips;
             buttonEncode.Click += ButtonEncode_Click;
             dataGridContextDelete.Click += DataGridContextDelete_Click;
             buttonClearClips.Click += ButtonClearClips_Click;
-            TaskbarItemInfo = new System.Windows.Shell.TaskbarItemInfo();
+
+            presetPicker.ItemsSource = presets.Items.Select(item => item.Name).ToList();
+            presetPicker.SelectedItem = presets.Active;
+            ApplyPreset();
+            presetStatus.Text = warning;
+            presetPicker.SelectionChanged += (sender, args) =>
+            {
+                if (presetPicker.SelectedItem == null) return;
+                presets.Active = (string)presetPicker.SelectedItem;
+                ApplyPreset();
+                Persist("");
+            };
+            savePresetButton.Click += (sender, args) => SaveCurrentPreset();
+            foreach (var box in new[] { comboBoxResolution, comboBoxFPS, comboBoxBitrate, comboBoxFileSizeMax })
+                box.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((sender, args) =>
+                    Dispatcher.BeginInvoke(new Action(RefreshEffectiveSettings))));
+            codecPicker.SelectionChanged += (sender, args) => RefreshEffectiveSettings();
+            checkBoxFastExport.Checked += (sender, args) => RefreshEffectiveSettings();
+            checkBoxFastExport.Unchecked += (sender, args) => RefreshEffectiveSettings();
+            checkBoxHardwareAccel.Checked += (sender, args) => RefreshEffectiveSettings();
+            checkBoxHardwareAccel.Unchecked += (sender, args) => RefreshEffectiveSettings();
+
+            CommandBindings.Add(new CommandBinding(QuickExportCommand,
+                (sender, args) => RequestQuickExport(),
+                (sender, args) => { args.CanExecute = !exporting; args.Handled = true; }));
+            InputBindings.Add(new KeyBinding(QuickExportCommand, Key.Enter, ModifierKeys.Control));
+            quickExportButton.Command = QuickExportCommand;
+        }
+
+        private void ApplyPreset()
+        {
+            applyingPreset = true;
+            var preset = presets.Items.Single(item => item.Name == presets.Active);
+            comboBoxResolution.Text = preset.Width + "x" + preset.Height;
+            comboBoxFPS.Text = preset.Fps.ToString(CultureInfo.InvariantCulture);
+            comboBoxBitrate.Text = preset.Bitrate.ToString(CultureInfo.InvariantCulture);
+            comboBoxFileSizeMax.Text = preset.LimitMiB.ToString(CultureInfo.InvariantCulture);
+            codecPicker.SelectedIndex = preset.Codec == "HEVC" ? 1 : 0;
+            checkBoxFastExport.IsChecked = preset.Fast;
+            applyingPreset = false;
+            RefreshEffectiveSettings();
+        }
+
+        private ExportPreset ReadCurrentPreset()
+        {
+            var resolution = comboBoxResolution.Text.Split(new[] { 'x', 'X', '×' });
+            int width, height, fps, bitrate, limit;
+            if (resolution.Length != 2 || !int.TryParse(resolution[0], out width) ||
+                !int.TryParse(resolution[1], out height) || !int.TryParse(comboBoxFPS.Text, out fps) ||
+                !int.TryParse(comboBoxBitrate.Text, out bitrate) || !int.TryParse(comboBoxFileSizeMax.Text, out limit))
+                throw new InvalidDataException("Enter a resolution such as 1280x720 and whole numbers for FPS, bitrate, and size.");
+            var preset = new ExportPreset { Name = presets.Active, Width = width, Height = height, Fps = fps,
+                Bitrate = bitrate, LimitMiB = limit, Codec = codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264",
+                Fast = checkBoxFastExport.IsChecked == true };
+            preset.Validate();
+            return preset;
+        }
+
+        private void SaveCurrentPreset()
+        {
+            try
+            {
+                var preset = ReadCurrentPreset();
+                presets.Items[presets.Items.FindIndex(item => item.Name == presets.Active)] = preset;
+                Persist("Saved " + preset.Name + ".");
+            }
+            catch (InvalidDataException ex) { presetStatus.Text = ex.Message; }
+        }
+
+        private void Persist(string success)
+        {
+            try { presets.Save(presetPath); presetStatus.Text = success; }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            { presetStatus.Text = "Couldn't save presets: " + ex.Message; }
+        }
+
+        private void RefreshEffectiveSettings()
+        {
+            if (applyingPreset) return;
+            try
+            {
+                var preset = ReadCurrentPreset();
+                effectiveSettings.Text = presets.Active + "  |  " + preset.Describe(UsesHardware(preset));
+            }
+            catch (InvalidDataException ex) { effectiveSettings.Text = ex.Message; }
+        }
+
+        private bool UsesHardware(ExportPreset preset)
+        {
+            return checkBoxHardwareAccel.IsEnabled && checkBoxHardwareAccel.IsChecked == true && preset.Codec == "H.264";
         }
 
         private void DataGridContextDelete_Click(object sender, RoutedEventArgs e)
@@ -94,67 +199,111 @@ namespace JVTWpf
            // dataGridClips.Items.Refresh();
         }
 
-        private async void ButtonEncode_Click(object sender, RoutedEventArgs e)
+        private void ButtonEncode_Click(object sender, RoutedEventArgs e)
         {
-            //Console.WriteLine("Clips " + videoClips);
-            if(OnEncodingBegin != null)
+            StartExport(false);
+        }
+
+        internal void RequestQuickExport()
+        {
+            StartExport(true);
+        }
+
+        private async void StartExport(bool quick)
+        {
+            if (exporting) return;
+            dataGridClips.CommitEdit(DataGridEditingUnit.Cell, true);
+            dataGridClips.CommitEdit(DataGridEditingUnit.Row, true);
+            try
+            {
+                var results = await ExportCurrentAsync(quick).ConfigureAwait(false);
+                if (results.Count > 0)
+                    await Dispatcher.InvokeAsync(new Action(() =>
+                        new ExportResultsWindow(results) { Owner = this }.ShowDialog())).Task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                // In Quick mode a collision is an inline stop, never a hidden overwrite or confirmation.
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    presetStatus.Text = ex.Message;
+                    if (!quick)
+                        System.Windows.MessageBox.Show(this, ex.Message, "Encoding failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                }).Task.ConfigureAwait(false);
+            }
+        }
+
+        internal async Task<List<ExportResult>> ExportCurrentAsync(bool quick)
+        {
+            var preset = ReadCurrentPreset();
+            var destinations = ExportDestinations(videoClips);
+            var existing = destinations.Where(File.Exists).ToList();
+            if (existing.Count > 0 && quick)
+                throw new IOException("Quick export stopped: " + Path.GetFileName(existing[0]) +
+                    " already exists. Rename the clip or use Export… to approve replacement.");
+            bool replace = false;
+            if (existing.Count > 0)
+            {
+                replace = System.Windows.MessageBox.Show(this, "Replace " + existing.Count +
+                    " existing output file(s)?", "Confirm replacement",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+                if (!replace) throw new OperationCanceledException();
+            }
+
+            bool hardware = UsesHardware(preset);
+            encoder = new FFmpegEncoder(new ObservableCollection<VideoClip>(videoClips))
+            {
+                SoftwareCodec = preset.Codec == "HEVC" ? "libx265" : "libx264",
+                AllowOverwrite = replace, ExplicitOverwrite = replace,
+                ApprovedOverwrites = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase)
+            };
+            encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
+            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
+            exporting = true;
+            CommandManager.InvalidateRequerySuggested();
+            buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = false;
+            presetStatus.Text = "Exporting with " + preset.Name + "…";
+            try
             {
                 OnEncodingBegin(this, EventArgs.Empty);
-            }
-            int resW, resH, bitrate, framerate, maxFileSize;
-            try
-            {
-                resW = int.Parse(comboBoxResolution.Text.Split('x')[0]);
-                resH = int.Parse(comboBoxResolution.Text.Split('x')[1]);
-                bitrate = int.Parse(comboBoxBitrate.Text);
-                framerate = int.Parse(comboBoxFPS.Text);
-                maxFileSize = int.Parse(comboBoxFileSizeMax.Text);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("buttonEncode: " + ex.Message);
-                System.Windows.Forms.MessageBox.Show("Invalid encoder settings detected, canceling encoding.");
-                return;
-            }
-            if (resW <= 0 || resH <= 0 || bitrate <= 0 || framerate <= 0 || maxFileSize < 0)
-            {
-                System.Windows.MessageBox.Show(this, "Use positive export settings and a size limit of zero or more.",
-                    "Invalid export settings", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (!videoClips.Any(clip => clip.Encode || clip.Merge))
-            {
-                System.Windows.MessageBox.Show(this, "Select a clip to encode or merge.");
-                return;
-            }
-            encoder = new FFmpegEncoder(videoClips);
-            encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
-            bool preferFast = checkBoxFastExport.IsChecked == true;
-            bool hwEncoding = checkBoxHardwareAccel.IsChecked == true;
-            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
-            Opacity = 0.4;
-            buttonEncode.IsEnabled = false;
-            List<ExportResult> results = null;
-            try
-            {
-                long maxBytes = maxFileSize * 1048576L;
-                results = await Task.Run(() => encoder.Encode(resW, resH, bitrate, framerate, hwEncoding, maxBytes, preferFast));
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show(this, ex.Message, "Encoding failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                var results = await Task.Run(() => encoder.Encode(preset.Width, preset.Height, preset.Bitrate,
+                    preset.Fps, hardware, preset.LimitMiB * 1048576L, preset.Fast)).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(new Action(() =>
+                    presetStatus.Text = results.Count + " output(s) saved.")).Task.ConfigureAwait(false);
+                return results;
             }
             finally
             {
-                encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
-                Title = "ClipsManager";
-                Opacity = 1.0;
-                buttonEncode.IsEnabled = true;
-                encodingProgressBar.Value = 0.0;
-                TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    exporting = false;
+                    CommandManager.InvalidateRequerySuggested();
+                    encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
+                    Title = "Clip Manager";
+                    buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = true;
+                    encodingProgressBar.Value = 0.0;
+                    TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+                }).Task.ConfigureAwait(false);
             }
-            if (results != null && results.Count > 0)
-                new ExportResultsWindow(results) { Owner = this }.ShowDialog();
+        }
+
+        private static List<string> ExportDestinations(IEnumerable<VideoClip> clips)
+        {
+            var queued = clips.Where(clip => clip.Encode || clip.Merge).ToList();
+            if (queued.Count == 0) throw new InvalidDataException("Add a clip and select it for export or merge.");
+            string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+            foreach (var clip in queued)
+                if (string.IsNullOrWhiteSpace(clip.OutputName) || clip.OutputName != Path.GetFileName(clip.OutputName) ||
+                    clip.OutputName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    !clip.OutputName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Use a simple MP4 filename for every queued clip.");
+            var names = queued.Where(clip => clip.Encode).Select(clip => clip.OutputName).ToList();
+            var merged = queued.FirstOrDefault(clip => clip.Merge);
+            if (merged != null) names.Add(merged.OutputName + "_merged.mp4");
+            if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
+                throw new InvalidDataException("Two outputs have the same filename. Rename one before exporting.");
+            return names.Select(name => Path.Combine(folder, name)).ToList();
         }
 
         private void Encoder_OnEncodingProgress(object sender, EncoderProgressEventArgs e)
@@ -192,7 +341,7 @@ namespace JVTWpf
             if (gfxCardName.ToLower().Contains("nvidia"))
             {
                 checkBoxHardwareAccel.IsEnabled = true;
-                checkBoxHardwareAccel.Content = string.Format("Use hardware encoding ({0})", gfxCardName);
+                checkBoxHardwareAccel.ToolTip = gfxCardName + " (H.264 only)";
             }
 
             RefreshDatagrid();

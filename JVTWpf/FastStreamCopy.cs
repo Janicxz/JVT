@@ -30,7 +30,7 @@ namespace JVTWpf
             return Lines(Probe("-show_entries stream=codec_type -of csv=p=0", file)).Count(line => line == "audio");
         }
 
-        internal ExportResult Clip(VideoClip clip, string destination)
+        internal ExportResult Clip(VideoClip clip, string destination, bool overwrite)
         {
             var streams = Signature(clip.filePath);
             double start = clip.Start.TotalSeconds;
@@ -46,7 +46,7 @@ namespace JVTWpf
                 "-show_entries frame=best_effort_timestamp_time -of compact=p=0:nk=1", clip.filePath));
             if (!keys.Any(key => WithinKeyframe(key, requested)))
                 throw new InvalidOperationException("Clip Start is not on a verified keyframe.");
-            return VerifiedExport.Write(destination, clip.forceOverwrite, 0, duration, 1, 0, (temporary, video, audio) =>
+            return VerifiedExport.Write(destination, overwrite, 0, duration, 1, 0, (temporary, video, audio) =>
             {
                 ffmpeg("-xerror -ss " + Time(start) + " -i " + Quote(clip.filePath) + " -t " + Time(duration) +
                     " -map 0:v:0 -map 0:a? -c copy -avoid_negative_ts make_zero -y " + Quote(temporary));
@@ -54,7 +54,7 @@ namespace JVTWpf
             }).WithMode("Fast · stream copy");
         }
 
-        internal ExportResult Merge(IList<string> paths, string destination)
+        internal ExportResult Merge(IList<string> paths, string destination, bool overwrite)
         {
             var signature = Signature(paths[0]);
             double duration = 0;
@@ -73,7 +73,7 @@ namespace JVTWpf
                     throw new InvalidOperationException("Fast merge requires clips in the same output folder.");
                 var entries = paths.Select(file => "file '" + Path.GetFileName(file).Replace("'", "'\\''") + "'");
                 File.WriteAllLines(list, new[] { "ffconcat version 1.0" }.Concat(entries), new UTF8Encoding(false));
-                return VerifiedExport.Write(destination, true, 0, duration, 1, 0, (temporary, video, audio) =>
+                return VerifiedExport.Write(destination, overwrite, 0, duration, 1, 0, (temporary, video, audio) =>
                 {
                     ffmpeg("-xerror -f concat -safe 0 -i " + Quote(list) +
                         " -map 0:v:0 -map 0:a? -c copy -avoid_negative_ts make_zero -y " + Quote(temporary));
