@@ -591,7 +591,7 @@ namespace JVTWpf
             var clip = new VideoClip { filePath = path, Start = start, End = end, Length = end - start,
                 OutputName = name, Encode = true, Volume = 100, HasAudio = currentClip.HasAudio,
                 MultiTrackAudio = currentClip.MultiTrackAudio, inputFileCodec = currentClip.inputFileCodec,
-                thumbnail = currentStartThumbnail, forceOverwrite = false };
+                thumbnail = currentStartThumbnail, CustomAudio = currentClip.CustomAudio, forceOverwrite = false };
             if (!ffmePlayer.IsPaused) togglePlayerPause(true);
             var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, sessionPreset) { Owner = this, Title = "Quick highlight export" };
             highlightManager = window;
@@ -623,7 +623,7 @@ namespace JVTWpf
             if(!ffmePlayer.IsPaused)
                 togglePlayerPause(true);
 
-            managerWindow = new ClipsManager(videoClips, ExportPresets.DefaultPath, sessionPreset) { QueueRecording = QueueRecordingAsync };
+            managerWindow = new ClipsManager(videoClips, ExportPresets.DefaultPath, sessionPreset) { QueueRecording = QueueRecordingAsync, PauseForMixer = () => ffmePlayer.Pause() };
             managerWindow.Closed += ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged += DataGridClips_SelectionChanged;
             managerWindow.OnEncodingBegin += ManagerWindow_OnEncodingBegin;

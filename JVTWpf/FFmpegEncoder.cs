@@ -78,6 +78,23 @@ namespace JVTWpf
             var renderedPaths = new Dictionary<VideoClip, string>();
             var fast = preferFast ? new FastStreamCopy(FFmpegRuntime.GetEncoderPath(), ffmpegCommandExecute) : null;
             var merge = videoClips.Where(clip => clip.Merge).ToList();
+            var graphs = new Dictionary<VideoClip, AudioGraph>();
+            var sourcesByFile = new Dictionary<string, AudioStream[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (var clip in videoClips.Where(item => (item.Encode || item.Merge) && item.CustomAudio != null))
+            {
+                AudioStream[] streams;
+                if (!sourcesByFile.TryGetValue(clip.filePath, out streams))
+                {
+                    streams = AudioMixer.Probe(clip.filePath, System.Threading.CancellationToken.None);
+                    sourcesByFile.Add(clip.filePath, streams);
+                }
+                var mix = clip.CustomAudio;
+                var graph = AudioGraph.Create(mix.Active(streams), mix.Separate, mix.LimitPeaks);
+                if (clip.Merge && graph.Outputs > 1)
+                    throw new InvalidDataException(clip.OutputName +
+                        ": merged videos need one audio track. Choose Mix in Audio mixer, or turn off Merge for this clip.");
+                graphs.Add(clip, graph);
+            }
             int total = videoClips.Count(clip => clip.Encode || clip.Merge) + (merge.Count > 0 ? 1 : 0);
             int completed = 0;
             string scale = string.Format(CultureInfo.InvariantCulture,
@@ -91,10 +108,14 @@ namespace JVTWpf
                 renderedPaths.Add(clip, destination);
                 bool overwrite = clip.Encode && CanOverwrite(destination);
                 long clipSizeLimit = clip.Encode ? maxBytes : 0;
+                AudioGraph graph;
+                graphs.TryGetValue(clip, out graph);
+                int audioTracks = graph?.Outputs ?? (clip.HasAudio ? 1 : 0);
                 string fallback = null;
                 if (fast != null)
                 {
-                    if (clipSizeLimit > 0) fallback = "size cap requires encoding";
+                    if (graph != null) fallback = "audio mixer requires encoding";
+                    else if (clipSizeLimit > 0) fallback = "size cap requires encoding";
                     else if (clip.MergeAudioTracks || (clip.HasAudio && clip.Volume != 100))
                         fallback = "audio edits require encoding";
                     else
@@ -112,18 +133,20 @@ namespace JVTWpf
                 }
                 string input = string.Format(CultureInfo.InvariantCulture, "-ss {0:c} -i \"{1}\" ", clip.Start, clip.filePath);
                 string volume = (clip.Volume / 100d).ToString(CultureInfo.InvariantCulture);
-                if (clip.MergeAudioTracks && clip.HasAudio)
+                if (graph != null)
+                    input += "-map 0:v:0 " + graph.Arguments;
+                else if (clip.MergeAudioTracks && clip.HasAudio)
                     input += "-filter_complex \"[0:a:0]volume=" + volume +
                         "[a1];[0:a:1][a1]amerge=inputs=2[a]\" -map 0:v:0 -map \"[a]\" ";
                 else if (clip.HasAudio && clip.Volume != 100)
                     input += "-filter:a \"volume=" + volume + "\" ";
-                if (fast != null && !clip.MergeAudioTracks && clip.HasAudio)
+                if (graph == null && fast != null && !clip.MergeAudioTracks && clip.HasAudio)
                     input += "-map 0:v:0 -map 0:a? ";
 
                 TimeSpan duration = clip.End - clip.Start;
                 Report(completed, total, 0);
-                var rendered = WithEncoder(hwAccel, fallback, codec => VerifiedExport.Write(destination, overwrite, clipSizeLimit, duration.TotalSeconds,
-                    videoBitrate, clip.HasAudio ? 384 : 0, (temporary, video, audio) =>
+                var rendered = WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(destination, overwrite, clipSizeLimit, duration.TotalSeconds,
+                    videoBitrate, audioTracks == 0 ? 0 : graph == null ? 384 : 192, Math.Max(1, audioTracks), (temporary, video, audio) =>
                     {
                         string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
@@ -175,7 +198,9 @@ namespace JVTWpf
                         streams.AppendFormat("[v{0}]", i);
                     }
                     else streams.AppendFormat("[{0}:v:0]", i);
-                    if (clip.HasAudio)
+                    AudioGraph graph;
+                    bool hasAudio = graphs.TryGetValue(clip, out graph) ? graph.Outputs > 0 : clip.HasAudio;
+                    if (hasAudio)
                     {
                         if (fast != null)
                         {

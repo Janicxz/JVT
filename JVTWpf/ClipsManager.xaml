@@ -36,7 +36,8 @@
                     
                     <DataGridCheckBoxColumn x:Name="Encode" Binding="{Binding Encode}" Header="Encode"/>
                     <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume, ValidatesOnExceptions=True}" Header="Volume (0-250)"/>
-                    <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="Combine audio tracks"/>
+                    <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="Legacy combine"/>
+                    <DataGridTextColumn Header="Audio mix" Binding="{Binding AudioMixSummary}" IsReadOnly="True"/>
                     <DataGridCheckBoxColumn x:Name="MergeClips" Binding="{Binding Merge}" Header="Merge to single file"/>
                     <DataGridTextColumn x:Name="Filename" Binding="{Binding OutputName}" Header="Filename"/>
                     <DataGridTextColumn x:Name="ClipLength" Binding="{Binding Length}" Header="Length" IsReadOnly="True"/>
@@ -52,6 +53,8 @@
                     <TextBlock Text="Export preset" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <ComboBox x:Name="presetPicker" Width="170" Margin="0,0,8,0"/>
                     <Button x:Name="savePresetButton" Content="Save preset" Padding="10,3" Margin="0,0,12,0"/>
+                    <Button x:Name="audioMixerButton" Content="Audio mixer…" Padding="10,3" Margin="0,0,8,0"
+                            IsEnabled="False" ToolTip="Mix the selected clip's audio tracks."/>
                     <Button x:Name="outputNamingButton" Content="Output names…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="buttonClearClips" Content="Clear clips" Padding="10,3" DockPanel.Dock="Right"/>
                 </DockPanel>

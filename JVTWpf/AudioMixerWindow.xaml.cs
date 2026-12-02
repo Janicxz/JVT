@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.IO;
+using System.Linq;
+using System.Media;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace JVTWpf
+{
+    public sealed class AudioMixerRow : INotifyPropertyChanged
+    {
+        private int gainDb;
+        private bool muted;
+        private bool solo;
+        public string Name { get; internal set; }
+        public string Layout { get; internal set; }
+        public int Stream { get; internal set; }
+        public bool Muted { get { return muted; } set { Set(ref muted, value); } }
+        public bool Solo { get { return solo; } set { Set(ref solo, value); } }
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private void Set<T>(ref T field, T value, [CallerMemberName] string property = null)
+        {
+            if (EqualityComparer<T>.Default.Equals(field, value)) return;
+            field = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
+        }
+        public int GainDb
+        {
+            get { return gainDb; }
+            set
+            {
+                if (value < -24 || value > 12) throw new ArgumentOutOfRangeException(nameof(value), "Gain must be −24 to +12 dB.");
+                Set(ref gainDb, value);
+            }
+        }
+    }
+
+    public partial class AudioMixerWindow : Window
+    {
+        private readonly VideoClip clip;
+        private readonly AudioStream[] streams;
+        private readonly List<AudioMixerRow> rows;
+        private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+        private SoundPlayer playback;
+        private Stream previewStream;
+        private bool closing;
+        internal AudioMix Result { get; private set; }
+
+        internal AudioMixerWindow(VideoClip clip, AudioStream[] streams)
+        {
+            InitializeComponent();
+            this.clip = clip;
+            this.streams = streams;
+            mixSource.Text = Path.GetFileName(clip.filePath) + " · " + streams.Length +
+                (streams.Length == 1 ? " audio track" : " audio tracks");
+            var previous = clip.CustomAudio;
+            var settings = previous?.Tracks.ToDictionary(track => track.Stream);
+            rows = streams.Select(track =>
+            {
+                AudioTrackMix saved = null;
+                settings?.TryGetValue(track.Index, out saved);
+                return new AudioMixerRow { Name = track.Label, Layout = track.Layout, Stream = track.Index,
+                    Muted = saved?.Muted ?? (previous != null), Solo = saved?.Solo ?? false, GainDb = saved?.GainDb ?? 0 };
+            }).ToList();
+            trackRows.ItemsSource = rows;
+            if (rows.Count > 0) trackRows.SelectedIndex = 0;
+            mixMode.SelectedIndex = previous?.Separate == true ? 1 : 0;
+            mixLimiter.IsChecked = previous?.LimitPeaks ?? true;
+            mixPreview.IsEnabled = rows.Count != 0;
+            mixReset.IsEnabled = previous != null;
+            mixStatus.Text = streams.Length == 0 ? "This recording has no audio streams. It exports as video only."
+                : settings != null && settings.Keys.Any(index => !rows.Any(row => row.Stream == index))
+                ? "Some saved tracks are missing. Review this list before applying."
+                : "Solo overrides other enabled tracks. Preview plays the first 8 seconds of this clip.";
+            mixPreview.Click += async (sender, args) => await PreviewAsync();
+            mixStop.Click += (sender, args) => StopPreview();
+            mixApply.Click += (sender, args) =>
+            {
+                var mix = ReadSettings();
+                if (mix == null) return;
+                if (mix.Separate && clip.Merge && mix.Active(streams).Length > 1)
+                {
+                    mixStatus.Text = "Merged videos need one audio track. Choose Mix or turn off Merge for this clip.";
+                    return;
+                }
+                Result = mix;
+                DialogResult = true;
+            };
+            mixReset.Click += (sender, args) => { Result = null; DialogResult = true; };
+            Closed += (sender, args) =>
+            {
+                closing = true;
+                lifetime.Cancel();
+                StopPreview();
+                lifetime.Dispose();
+            };
+        }
+
+        private AudioMix ReadSettings()
+        {
+            if (!trackRows.CommitEdit(DataGridEditingUnit.Cell, true) ||
+                !trackRows.CommitEdit(DataGridEditingUnit.Row, true))
+            {
+                mixStatus.Text = "Correct the gain value before continuing (−24 to +12 dB).";
+                return null;
+            }
+            return new AudioMix { Separate = mixMode.SelectedIndex == 1, LimitPeaks = mixLimiter.IsChecked == true,
+                Tracks = rows.Select(row => new AudioTrackMix { Stream = row.Stream, Muted = row.Muted,
+                    Solo = row.Solo, GainDb = row.GainDb }).ToList() };
+        }
+
+        internal Task<byte[]> RenderCurrentPreviewAsync()
+        {
+            var mix = ReadSettings();
+            if (mix == null) throw new InvalidDataException("Correct the gain value before previewing.");
+            var selected = trackRows.SelectedItem as AudioMixerRow;
+            if (mix.Separate && selected == null) throw new InvalidDataException("Select the audio track you want to audition.");
+            int? audition = mix.Separate ? (int?)selected.Stream : null;
+            var token = lifetime.Token;
+            return Task.Run(() => AudioMixer.RenderPreview(clip, mix, streams, audition, token), token);
+        }
+
+        private async Task PreviewAsync()
+        {
+            StopPreview();
+            mixPreview.IsEnabled = false;
+            mixStatus.Text = "Preparing preview…";
+            try
+            {
+                bool separate = mixMode.SelectedIndex == 1;
+                var bytes = await RenderCurrentPreviewAsync().ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (closing) return;
+                    previewStream = new MemoryStream(bytes, false);
+                    playback = new SoundPlayer(previewStream);
+                    playback.Load();
+                    playback.Play();
+                    mixStop.IsEnabled = true;
+                    mixStatus.Text = separate
+                        ? "Auditioning the selected track. Export keeps enabled tracks separate."
+                        : "Playing a short preview using the same audio mix as export.";
+                }).Task.ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is InvalidOperationException ||
+                ex is System.ComponentModel.Win32Exception || ex is OperationCanceledException || ex is TimeoutException)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!closing) mixStatus.Text = ex.Message;
+                }).Task.ConfigureAwait(false);
+            }
+            finally
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!closing) mixPreview.IsEnabled = true;
+                }).Task.ConfigureAwait(false);
+            }
+        }
+
+        private void StopPreview()
+        {
+            playback?.Stop();
+            playback?.Dispose();
+            playback = null;
+            previewStream?.Dispose();
+            previewStream = null;
+            mixStop.IsEnabled = false;
+        }
+    }
+}

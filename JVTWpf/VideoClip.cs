@@ -163,6 +163,26 @@ namespace JVTWpf
             }
         }
 
+        private AudioMix customAudio;
+        internal AudioMix CustomAudio
+        {
+            get { return customAudio; }
+            set
+            {
+                value?.Validate();
+                EditSetting(customAudio, value, "Change audio mix", next =>
+                {
+                    customAudio = next;
+                    NotifyPropertyChanged(nameof(AudioMixSummary));
+                });
+            }
+        }
+
+        public string AudioMixSummary
+        {
+            get { return customAudio == null ? "Legacy" : customAudio.Separate ? "Separate" : "Mixed"; }
+        }
+
         internal ClipEditHistory History { get; set; }
 
         private void EditSetting<T>(T previous, T next, string name, Action<T> apply)

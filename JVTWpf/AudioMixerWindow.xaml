@@ -1,0 +1,51 @@
+<Window x:Class="JVTWpf.AudioMixerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Audio mixer" Width="640" Height="432" MinWidth="530" MinHeight="395"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#F3F5F8">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="Audio mixer" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
+        <TextBlock x:Name="mixSource" Grid.Row="1" Foreground="#475569" Margin="0,0,0,10" TextTrimming="CharacterEllipsis"/>
+        <DataGrid x:Name="trackRows" Grid.Row="2" AutoGenerateColumns="False" SelectionMode="Single"
+                  CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False" RowHeight="29">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Track" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
+                <DataGridTextColumn Header="Stream" Binding="{Binding Stream}" IsReadOnly="True" Width="62"/>
+                <DataGridTextColumn Header="Layout" Binding="{Binding Layout}" IsReadOnly="True" Width="92"/>
+                <DataGridTemplateColumn Header="Mute" Width="62">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <CheckBox IsChecked="{Binding Muted, Mode=TwoWay}" HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" AutomationProperties.Name="Mute track"/>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTemplateColumn Header="Solo" Width="62">
+                    <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                        <CheckBox IsChecked="{Binding Solo, Mode=TwoWay}" HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" AutomationProperties.Name="Solo track"/>
+                    </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Gain (dB)" Binding="{Binding GainDb, ValidatesOnExceptions=True}" Width="82"/>
+            </DataGrid.Columns>
+        </DataGrid>
+        <WrapPanel Grid.Row="3" Margin="0,10,0,8" VerticalAlignment="Center">
+            <ComboBox x:Name="mixMode" Width="230" Margin="0,0,12,0">
+                <ComboBoxItem Content="Mix into one stereo track"/>
+                <ComboBoxItem Content="Keep as separate stereo tracks"/>
+            </ComboBox>
+            <CheckBox x:Name="mixLimiter" Content="Limit peaks" VerticalAlignment="Center"
+                      ToolTip="Prevent clipping after combining tracks or raising gain."/>
+        </WrapPanel>
+        <TextBlock Grid.Row="4" x:Name="mixStatus" Foreground="#475569" TextWrapping="Wrap" MinHeight="35"/>
+        <DockPanel Grid.Row="5" Margin="0,10,0,0" LastChildFill="False">
+            <Button x:Name="mixPreview" Content="Preview audio" Padding="12,4" Margin="0,0,8,0"/>
+            <Button x:Name="mixStop" Content="Stop" Padding="9,4" IsEnabled="False"/>
+            <Button x:Name="mixApply" Content="Apply to clip" DockPanel.Dock="Right" IsDefault="True" Padding="12,4"/>
+            <Button Content="Cancel" DockPanel.Dock="Right" IsCancel="True" Padding="12,4" Margin="0,0,8,0"/>
+            <Button x:Name="mixReset" Content="Use legacy settings" DockPanel.Dock="Right" Padding="12,4" Margin="0,0,8,0"/>
+        </DockPanel>
+    </Grid>
+</Window>

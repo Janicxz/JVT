@@ -37,6 +37,9 @@ namespace JVTWpf
         private readonly ExportPresets presets;
         private bool applyingPreset;
         private bool exporting;
+        private bool loadingMixer;
+        private readonly System.Threading.CancellationTokenSource mixerLifetime = new System.Threading.CancellationTokenSource();
+        internal Action PauseForMixer { get; set; }
         private ExportPreset sessionPreset;
         internal bool IsExporting { get { return exporting; } }
         internal ExportPreset SessionPreset() { return ReadCurrentPreset(); }
@@ -72,6 +75,10 @@ namespace JVTWpf
             Closing += (sender, args) => { if (exporting) args.Cancel = true; };
             dataGridClips.Unloaded += DataGridClips_Unloaded;
             dataGridClips.ItemsSource = videoClips;
+            audioMixerButton.Click += async (sender, args) => await ShowAudioMixerAsync();
+            dataGridClips.SelectionChanged += (sender, args) => RefreshAudioMixerButton();
+            Closed += (sender, args) => { mixerLifetime.Cancel(); mixerLifetime.Dispose(); };
+            RefreshAudioMixerButton();
             dataGridClips.AllowDrop = true;
             dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDragOverEvent, new System.Windows.DragEventHandler(RecordingDragOver), true);
             dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDropEvent, new System.Windows.DragEventHandler(RecordingDrop), true);
@@ -136,7 +143,7 @@ namespace JVTWpf
             CommandBindings.Add(new CommandBinding(QuickExportCommand,
                 (sender, args) => RequestQuickExport(),
                 (sender, args) =>
-                { args.CanExecute = !exporting && !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
+                { args.CanExecute = !exporting && !loadingMixer && !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
             InputBindings.Add(new KeyBinding(QuickExportCommand, Key.Enter, ModifierKeys.Control));
             quickExportButton.Command = QuickExportCommand;
         }
@@ -187,6 +194,57 @@ namespace JVTWpf
             try { presets.Save(presetPath); presetStatus.Text = success; }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             { presetStatus.Text = "Couldn't save presets: " + ex.Message; }
+        }
+
+        private void RefreshAudioMixerButton()
+        {
+            audioMixerButton.IsEnabled = !exporting && !loadingMixer && dataGridClips.SelectedItem is VideoClip;
+        }
+
+        private async Task ShowAudioMixerAsync()
+        {
+            if (exporting || loadingMixer || !CommitClipEdit()) return;
+            var clip = dataGridClips.SelectedItem as VideoClip;
+            if (clip == null) return;
+            var snapshot = clip.CopyForEditingOrExport();
+            var token = mixerLifetime.Token;
+            loadingMixer = true;
+            RefreshAudioMixerButton();
+            CommandManager.InvalidateRequerySuggested();
+            try
+            {
+                presetStatus.Text = "Reading audio tracks…";
+                var streams = await Task.Run(() => AudioMixer.Probe(snapshot.filePath, token), token).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
+                    PauseForMixer?.Invoke();
+                    presetStatus.Text = "";
+                    var mixer = new AudioMixerWindow(snapshot, streams) { Owner = this };
+                    if (mixer.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
+                    clip.CustomAudio = mixer.Result;
+                    presetStatus.Text = clip.CustomAudio == null ? "Legacy audio settings restored." : "Audio mix applied to the selected clip.";
+                }).Task.ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
+                ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception ||
+                ex is System.Runtime.Serialization.SerializationException || ex is OperationCanceledException)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!token.IsCancellationRequested) presetStatus.Text = ex.Message;
+                }).Task.ConfigureAwait(false);
+            }
+            finally
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested) return;
+                    loadingMixer = false;
+                    RefreshAudioMixerButton();
+                    CommandManager.InvalidateRequerySuggested();
+                }).Task.ConfigureAwait(false);
+            }
         }
 
         private void ShowOutputNaming()
@@ -420,7 +478,7 @@ namespace JVTWpf
 
         private async void StartExport(bool quick)
         {
-            if (exporting) return;
+            if (exporting || loadingMixer) return;
             if (!CommitClipEdit()) return;
             try
             {
@@ -480,6 +538,7 @@ namespace JVTWpf
             encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
             exporting = true;
+            RefreshAudioMixerButton();
             RefreshQueueActions();
             CommandManager.InvalidateRequerySuggested();
             buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = outputNamingButton.IsEnabled = false;
@@ -498,6 +557,7 @@ namespace JVTWpf
                 await Dispatcher.InvokeAsync(() =>
                 {
                     exporting = false;
+                    RefreshAudioMixerButton();
                     RefreshQueueActions();
                     CommandManager.InvalidateRequerySuggested();
                     encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;

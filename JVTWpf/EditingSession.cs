@@ -22,6 +22,7 @@ namespace JVTWpf
         [DataMember] public bool MultiTrackAudio { get; set; }
         [DataMember] public bool MergeAudio { get; set; }
         [DataMember] public string InputCodec { get; set; }
+        [DataMember(EmitDefaultValue = false)] public AudioMix CustomAudio { get; set; }
 
         internal static SessionClip FromClip(VideoClip clip)
         {
@@ -32,7 +33,7 @@ namespace JVTWpf
                 StartTicks = clip.Start.Ticks, EndTicks = clip.End.Ticks, Volume = clip.Volume,
                 Bitrate = clip.bitRate, Encode = clip.Encode, Merge = clip.Merge,
                 HasAudio = clip.HasAudio, MultiTrackAudio = clip.MultiTrackAudio, MergeAudio = clip.MergeAudioTracks,
-                InputCodec = clip.inputFileCodec
+                InputCodec = clip.inputFileCodec, CustomAudio = clip.CustomAudio
             };
         }
 
@@ -43,6 +44,7 @@ namespace JVTWpf
                 StartTicks < 0 || EndTicks <= StartTicks ||
                 Volume < 0 || Volume > 250 || Bitrate < 0 || Bitrate > 250000)
                 throw new InvalidDataException("The session contains an invalid source path, filename, range or clip setting.");
+            CustomAudio?.Validate();
         }
 
         internal static bool IsLocalSource(string path)
@@ -57,7 +59,7 @@ namespace JVTWpf
             return new VideoClip { filePath = Source, OutputName = Name, Start = TimeSpan.FromTicks(StartTicks),
                 End = TimeSpan.FromTicks(EndTicks), Length = TimeSpan.FromTicks(EndTicks - StartTicks), Volume = Volume,
                 bitRate = Bitrate, Encode = Encode, Merge = Merge, HasAudio = HasAudio, MultiTrackAudio = MultiTrackAudio,
-                MergeAudioTracks = MergeAudio, inputFileCodec = InputCodec ?? "", forceOverwrite = false };
+                MergeAudioTracks = MergeAudio, CustomAudio = CustomAudio, inputFileCodec = InputCodec ?? "", forceOverwrite = false };
         }
     }
 
