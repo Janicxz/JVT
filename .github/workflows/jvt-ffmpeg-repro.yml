@@ -42,7 +42,8 @@ jobs:
           if ($null -eq $method) { Write-Output 'No loader method found'; exit 88 }
           try {
             $result = $method.Invoke($null, @())
-            if ($result -is [Threading.Tasks.Task]) { [void]$result.GetAwaiter().GetResult() }
+            if ($result -is [Threading.Tasks.Task]) { $result = $result.GetAwaiter().GetResult() }
+            if ($result -is [bool] -and !$result) { throw 'FFME reported that the DLLs could not be loaded' }
             Write-Output 'FFME in-process loader succeeded'
           } catch {
             Write-Output ($_.Exception.ToString())
@@ -51,8 +52,9 @@ jobs:
           '@ | Set-Content probe.ps1
           $bin = (Resolve-Path JVTWpf/bin/Release).Path
           $legacy = (Resolve-Path JVTWpf/ffmpeg).Path
-          & powershell -NoProfile -ExecutionPolicy Bypass -File probe.ps1 $bin $legacy
+          $host32 = Join-Path $env:WINDIR 'SysWOW64/WindowsPowerShell/v1.0/powershell.exe'
+          & $host32 -NoProfile -ExecutionPolicy Bypass -File probe.ps1 $bin $legacy
           if ($LASTEXITCODE -ne 0) { throw "Legacy control failed: $LASTEXITCODE" }
-          & powershell -NoProfile -ExecutionPolicy Bypass -File probe.ps1 $bin $modern
+          & $host32 -NoProfile -ExecutionPolicy Bypass -File probe.ps1 $bin $modern
           if ($LASTEXITCODE -ne 37) { throw "Unexpected modern result: $LASTEXITCODE" }
           Write-Host 'Confirmed: identical JVT playback stack loads its legacy DLL set, but fails with 9.1 DLLs on Windows.'
