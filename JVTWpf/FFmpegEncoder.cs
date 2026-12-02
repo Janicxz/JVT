@@ -202,7 +202,7 @@ namespace JVTWpf
                 mergeCommand += string.Format("-b:v {0}K -maxrate {0}K -framerate {1} ", videoBitrate,videoFramerate);
                 // Always override file for merge clip
                 // ffmpeg -i "G:\Programming\repos\JVT\JVTWpf\bin\Debug\videos\1563902695388.mp4" -i "G:\Programming\repos\JVT\JVTWpf\bin\Debug\videos\1566147609312.mp4" -i "G:\Programming\repos\JVT\JVTWpf\bin\Debug\videos\1566100824189.mp4" -f lavfi -t 0.1 -i anullsrc -filter_complex "[0:v:0][3:a][1:v:0][3:a][2:v:0][3:a]concat=n=3:v=1:a=1[outv][outa]" -map "[outv]" -map "[outa]" -vsync 2 -y "G:\Programming\repos\JVT\JVTWpf\bin\Debug\videos\clips_merged.mp4"
-                mergeCommand += string.Format("-filter_complex \"{2}concat=n={0}:v=1:a=1[outv][outa]\" -map \"[outv]\" -map \"[outa]\" -vsync 2 -y \"{1}\"", mergeNum, outputFolder + mergeFilename, mergeConcatCmd);
+                mergeCommand += string.Format("-filter_complex \"{2}concat=n={0}:v=1:a=1[outv][outa]\" -map \"[outv]\" -map \"[outa]\" {3} -y \"{1}\"", mergeNum, outputFolder + mergeFilename, mergeConcatCmd, GetVariableFrameRateOption());
                 // build command string
                 Console.WriteLine("Running ffmpeg with merge cmd: " + mergeCommand);
                 OnEncodingProgress(this, new EncoderProgressEventArgs { ClipsEncoded = clipsEncoded, ClipsTotal = clipsToEncodeNum, CurrentClipProcess = 0 });
@@ -213,6 +213,31 @@ namespace JVTWpf
             }
             Console.WriteLine("Encoding finished.");
             OnEncodingFinished(this, EventArgs.Empty);
+        }
+
+        private static string GetVariableFrameRateOption()
+        {
+            string executable = FFmpegRuntime.GetEncoderPath();
+            using (var probe = Process.Start(new ProcessStartInfo
+            {
+                FileName = executable,
+                WorkingDirectory = Path.GetDirectoryName(executable),
+                Arguments = "-hide_banner -h full",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true
+            }))
+            {
+                bool hasFpsMode = false;
+                string line;
+                while ((line = probe.StandardOutput.ReadLine()) != null)
+                    if (line.TrimStart().StartsWith("-fps_mode", StringComparison.Ordinal))
+                        hasFpsMode = true;
+                probe.WaitForExit();
+                if (probe.ExitCode != 0)
+                    throw new InvalidOperationException("FFmpeg could not report its supported options.");
+                return hasFpsMode ? "-fps_mode vfr" : "-vsync 2";
+            }
         }
 
         private void ffmpegCommandExecute(string command)
