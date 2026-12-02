@@ -52,6 +52,7 @@
                     <TextBlock Text="Export preset" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <ComboBox x:Name="presetPicker" Width="170" Margin="0,0,8,0"/>
                     <Button x:Name="savePresetButton" Content="Save preset" Padding="10,3" Margin="0,0,12,0"/>
+                    <Button x:Name="outputNamingButton" Content="Output names…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="buttonClearClips" Content="Clear clips" Padding="10,3" DockPanel.Dock="Right"/>
                 </DockPanel>
                 <WrapPanel Margin="0,9,0,0">

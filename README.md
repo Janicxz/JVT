@@ -56,6 +56,12 @@ Discord’s [published attachment limits](https://support.discord.com/hc/en-us/a
 
 Press **Ctrl+Enter** from the player or Clip Manager, or click **Quick export** to export the queued clips with the displayed settings. Quick export never replaces an existing output. Use **Export…** if you want to approve a replacement.
 
+## Automatic output filenames
+
+In Clip Manager, select **Output names…** to preview both individual and merged filenames. Enable a template to use `{source}` (recording name), `{index}` (position in the queue), `{date}` (YYYY-MM-DD), `{time}` (local HHmmss), and an optional `{label}`. For example, `{source}-{label}-{index}` with the label `ranked` gives `capture-ranked-01.mp4`.
+
+The template changes output names only, not the queue or source recordings. JVT sanitizes the names, adds `_merged` to the combined output, and numbers collisions without overwriting. With templates off, JVT uses the queue filenames and asks before replacing an existing file in a normal export. Quick export never replaces a file.
+
 ## H.264 hardware encoding
 
 JVT tests the encoders included in your installed FFmpeg before listing a hardware option. If the short test encode works, you can select **NVIDIA NVENC**, **AMD AMF**, or **Intel Quick Sync**; otherwise select **Software (libx264)**. Hover over the availability status to see why an option is unavailable. JVT remembers the selection.
