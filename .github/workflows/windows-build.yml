@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -16,12 +16,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: NuGet/setup-nuget@v2
       - uses: microsoft/setup-msbuild@v2
       - name: Build clean Release
         shell: pwsh
         run: |
-          nuget restore JVT.sln -NonInteractive
+          $nuget = Get-Command nuget.exe -ErrorAction SilentlyContinue
+          if ($nuget) { $nugetPath = $nuget.Source }
+          else {
+            $nugetPath = Join-Path $env:RUNNER_TEMP 'nuget.exe'
+            Invoke-WebRequest 'https://dist.nuget.org/win-x86-commandline/v8.0.0/nuget.exe' -OutFile $nugetPath -MaximumRetryCount 3
+          }
+          & $nugetPath restore JVT.sln -NonInteractive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           msbuild JVTWpf/JVTWpf.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -72,6 +77,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Push-Location $env:RUNNER_TEMP
           try {
+            $env:JVT_PRESET_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "preset-screenshots"
             & $smoke $sample
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } finally {
@@ -84,3 +90,31 @@ jobs:
             JVT-1.0.1-Windows.zip
             SHA256SUMS.txt
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preset-screenshots
+          path: preset-screenshots/*.png
+          if-no-files-found: error
+  publish-preset-screenshots:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/export-presets'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/jvt-export-presets
+      - uses: actions/download-artifact@v4
+        with:
+          name: preset-screenshots
+          path: docs/screenshots
+      - name: Publish only captured screenshots to the preview branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/jvt-preset-discord-*.png
+          if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
+          git commit -m "Capture Discord export preset screens from Windows"
+          git push origin HEAD:refs/heads/preview/jvt-export-presets
+          git rev-parse HEAD

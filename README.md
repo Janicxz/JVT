@@ -13,6 +13,14 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
 
+## Export presets and quick export
+
+Choose **Fast / lossless**, **Discord Free**, **Discord Nitro Basic**, **Discord Nitro**, **High quality**, or **Custom** in the Clip Manager. Change resolution, FPS, bitrate, codec or cap and select **Save preset** to keep your changes. JVT remembers the last selected preset and shows the effective export settings below the controls.
+
+Discord’s [published attachment limits](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ) are 20 MB for Free, 50 MB for Nitro Basic and 1 GB for Nitro. JVT starts slightly below those limits at **19, 47, and 953 MiB**, respectively. These are editable defaults, not a live check of your Discord account.
+
+Press **Ctrl+Enter** from the player or Clip Manager, or click **Quick export** to export the queued clips with the displayed settings. Quick export never replaces an existing output. Use **Export…** if you want to approve a replacement.
+
 ## Fast or Accurate export
 
 **Accurate** is the default: it re-encodes to your selected resolution, FPS, bitrate, and size limit. **Fast export when possible** copies compatible H.264/AAC streams without re-encoding, preserving source settings and audio tracks. Start must land on a verified keyframe and the end may vary slightly. Include `ffprobe.exe` from the same package as your encoder to use Fast.

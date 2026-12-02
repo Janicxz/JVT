@@ -96,6 +96,13 @@ namespace JVTWpf
 
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                ButtonEncode_Click(null, null);
+                if (managerWindow != null) managerWindow.RequestQuickExport();
+                e.Handled = true;
+                return;
+            }
             Console.WriteLine("Keydown: {0}", e.Key);
             if(!ffmePlayer.IsOpen)
             {
@@ -163,6 +170,11 @@ namespace JVTWpf
 
         private void ButtonEncode_Click(object sender, RoutedEventArgs e)
         {
+            if (managerWindow != null)
+            {
+                managerWindow.Activate();
+                return;
+            }
             //if(managerWindow == null)
             if(!ffmePlayer.IsPaused)
                 togglePlayerPause(true);
@@ -170,7 +182,6 @@ namespace JVTWpf
             managerWindow = new ClipsManager(videoClips);
             managerWindow.Closed += ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged += DataGridClips_SelectionChanged;
-            managerWindow.buttonEncode.Click += ButtonEncode_Click1;
             managerWindow.OnEncodingBegin += ManagerWindow_OnEncodingBegin;
             managerWindow.Show();
         }
@@ -206,7 +217,6 @@ namespace JVTWpf
         {
             managerWindow.Closed -= ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged -= DataGridClips_SelectionChanged;
-            managerWindow.buttonEncode.Click -= ButtonEncode_Click1;
             managerWindow.OnEncodingBegin -= ManagerWindow_OnEncodingBegin;
             managerWindow = null;
         }

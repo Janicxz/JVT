@@ -29,6 +29,10 @@ namespace JVTWpf
     class FFmpegEncoder
     {
         private ObservableCollection<VideoClip> videoClips;
+        internal string SoftwareCodec { get; set; } = "libx264";
+        internal bool AllowOverwrite { get; set; } = true;
+        internal bool ExplicitOverwrite { get; set; }
+
         public event EventHandler<EncoderProgressEventArgs> OnEncodingProgress = delegate { };
 
         public FFmpegEncoder(ObservableCollection<VideoClip> clipsToEncode)
@@ -45,7 +49,7 @@ namespace JVTWpf
             var fast = preferFast ? new FastStreamCopy(FFmpegRuntime.GetEncoderPath(), ffmpegCommandExecute) : null;
             var merge = videoClips.Where(clip => clip.Merge).ToList();
             int total = videoClips.Count(clip => clip.Encode) + (merge.Count > 0 ? 1 : 0);
-            string codec = hwAccel ? "-c:v h264_nvenc " : "-c:v libx264 -preset medium ";
+            string codec = hwAccel ? "-c:v h264_nvenc " : "-c:v " + SoftwareCodec + " -preset medium ";
             string scale = string.Format(CultureInfo.InvariantCulture,
                 "-vf scale={0}:{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1 ",
                 videoWidth, videoHeight);
@@ -63,7 +67,7 @@ namespace JVTWpf
                         try
                         {
                             Report(results.Count, total, 0);
-                            results.Add(fast.Clip(clip, destination));
+                            results.Add(fast.Clip(clip, destination, AllowOverwrite && (ExplicitOverwrite || clip.forceOverwrite)));
                             Report(results.Count, total, 100);
                             continue;
                         }
@@ -82,7 +86,7 @@ namespace JVTWpf
 
                 TimeSpan duration = clip.End - clip.Start;
                 Report(results.Count, total, 0);
-                results.Add(VerifiedExport.Write(destination, clip.forceOverwrite, maxBytes, duration.TotalSeconds,
+                results.Add(VerifiedExport.Write(destination, AllowOverwrite && (ExplicitOverwrite || clip.forceOverwrite), maxBytes, duration.TotalSeconds,
                     videoBitrate, clip.HasAudio ? 384 : 0, (temporary, video, audio) =>
                     {
                         string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
@@ -105,7 +109,7 @@ namespace JVTWpf
                         try
                         {
                             Report(results.Count, total, 0);
-                            results.Add(fast.Merge(sources, destination));
+                            results.Add(fast.Merge(sources, destination, AllowOverwrite));
                             Report(results.Count, total, 100);
                             return results;
                         }
@@ -157,7 +161,7 @@ namespace JVTWpf
                     " -map \"[outv]\" -map \"[outa]\" {7} -y \"{8}\"";
                 string sync = GetVariableFrameRateOption();
                 Report(results.Count, total, 0);
-                results.Add(VerifiedExport.Write(destination, true, maxBytes, seconds, videoBitrate, 192,
+                results.Add(VerifiedExport.Write(destination, AllowOverwrite, maxBytes, seconds, videoBitrate, 192,
                     (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
                         format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary))).WithMode(fallback == null ? "Accurate" : "Accurate · " + fallback));
                 Report(results.Count, total, 100);
