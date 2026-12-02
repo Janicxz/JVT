@@ -21,6 +21,12 @@ Discord’s [published attachment limits](https://support.discord.com/hc/en-us/a
 
 Press **Ctrl+Enter** from the player or Clip Manager, or click **Quick export** to export the queued clips with the displayed settings. Quick export never replaces an existing output. Use **Export…** if you want to approve a replacement.
 
+## H.264 hardware encoding
+
+JVT tests the encoders included in your installed FFmpeg before listing a hardware option. If the short test encode works, you can select **NVIDIA NVENC**, **AMD AMF**, or **Intel Quick Sync**; otherwise select **Software (libx264)**. Hover over the availability status to see why an option is unavailable. JVT remembers the selection.
+
+**Retry on CPU if hardware fails** retries just the failed output with the same resolution, FPS, bitrate target and size cap. The export results show when that happened. Turn this off if you prefer a clear error instead. HEVC still uses software (libx265).
+
 ## Fast or Accurate export
 
 **Accurate** is the default: it re-encodes to your selected resolution, FPS, bitrate, and size limit. **Fast export when possible** copies compatible H.264/AAC streams without re-encoding, preserving source settings and audio tracks. Start must land on a verified keyframe and the end may vary slightly. Include `ffprobe.exe` from the same package as your encoder to use Fast.

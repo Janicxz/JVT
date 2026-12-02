@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -86,6 +87,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
+            TestHardwareEncoders(dir, sample);
             app.Shutdown();
             return 0;
         }
@@ -323,5 +325,114 @@ internal static class WindowsFFmpegSmoke
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(bitmap));
         using (var stream = File.Create(Path.Combine(folder, name))) png.Save(stream);
+    }
+
+    private static void TestHardwareEncoders(string dir, string sample)
+    {
+        var assembly = typeof(VideoClip).Assembly;
+        var probe = assembly.GetType("JVTWpf.H264EncoderProbe", true);
+        var methods = BindingFlags.Static | BindingFlags.NonPublic;
+        var fakeMethod = probe.GetMethod("DetectAsync", methods, null,
+            new[] { typeof(string), typeof(Func<string, string, Tuple<int, string, string>>) }, null);
+        Func<string, string, Tuple<int, string, string>> fake = (exe, args) =>
+        {
+            if (args == "-encoders") return Tuple.Create(0, " V..... libx264\n V..... h264_nvenc\n V..... h264_amf\n", "");
+            if (args.Contains("h264_nvenc")) return Tuple.Create(1, "", "Cannot load nvcuda.dll");
+            if (args.Contains("h264_qsv")) throw new Exception("Unregistered QSV must not be initialized.");
+            return Tuple.Create(0, "", "");
+        };
+        var simulated = ProbeResults((Task)fakeMethod.Invoke(null, new object[] { "ffmpeg.exe", fake }));
+        if (!IsReady(simulated, "libx264") || IsReady(simulated, "h264_nvenc") ||
+            !IsReady(simulated, "h264_amf") || IsReady(simulated, "h264_qsv"))
+            throw new Exception("Probe did not distinguish a working encoder, driver failure, and missing encoder.");
+        string ffmpeg = Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe");
+        var realMethod = probe.GetMethod("DetectAsync", methods, null, new[] { typeof(string) }, null);
+        var actual = ProbeResults((Task)realMethod.Invoke(null, new object[] { ffmpeg }));
+        if (!IsReady(actual, "libx264") || actual.Length != 4) throw new Exception("Real software probe did not pass.");
+
+        var clips = new ObservableCollection<VideoClip>();
+        clips.Add(FastClip(sample, "hardware-fallback.mp4", 0, 1, false));
+        clips[0].Length = TimeSpan.FromSeconds(1);
+        var unavailable = System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.Cast<object>(actual),
+            option => !ReadReady(option));
+        if (unavailable != null)
+        {
+            string id = ReadId(unavailable);
+            var encoderType = assembly.GetType("JVTWpf.FFmpegEncoder", true);
+            var encoder = Activator.CreateInstance(encoderType, new object[] { clips });
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            encoderType.GetProperty("HardwareCodec", flags).SetValue(encoder, id);
+            var retry = encoderType.GetProperty("RetryOnCpu", flags);
+            var encode = encoderType.GetMethod("Encode");
+            object[] settings = { 320, 240, 1000, 24, true, 1048576L, false };
+            retry.SetValue(encoder, false);
+            try
+            {
+                encode.Invoke(encoder, settings);
+                throw new Exception("Unavailable hardware succeeded with fallback disabled.");
+            }
+            catch (TargetInvocationException ex)
+            {
+                if (!ex.InnerException.Message.Contains("enable CPU fallback")) throw;
+            }
+            string output = Path.Combine(Environment.CurrentDirectory, "videos", "hardware-fallback.mp4");
+            if (File.Exists(output)) throw new Exception("Failed hardware left a final file.");
+            retry.SetValue(encoder, true);
+            var results = (IList)encode.Invoke(encoder, settings);
+            if (!FastMode(results[0]).Contains("CPU fallback") || new FileInfo(output).Length > 1048576L)
+                throw new Exception("Actual FFmpeg hardware failure did not produce a verified CPU fallback.");
+            RunFfmpeg(ffmpeg, "-i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
+            Console.WriteLine("Actual FFmpeg failure on " + id + " refused without fallback and decoded on libx264 with fallback.");
+        }
+
+        string path = Path.Combine(Environment.CurrentDirectory, "hardware-test", "export-presets.json");
+        var manager = OpenPresetManager(clips, path);
+        manager.Show();
+        var status = (TextBlock)manager.FindName("hardwareStatus");
+        WaitForDispatcher(() => !status.Text.StartsWith("Checking", StringComparison.Ordinal));
+        var picker = (ComboBox)manager.FindName("h264EncoderPicker");
+        if (ReadId(picker.SelectedItem) != "libx264" || picker.Items.Count !=
+            System.Linq.Enumerable.Count(System.Linq.Enumerable.Cast<object>(actual), ReadReady))
+            throw new Exception("The UI did not list only working encoders with software selected by default.");
+        CapturePresetWindow(manager, "jvt-h264-encoders.png");
+        var checkbox = (CheckBox)manager.FindName("retryH264OnCpu");
+        checkbox.IsChecked = false;
+        manager.Close();
+
+        string persisted = File.ReadAllText(path);
+        string preferred = unavailable == null ? "h264_nvenc" : ReadId(unavailable);
+        File.WriteAllText(path, persisted.Insert(1, "\"PreferredH264Encoder\":\"" + preferred + "\","));
+        manager = OpenPresetManager(clips, path);
+        manager.Show();
+        var restored = (TextBlock)manager.FindName("hardwareStatus");
+        WaitForDispatcher(() => !restored.Text.StartsWith("Checking", StringComparison.Ordinal));
+        if (((CheckBox)manager.FindName("retryH264OnCpu")).IsChecked != false ||
+            ReadId(((ComboBox)manager.FindName("h264EncoderPicker")).SelectedItem) != preferred)
+            throw new Exception("H.264 encoder and fallback preferences were not restored.");
+        manager.Close();
+        Console.WriteLine("Probe availability, real CPU export and fallback, and encoder/fallback persistence passed.");
+    }
+
+    private static Array ProbeResults(Task task)
+    {
+        task.GetAwaiter().GetResult();
+        return (Array)task.GetType().GetProperty("Result").GetValue(task);
+    }
+    private static string ReadId(object x) { return (string)x.GetType().GetProperty("Id").GetValue(x); }
+    private static bool ReadReady(object x) { return (bool)x.GetType().GetProperty("Ready").GetValue(x); }
+    private static bool IsReady(Array xs, string id)
+    {
+        return ReadReady(System.Linq.Enumerable.Single(System.Linq.Enumerable.Cast<object>(xs), x => ReadId(x) == id));
+    }
+    private static void WaitForDispatcher(Func<bool> done)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        var until = DateTime.UtcNow.AddSeconds(25);
+        timer.Tick += (s, e) => { if (done() || DateTime.UtcNow >= until) frame.Continue = false; };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        timer.Stop();
+        if (!done()) throw new Exception("Timed out waiting for the encoder probe in the UI.");
     }
 }

@@ -8,7 +8,6 @@ using Path = System.IO.Path;
 using System.Globalization;
 using TextBoxBase = System.Windows.Controls.Primitives.TextBoxBase;
 using System.Linq;
-using System.Management;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -36,6 +35,10 @@ namespace JVTWpf
         private readonly ExportPresets presets;
         private bool applyingPreset;
         private bool exporting;
+        private bool applyingEncoder;
+        private bool probing = true;
+        private bool cpuReady = true; // Software is the default until detection reports otherwise.
+        private H264EncoderOption[] detected = new H264EncoderOption[0];
         internal static readonly RoutedUICommand QuickExportCommand = new RoutedUICommand("Quick export", "QuickExport", typeof(ClipsManager));
 
         public ClipsManager(ObservableCollection<VideoClip> videoClipsList) : this(videoClipsList, ExportPresets.DefaultPath)
@@ -60,6 +63,12 @@ namespace JVTWpf
 
             presetPicker.ItemsSource = presets.Items.Select(item => item.Name).ToList();
             presetPicker.SelectedItem = presets.Active;
+            applyingEncoder = true;
+            retryH264OnCpu.IsChecked = presets.RetryH264OnCpu ?? true;
+            h264EncoderPicker.ItemsSource = new[] { new H264EncoderOption(H264EncoderProbe.Cpu,
+                H264EncoderProbe.Label(H264EncoderProbe.Cpu), true, "") };
+            h264EncoderPicker.SelectedIndex = 0;
+            applyingEncoder = false;
             ApplyPreset();
             presetStatus.Text = warning;
             presetPicker.SelectionChanged += (sender, args) =>
@@ -76,8 +85,17 @@ namespace JVTWpf
             codecPicker.SelectionChanged += (sender, args) => RefreshEffectiveSettings();
             checkBoxFastExport.Checked += (sender, args) => RefreshEffectiveSettings();
             checkBoxFastExport.Unchecked += (sender, args) => RefreshEffectiveSettings();
-            checkBoxHardwareAccel.Checked += (sender, args) => RefreshEffectiveSettings();
-            checkBoxHardwareAccel.Unchecked += (sender, args) => RefreshEffectiveSettings();
+            h264EncoderPicker.SelectionChanged += (sender, args) =>
+            {
+                if (applyingEncoder) return;
+                var selected = h264EncoderPicker.SelectedItem as H264EncoderOption;
+                if (selected == null) return;
+                presets.PreferredH264Encoder = selected.Id;
+                Persist("");
+                RefreshEffectiveSettings();
+            };
+            retryH264OnCpu.Checked += (sender, args) => SaveRetryPreference();
+            retryH264OnCpu.Unchecked += (sender, args) => SaveRetryPreference();
 
             CommandBindings.Add(new CommandBinding(QuickExportCommand,
                 (sender, args) => RequestQuickExport(),
@@ -139,14 +157,42 @@ namespace JVTWpf
             try
             {
                 var preset = ReadCurrentPreset();
-                effectiveSettings.Text = presets.Active + "  |  " + preset.Describe(UsesHardware(preset));
+                bool h264 = preset.Codec == "H.264";
+                h264EncoderPicker.IsEnabled = h264 && !probing;
+                retryH264OnCpu.IsEnabled = h264 && cpuReady;
+                var active = h264EncoderPicker.SelectedItem as H264EncoderOption;
+                string label = !h264 ? "Software (libx265)" : active == null ? null : active.Label;
+                if (h264 && active != null && !active.Ready && active.Id != H264EncoderProbe.Cpu && cpuReady &&
+                    retryH264OnCpu.IsChecked == true)
+                    label = H264EncoderProbe.Label(H264EncoderProbe.Cpu) + " (saved hardware unavailable)";
+                effectiveSettings.Text = presets.Active + "  |  " + preset.Describe(label);
             }
             catch (InvalidDataException ex) { effectiveSettings.Text = ex.Message; }
         }
 
-        private bool UsesHardware(ExportPreset preset)
+        private void SaveRetryPreference()
         {
-            return checkBoxHardwareAccel.IsEnabled && checkBoxHardwareAccel.IsChecked == true && preset.Codec == "H.264";
+            if (applyingEncoder) return;
+            presets.RetryH264OnCpu = retryH264OnCpu.IsChecked == true;
+            Persist("");
+            RefreshEffectiveSettings();
+        }
+
+        private string ResolveH264(ExportPreset preset, out string notice)
+        {
+            notice = null;
+            if (preset.Codec != "H.264") return null;
+            var chosen = h264EncoderPicker.SelectedItem as H264EncoderOption;
+            if (probing && presets.PreferredH264Encoder != null && presets.PreferredH264Encoder != H264EncoderProbe.Cpu)
+                throw new InvalidOperationException("JVT is still checking the saved hardware encoder. Try again when the check finishes.");
+            if (chosen == null) throw new InvalidOperationException("Choose a working H.264 encoder.");
+            if (chosen.Ready) return chosen.Id == H264EncoderProbe.Cpu ? null : chosen.Id;
+            if (chosen.Id != H264EncoderProbe.Cpu && cpuReady && retryH264OnCpu.IsChecked == true)
+            {
+                notice = "CPU fallback (" + H264EncoderProbe.Label(chosen.Id) + " unavailable)";
+                return null;
+            }
+            throw new InvalidOperationException(chosen.Label + " cannot be used. Choose a working encoder or enable CPU fallback, if available. " + chosen.Detail);
         }
 
         private void DataGridContextDelete_Click(object sender, RoutedEventArgs e)
@@ -251,10 +297,15 @@ namespace JVTWpf
                 if (!replace) throw new OperationCanceledException();
             }
 
-            bool hardware = UsesHardware(preset);
+            string notice;
+            string hardwareCodec = ResolveH264(preset, out notice);
+            bool hardware = hardwareCodec != null;
             encoder = new FFmpegEncoder(new ObservableCollection<VideoClip>(videoClips))
             {
                 SoftwareCodec = preset.Codec == "HEVC" ? "libx265" : "libx264",
+                HardwareCodec = hardwareCodec,
+                RetryOnCpu = cpuReady && retryH264OnCpu.IsChecked == true,
+                EncoderNotice = notice,
                 AllowOverwrite = replace, ExplicitOverwrite = replace,
                 ApprovedOverwrites = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase)
             };
@@ -317,39 +368,45 @@ namespace JVTWpf
             });
         }
 
-        private string GetGraphicsCardName()
+        private async void ClipsManager_Loaded(object sender, RoutedEventArgs e)
         {
-            ManagementObjectSearcher searcher = new ManagementObjectSearcher("SELECT * FROM Win32_DisplayConfiguration");
-            string graphicsCard = "";
-            foreach(ManagementObject obj in searcher.Get())
+            Loaded -= ClipsManager_Loaded;
+            RefreshDatagrid();
+            string problem = null;
+            try
             {
-                foreach(PropertyData property in obj.Properties)
-                {
-                    if(property.Name == "Description")
-                    {
-                        graphicsCard = property.Value.ToString();
-                    }
-                }
+                detected = await H264EncoderProbe.DetectAsync(FFmpegRuntime.GetEncoderPath()).ConfigureAwait(false);
             }
-            Console.WriteLine("Found graphics card: " + graphicsCard);
-            return graphicsCard;
+            catch (Exception ex) { problem = ex.Message; }
+            await Dispatcher.InvokeAsync(() => ApplyDetectedEncoders(problem)).Task.ConfigureAwait(false);
         }
 
-        private void ClipsManager_Loaded(object sender, RoutedEventArgs e)
+        private void ApplyDetectedEncoders(string problem)
         {
-            string gfxCardName = GetGraphicsCardName();
-            if (gfxCardName.ToLower().Contains("nvidia"))
+            probing = false;
+            var cpu = detected.FirstOrDefault(x => x.Id == H264EncoderProbe.Cpu) ??
+                new H264EncoderOption(H264EncoderProbe.Cpu, H264EncoderProbe.Label(H264EncoderProbe.Cpu), false, problem);
+            cpuReady = cpu.Ready;
+            var available = new List<H264EncoderOption> { cpu };
+            available.AddRange(detected.Where(option => option.Id != H264EncoderProbe.Cpu && option.Ready));
+            var selected = available.FirstOrDefault(option => option.Id == presets.PreferredH264Encoder);
+            if (selected == null && presets.PreferredH264Encoder != null && presets.PreferredH264Encoder != H264EncoderProbe.Cpu)
             {
-                checkBoxHardwareAccel.IsEnabled = true;
-                checkBoxHardwareAccel.ToolTip = gfxCardName + " (H.264 only)";
+                var old = detected.FirstOrDefault(option => option.Id == presets.PreferredH264Encoder);
+                selected = new H264EncoderOption(presets.PreferredH264Encoder,
+                    H264EncoderProbe.Label(presets.PreferredH264Encoder) + " (unavailable)", false, old == null ? problem : old.Detail);
+                available.Add(selected);
             }
-
-            RefreshDatagrid();
-            /*foreach (VideoClip clip in videoClips)
-            {
-                Console.WriteLine("adding clip to datagrid");
-                dataGridClips.Items.Add(clip);
-            }*/
+            applyingEncoder = true;
+            h264EncoderPicker.ItemsSource = available;
+            h264EncoderPicker.SelectedItem = selected ?? cpu;
+            applyingEncoder = false;
+            string[] vendors = detected.Where(option => option.Id != H264EncoderProbe.Cpu)
+                .Select(option => option.Label + ": " + (option.Ready ? "ready" : "unavailable")).ToArray();
+            hardwareStatus.Text = problem ?? ((cpuReady ? "" : "CPU unavailable · ") + string.Join(" · ", vendors));
+            hardwareStatus.ToolTip = problem ?? string.Join(Environment.NewLine + Environment.NewLine,
+                detected.Select(option => option.Label + ": " + option.Detail));
+            RefreshEffectiveSettings();
         }
     }
 }

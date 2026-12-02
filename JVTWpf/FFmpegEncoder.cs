@@ -30,6 +30,9 @@ namespace JVTWpf
     {
         private ObservableCollection<VideoClip> videoClips;
         internal string SoftwareCodec { get; set; } = "libx264";
+        internal string HardwareCodec { get; set; } = "h264_nvenc";
+        internal bool RetryOnCpu { get; set; } = true;
+        internal string EncoderNotice { get; set; }
         internal bool AllowOverwrite { get; set; } = true;
         internal bool ExplicitOverwrite { get; set; }
         internal ISet<string> ApprovedOverwrites { get; set; }
@@ -55,7 +58,6 @@ namespace JVTWpf
             var fast = preferFast ? new FastStreamCopy(FFmpegRuntime.GetEncoderPath(), ffmpegCommandExecute) : null;
             var merge = videoClips.Where(clip => clip.Merge).ToList();
             int total = videoClips.Count(clip => clip.Encode) + (merge.Count > 0 ? 1 : 0);
-            string codec = hwAccel ? "-c:v h264_nvenc " : "-c:v " + SoftwareCodec + " -preset medium ";
             string scale = string.Format(CultureInfo.InvariantCulture,
                 "-vf scale={0}:{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1 ",
                 videoWidth, videoHeight);
@@ -92,14 +94,14 @@ namespace JVTWpf
 
                 TimeSpan duration = clip.End - clip.Start;
                 Report(results.Count, total, 0);
-                results.Add(VerifiedExport.Write(destination, CanOverwrite(destination) && (ExplicitOverwrite || clip.forceOverwrite), maxBytes, duration.TotalSeconds,
+                results.Add(WithEncoder(hwAccel, fallback, codec => VerifiedExport.Write(destination, CanOverwrite(destination) && (ExplicitOverwrite || clip.forceOverwrite), maxBytes, duration.TotalSeconds,
                     videoBitrate, clip.HasAudio ? 384 : 0, (temporary, video, audio) =>
                     {
                         string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
                             "{0}{1}{2}{3} -r {4} {5} -t {6:c} -y \"{7}\"",
                             input, codec, scale, RateOptions(video, maxBytes), videoFramerate, audioOptions, duration, temporary));
-                    }).WithMode(fallback == null ? "Accurate" : "Accurate · " + fallback));
+                    })));
                 Report(results.Count, total, 100);
             }
             if (merge.Count > 0)
@@ -167,12 +169,39 @@ namespace JVTWpf
                     " -map \"[outv]\" -map \"[outa]\" {7} -y \"{8}\"";
                 string sync = GetVariableFrameRateOption();
                 Report(results.Count, total, 0);
-                results.Add(VerifiedExport.Write(destination, CanOverwrite(destination), maxBytes, seconds, videoBitrate, 192,
+                results.Add(WithEncoder(hwAccel, fallback, codec => VerifiedExport.Write(destination, CanOverwrite(destination), maxBytes, seconds, videoBitrate, 192,
                     (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                        format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary))).WithMode(fallback == null ? "Accurate" : "Accurate · " + fallback));
+                        format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary)))));
                 Report(results.Count, total, 100);
             }
             return results;
+        }
+
+        private ExportResult WithEncoder(bool hardware, string reason, Func<string, ExportResult> export)
+        {
+            string mode = reason == null ? "Accurate" : "Accurate · " + reason;
+            string cpu = "-c:v " + SoftwareCodec + " -preset medium ";
+            if (!hardware)
+                return export(cpu).WithMode(mode + " · " + (EncoderNotice ??
+                    (SoftwareCodec == "libx265" ? "Software (libx265)" : H264EncoderProbe.Label(H264EncoderProbe.Cpu))));
+            if (!H264EncoderProbe.IsKnown(HardwareCodec) || HardwareCodec == H264EncoderProbe.Cpu)
+                throw new InvalidOperationException("The selected hardware encoder is not supported.");
+            string label = H264EncoderProbe.Label(HardwareCodec);
+            try
+            {
+                return export("-c:v " + HardwareCodec + " -pix_fmt " + H264EncoderProbe.PixelFormat(HardwareCodec) + " ")
+                    .WithMode(mode + " · " + label);
+            }
+            catch (FfmpegProcessException ex)
+            {
+                if (!RetryOnCpu)
+                    throw new InvalidOperationException(label + " failed. Select Software or enable CPU fallback. " + ex.Message, ex);
+                try { return export(cpu).WithMode(mode + " · CPU fallback (" + label + " failed)"); }
+                catch (FfmpegProcessException retry)
+                {
+                    throw new InvalidOperationException(label + " failed, and the CPU retry also failed. " + retry.Message, retry);
+                }
+            }
         }
 
         private static string RateOptions(int video, long maxBytes)
@@ -239,7 +268,7 @@ namespace JVTWpf
                 process.BeginErrorReadLine();
                 process.WaitForExit();
                 if (process.ExitCode != 0)
-                    throw new InvalidOperationException("FFmpeg exited with code " + process.ExitCode + ".\n" + error);
+                    throw new FfmpegProcessException("FFmpeg exited with code " + process.ExitCode + ".\n" + error);
             }
         }
 
