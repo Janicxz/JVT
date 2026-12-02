@@ -110,6 +110,8 @@
     <Compile Include="AudioMixer.cs" />
     <Compile Include="AudioMixerWindow.xaml.cs"><DependentUpon>AudioMixerWindow.xaml</DependentUpon></Compile>
     <Compile Include="SequencePreviewWindow.xaml.cs"><DependentUpon>SequencePreviewWindow.xaml</DependentUpon></Compile>
+    <Compile Include="VisualTimeline.cs" />
+    <Compile Include="MainWindow.Timeline.cs" />
     <Compile Include="VideoClip.cs" />
     <Compile Include="ClipsManager.xaml.cs">
       <DependentUpon>ClipsManager.xaml</DependentUpon>

@@ -215,7 +215,7 @@ namespace JVTWpf
             return result;
         }
 
-        private static byte[] Run(string program, string args, int limit, CancellationToken token)
+        internal static byte[] Run(string program, string args, int limit, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             using (var process = Process.Start(new ProcessStartInfo

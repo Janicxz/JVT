@@ -29,6 +29,8 @@
             <Button x:Name="loadNewestButton" Content="Load newest  (Ctrl+R)" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,12,0"/>
             <Button x:Name="redoEditButton" DockPanel.Dock="Right" Content="Redo" Padding="10,4" IsEnabled="False"/>
             <Button x:Name="undoEditButton" DockPanel.Dock="Right" Content="Undo" Padding="10,4" Margin="8,0,6,0" IsEnabled="False"/>
+            <ToggleButton x:Name="visualTimelineToggle" Content="Timeline" DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0"
+                          ToolTip="Show thumbnail and waveform seeking"/>
             <TextBlock x:Name="recordingStatus" Foreground="#475569" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
         <Border x:Name="highlightToolbar" Height="46" VerticalAlignment="Top" Margin="10,45,10,0"
@@ -50,6 +52,25 @@
                                Foreground="#475569" FontSize="11" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
+        </Border>
+        <Border x:Name="visualTimelinePanel" Height="106" VerticalAlignment="Bottom" Margin="10,0,10,72"
+                Visibility="Collapsed" Background="#EEF2F7" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Padding="7,5">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <DockPanel LastChildFill="True" Margin="0,0,0,4">
+                    <TextBlock Text="Visual timeline" FontWeight="SemiBold" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button x:Name="timelineBack" Content="◀" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="Earlier"/>
+                    <Button x:Name="timelineForward" Content="▶" Padding="7,0" Margin="0,0,5,0" DockPanel.Dock="Left" ToolTip="Later"/>
+                    <Button x:Name="timelineZoomIn" Content="+" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="Zoom in"/>
+                    <Button x:Name="timelineZoomOut" Content="−" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="Zoom out"/>
+                    <Button x:Name="timelineFit" Content="Fit" Padding="7,0" Margin="0,0,10,0" DockPanel.Dock="Left"/>
+                    <TextBlock x:Name="timelineVisibleRange" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="#334155"
+                               VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <TextBlock x:Name="timelineStatus" Text="Open a recording to see thumbnails and its waveform." Foreground="#475569"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <local:TimelineSurface x:Name="timelineSurface" Grid.Row="1"/>
+            </Grid>
         </Border>
         <DockPanel Height="30" VerticalAlignment="Top" Margin="10,99,10,0" LastChildFill="True">
             <Button x:Name="openSessionButton" Content="Open session…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>

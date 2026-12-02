@@ -35,6 +35,7 @@ namespace JVTWpf
         public MainWindow()
         {
             InitializeComponent();
+            InitializeVisualTimeline();
             videoClips = new EditingQueue(editHistory, Enumerable.Empty<VideoClip>());
             editHistory.Changed += RefreshEditHistory;
             undoEditButton.Click += (sender, args) => { if (CommitQueueEdit()) editHistory.Undo(); };
@@ -309,6 +310,7 @@ namespace JVTWpf
             else
             {
                 mediaReadyToPlay = false;
+                if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();
                 if (ffmePlayer.IsOpen) ffmePlayer.Close();
             }
             ShowSessionSummary(currentSessionPath == null ? "Recovered session" : "Opened " + Path.GetFileName(path));
@@ -489,6 +491,7 @@ namespace JVTWpf
         {
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
+            DrawTimelineMarkers(ffmePlayer.Position);
         }
 
         private void RestoreTrimView(VideoClip clip)
@@ -603,6 +606,7 @@ namespace JVTWpf
         private void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             if (autoSaveSession.IsChecked == true) WriteRecovery();
+            StopTimelineRequest();
             recoveryTimer.Stop();
             closing = true;
             recordingRequest++;
@@ -841,6 +845,7 @@ namespace JVTWpf
             playerTimeSliderCustom.CurrentSlider.ValueChanged -= CurrentSlider_ValueChanged;
             playerTimeSliderCustom.CurrentSlider.Value = currentPosition;
             playerTimeSliderCustom.CurrentSlider.ValueChanged += CurrentSlider_ValueChanged;
+            DrawTimelineMarkers(TimeSpan.FromMilliseconds(currentPosition));
         }
 
         private void CurrentSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -852,7 +857,7 @@ namespace JVTWpf
         {
             Console.WriteLine("Media ready to play");
             mediaReadyToPlay = true;
-            if (ApplyRestoredSelection()) return;
+            if (ApplyRestoredSelection()) { ReadVisualTimelineSource(); return; }
 
             if (requestClipLoad)
             {
@@ -864,6 +869,7 @@ namespace JVTWpf
                 resetInterface();
                 // Console.WriteLine("Codec: " + ffmePlayer.VideoCodec);
             }
+            ReadVisualTimelineSource();
         }
 
         private bool ApplyRestoredSelection()
@@ -903,6 +909,7 @@ namespace JVTWpf
             playerTimeSliderCustom.StartSlider.Minimum = 0;
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
+            DrawTimelineMarkers(ffmePlayer.Position);
         }
         // Reset clip UI and prepare clip info
         private void resetInterface()
@@ -935,6 +942,7 @@ namespace JVTWpf
                 currentClip.MergeAudioTracks = true;
                 Console.WriteLine("Multiple audio tracks detected");
             }
+            DrawTimelineMarkers(ffmePlayer.Position);
         }
 
         private void checkFileForDuplicate(VideoClip clip)
@@ -980,6 +988,7 @@ namespace JVTWpf
             recordingRequest++;
             Console.WriteLine("Loading video: " + videoPath);
             mediaReadyToPlay = false;
+            if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();
             requestClipLoad = false;
 
             currentClip = new VideoClip();

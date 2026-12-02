@@ -1,0 +1,195 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace JVTWpf
+{
+    public partial class MainWindow
+    {
+        private readonly DispatcherTimer timelineDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+        private CancellationTokenSource timelineRequest;
+        private string timelinePath;
+        private long timelineLength;
+        private bool timelineAudio;
+
+        private void InitializeVisualTimeline()
+        {
+            visualTimelineToggle.Checked += (s, e) => ToggleVisualTimeline(true);
+            visualTimelineToggle.Unchecked += (s, e) => ToggleVisualTimeline(false);
+            timelineZoomIn.Click += (s, e) => ZoomTimeline(0.5);
+            timelineZoomOut.Click += (s, e) => ZoomTimeline(2);
+            timelineBack.Click += (s, e) => PanTimeline(-1);
+            timelineForward.Click += (s, e) => PanTimeline(1);
+            timelineFit.Click += (s, e) => SetTimelineViewport(0, timelineLength);
+            timelineSurface.SeekRequested += time =>
+            {
+                if (mediaReadyToPlay && ffmePlayer.IsOpen) SeekClamped(time);
+            };
+            timelineDelay.Tick += async (s, e) =>
+            {
+                timelineDelay.Stop();
+                await LoadVisualTimelineAsync();
+            };
+        }
+
+        private void ToggleVisualTimeline(bool show)
+        {
+            visualTimelinePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            dockPanelPlayerContainer.Margin = new Thickness(10, 140, 10, show ? 207 : 100);
+            MinHeight = show ? 430 : 176;
+            if (show) ReadVisualTimelineSource();
+            else ResetVisualTimeline();
+        }
+
+        private void StopTimelineRequest()
+        {
+            timelineDelay.Stop();
+            if (timelineRequest != null)
+            {
+                timelineRequest.Cancel();
+                timelineRequest = null;
+            }
+        }
+
+        private void ResetVisualTimeline()
+        {
+            StopTimelineRequest();
+            timelinePath = null;
+            timelineLength = 0;
+            timelineSurface.Preview = null;
+            timelineSurface.ViewStart = timelineSurface.ViewEnd = timelineSurface.PlayTicks = 0;
+            timelineSurface.InvalidateVisual();
+            RefreshTimelineControls();
+            timelineStatus.Text = "Open a recording to see thumbnails and its waveform.";
+        }
+
+        private void ReadVisualTimelineSource()
+        {
+            if (visualTimelineToggle.IsChecked != true || closing) return;
+            if (!mediaReadyToPlay || ffmePlayer.MediaInfo.Duration <= TimeSpan.Zero || currentClip == null)
+            {
+                ResetVisualTimeline();
+                return;
+            }
+            string path = currentClip.filePath;
+            if (timelinePath == null || !string.Equals(path, timelinePath, StringComparison.OrdinalIgnoreCase) ||
+                timelineLength != ffmePlayer.MediaInfo.Duration.Ticks)
+            {
+                timelinePath = path;
+                timelineLength = ffmePlayer.MediaInfo.Duration.Ticks;
+                timelineAudio = ffmePlayer.HasAudio;
+                SetTimelineViewport(0, timelineLength);
+            }
+            DrawTimelineMarkers(ffmePlayer.Position);
+        }
+
+        private void DrawTimelineMarkers(TimeSpan position)
+        {
+            if (visualTimelineToggle.IsChecked != true || currentClip == null) return;
+            timelineSurface.PlayTicks = position.Ticks;
+            timelineSurface.InTicks = currentClip.Start.Ticks;
+            timelineSurface.OutTicks = currentClip.End.Ticks;
+            timelineSurface.InvalidateVisual();
+        }
+
+        private void ZoomTimeline(double scale)
+        {
+            if (timelineLength <= 0) return;
+            long previous = timelineSurface.ViewEnd - timelineSurface.ViewStart;
+            long width = (long)Math.Min(timelineLength,
+                Math.Max(Math.Min(TimeSpan.FromSeconds(1).Ticks, timelineLength), previous * scale));
+            long center = timelineSurface.PlayTicks;
+            if (center < timelineSurface.ViewStart || center > timelineSurface.ViewEnd)
+                center = timelineSurface.ViewStart + previous / 2;
+            long start = Math.Max(0, Math.Min(timelineLength - width, center - width / 2));
+            SetTimelineViewport(start, start + width);
+        }
+
+        private void PanTimeline(int direction)
+        {
+            long width = timelineSurface.ViewEnd - timelineSurface.ViewStart;
+            if (width <= 0) return;
+            long start = Math.Max(0, Math.Min(timelineLength - width, timelineSurface.ViewStart + direction * (width / 2)));
+            SetTimelineViewport(start, start + width);
+        }
+
+        private void SetTimelineViewport(long start, long end)
+        {
+            if (start == timelineSurface.ViewStart && end == timelineSurface.ViewEnd && timelineSurface.Preview != null) return;
+            StopTimelineRequest();
+            timelineSurface.ViewStart = start;
+            timelineSurface.ViewEnd = end;
+            timelineSurface.Preview = null;
+            timelineSurface.InvalidateVisual();
+            RefreshTimelineControls();
+            if (string.IsNullOrEmpty(timelinePath) || end <= start) return;
+            timelineStatus.Text = "Loading timeline preview…";
+            timelineDelay.Start();
+        }
+
+        private void RefreshTimelineControls()
+        {
+            long span = timelineSurface.ViewEnd - timelineSurface.ViewStart;
+            timelineZoomIn.IsEnabled = timelineLength > 0 && span > TimeSpan.TicksPerSecond;
+            timelineZoomOut.IsEnabled = timelineFit.IsEnabled = timelineLength > 0 && span < timelineLength;
+            timelineBack.IsEnabled = timelineSurface.ViewStart > 0;
+            timelineForward.IsEnabled = timelineSurface.ViewEnd < timelineLength;
+            timelineVisibleRange.Text = SequencePreviewWindow.Clock(TimeSpan.FromTicks(timelineSurface.ViewStart)) + " – " +
+                SequencePreviewWindow.Clock(TimeSpan.FromTicks(timelineSurface.ViewEnd));
+        }
+
+        private async Task LoadVisualTimelineAsync()
+        {
+            if (closing || visualTimelineToggle.IsChecked != true || timelinePath == null) return;
+            var request = new CancellationTokenSource();
+            timelineRequest = request;
+            var token = request.Token;
+            var path = timelinePath;
+            var start = timelineSurface.ViewStart;
+            var end = timelineSurface.ViewEnd;
+            var audio = timelineAudio;
+            try
+            {
+                var preview = await Task.Run(() => TimelineSampler.Load(path, start, end, audio, token), token).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested || !ReferenceEquals(timelineRequest, request) || closing) return;
+                    timelineSurface.Preview = preview;
+                    timelineSurface.InvalidateVisual();
+                    bool thumbnails = preview.Frames.Any(frame => frame != null);
+                    bool measured = preview.Peaks.Any(peak => peak >= 0);
+                    timelineStatus.Text = !thumbnails && !measured ? "No preview samples could be decoded."
+                        : !audio ? "No audio stream · click or drag to seek"
+                        : !measured ? "No audio samples decoded · click or drag to seek"
+                        : preview.Peaks.All(peak => peak <= 0) ? "Silent waveform · click or drag to seek"
+                        : end - start > TimeSpan.FromSeconds(24).Ticks ? "Sampled waveform · zoom in for detail"
+                        : "Click or drag to seek · green = cut range";
+                }).Task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException ||
+                ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (ReferenceEquals(timelineRequest, request) && !closing)
+                        timelineStatus.Text = "Couldn't load timeline: " + ex.Message;
+                }).Task.ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (ReferenceEquals(timelineRequest, request)) timelineRequest = null;
+                        request.Dispose();
+                    }).Task.ConfigureAwait(false);
+                else request.Dispose();
+            }
+        }
+    }
+}

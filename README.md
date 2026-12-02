@@ -56,6 +56,12 @@ Discord’s [published attachment limits](https://support.discord.com/hc/en-us/a
 
 Press **Ctrl+Enter** from the player or Clip Manager, or click **Quick export** to export the queued clips with the displayed settings. Quick export never replaces an existing output. Use **Export…** if you want to approve a replacement.
 
+## Thumbnail and waveform timeline
+
+Select **Timeline** in the player to show thumbnails, the first audio track's waveform, and the current cut boundaries. Click or drag to seek. Use **+**, **−**, the arrows, and **Fit** to zoom or pan without changing the cut. The regular keyboard shortcuts still work.
+
+Long views use sampled audio windows; zoom in to see the waveform continuously across the visible range. Timeline previews are generated on demand, cached in memory, and canceled when you switch recordings. Source files are never modified.
+
 ## Preview a sequence
 
 In Clip Manager, select **Sequence preview…** to play through the queue without rendering a video. When clips are marked for merge, the preview starts in merge-only mode; turn that off to review the whole queue. Use the combined seek bar, or select a clip and choose **Jump to clip**. The timeline shows each cut's start in the sequence and its length.

@@ -1,0 +1,272 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace JVTWpf
+{
+    internal sealed class TimelinePreview
+    {
+        internal readonly BitmapSource[] Frames;
+        internal readonly float[] Peaks; // Negative means no decoded sample, not silence.
+        internal TimelinePreview(BitmapSource[] frames, float[] peaks) { Frames = frames; Peaks = peaks; }
+    }
+
+    internal static class TimelineSampler
+    {
+        internal const int FrameCount = 8;
+        internal const int PeakCount = 256;
+        private const int CacheCapacity = 8;
+        private const int SampleRate = 8000;
+        private static readonly object CacheLock = new object();
+        private static readonly LinkedList<KeyValuePair<string, TimelinePreview>> Cache =
+            new LinkedList<KeyValuePair<string, TimelinePreview>>();
+
+        internal static long TimeAt(double x, double width, long start, long end)
+        {
+            if (!(width > 0) || double.IsNaN(x) || end <= start) return start;
+            if (x <= 0) return start;
+            if (x >= width) return end;
+            return start + (long)((end - start) * (x / width));
+        }
+
+        internal static TimelinePreview Load(string path, long start, long end, bool hasAudio, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            string key = CacheKey(path, start, end, hasAudio);
+            lock (CacheLock)
+            {
+                var node = Cache.First;
+                while (node != null)
+                {
+                    if (StringComparer.OrdinalIgnoreCase.Equals(node.Value.Key, key))
+                    {
+                        Cache.Remove(node);
+                        Cache.AddFirst(node);
+                        return node.Value.Value;
+                    }
+                    node = node.Next;
+                }
+            }
+
+            var ffmpeg = FFmpegRuntime.GetEncoderPath();
+            var frames = new BitmapSource[FrameCount];
+            var peaks = Enumerable.Repeat(-1f, PeakCount).ToArray();
+            double left = TimeSpan.FromTicks(start).TotalSeconds;
+            double seconds = TimeSpan.FromTicks(end - start).TotalSeconds;
+            for (int i = 0; i < frames.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                double at = left + seconds * (i + 0.5) / frames.Length;
+                byte[] png = RecentRecordings.Run(ffmpeg, Input(path, at) +
+                    " -map 0:v:0 -an -sn -dn -frames:v 1 -vf scale=112:64:force_original_aspect_ratio=decrease,pad=112:64:(ow-iw)/2:(oh-ih)/2 -threads 1 -c:v png -f image2pipe pipe:1",
+                    128 * 1024, token);
+                if (png.Length == 0) continue;
+                try
+                {
+                    using (var stream = new MemoryStream(png))
+                    {
+                        var bitmap = new BitmapImage();
+                        bitmap.BeginInit();
+                        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                        bitmap.StreamSource = stream;
+                        bitmap.EndInit();
+                        bitmap.Freeze();
+                        frames[i] = bitmap;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is NotSupportedException || ex is FileFormatException) { }
+            }
+
+            if (hasAudio)
+            {
+                // In a zoomed view decode the whole visible interval, not the whole recording.
+                // For a large view decode short windows, leaving unmeasured bins blank.
+                int samples = seconds <= 24 ? 1 : FrameCount;
+                for (int i = 0; i < samples; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    double cell = seconds / samples;
+                    double duration = Math.Min(cell, 24.0 / samples);
+                    double offset = i * cell + (cell - duration) / 2;
+                    byte[] pcm = RecentRecordings.Run(ffmpeg, Input(path, left + offset) +
+                        " -map 0:a:0 -vn -sn -dn -t " + Seconds(duration) + " -ac 1 -ar " + SampleRate +
+                        " -c:a pcm_s16le -f s16le pipe:1", SampleRate * 2 * 24 + 8192, token);
+                    for (int sample = 0; sample + 1 < pcm.Length; sample += 2)
+                    {
+                        double at = offset + sample / (2.0 * SampleRate);
+                        int bin = Math.Min(PeakCount - 1, (int)(at / seconds * PeakCount));
+                        short value = unchecked((short)(pcm[sample] | (pcm[sample + 1] << 8)));
+                        peaks[bin] = Math.Max(peaks[bin], Math.Abs((int)value) / 32768f);
+                    }
+                }
+            }
+
+            token.ThrowIfCancellationRequested();
+            var preview = new TimelinePreview(frames, peaks);
+            // Do not cache stale results if a still-writing source changed during extraction.
+            if (StringComparer.OrdinalIgnoreCase.Equals(key, CacheKey(path, start, end, hasAudio)))
+            {
+                lock (CacheLock)
+                {
+                    Cache.AddFirst(new KeyValuePair<string, TimelinePreview>(key, preview));
+                    while (Cache.Count > CacheCapacity) Cache.RemoveLast();
+                }
+            }
+            return preview;
+        }
+
+        private static string CacheKey(string path, long start, long end, bool audio)
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists) throw new FileNotFoundException("The recording is missing.", path);
+            return file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks + "|" + start + "|" + end + "|" + audio;
+        }
+
+        private static string Input(string path, double at)
+        {
+            return "-nostdin -v error -ss " + Seconds(at) + " -i \"" + path + "\"";
+        }
+
+        private static string Seconds(double value) { return value.ToString("0.000000", CultureInfo.InvariantCulture); }
+    }
+
+    public sealed class TimelineSurface : FrameworkElement
+    {
+        private static readonly Brush Backdrop = FrozenBrush("#101923");
+        private static readonly Brush Track = FrozenBrush("#213447");
+        private static readonly Brush Wave = FrozenBrush("#80D7E6");
+        private static readonly Brush ClipShade = FrozenBrush("#4778BA54");
+        private static readonly Pen ClipLine = FrozenPen("#9CD971", 1.5);
+        private static readonly Pen PlayLine = FrozenPen("#FBC35A", 2);
+        private static readonly Pen Baseline = FrozenPen("#607389", 1);
+        internal TimelinePreview Preview;
+        internal long ViewStart, ViewEnd, PlayTicks, InTicks, OutTicks;
+        internal event Action<TimeSpan> SeekRequested = delegate { };
+        private DateTime lastSeek;
+        private bool dragging;
+
+        public TimelineSurface()
+        {
+            Focusable = true;
+            Cursor = Cursors.Hand;
+            System.Windows.Automation.AutomationProperties.SetName(this, "Thumbnail and waveform seek area");
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            double width = ActualWidth, height = ActualHeight;
+            if (width <= 0 || height <= 0) return;
+            double split = height * 0.59;
+            dc.PushClip(new RectangleGeometry(new Rect(0, 0, width, height)));
+            dc.DrawRectangle(Backdrop, null, new Rect(0, 0, width, split));
+            dc.DrawRectangle(Track, null, new Rect(0, split, width, height - split));
+            double cell = width / TimelineSampler.FrameCount;
+            if (Preview != null)
+            {
+                for (int i = 0; i < Preview.Frames.Length; i++)
+                    if (Preview.Frames[i] != null)
+                    {
+                        var frame = Preview.Frames[i];
+                        double fittedWidth = Math.Min(Math.Max(0, cell - 1), frame.PixelWidth * split / frame.PixelHeight);
+                        dc.DrawImage(frame, new Rect(i * cell + (cell - fittedWidth) / 2, 0, fittedWidth, split));
+                    }
+                double middle = (split + height) / 2;
+                dc.DrawLine(Baseline, new Point(0, middle), new Point(width, middle));
+                double binWidth = width / Preview.Peaks.Length;
+                for (int i = 0; i < Preview.Peaks.Length; i++)
+                {
+                    float peak = Preview.Peaks[i];
+                    if (peak < 0) continue;
+                    // Square root improves legibility of quiet recordings; this is not a dB meter.
+                    double amplitude = Math.Max(0.65, Math.Sqrt(peak) * (height - split) * 0.46);
+                    dc.DrawRectangle(Wave, null, new Rect(i * binWidth, middle - amplitude,
+                        Math.Max(0.75, binWidth - 0.4), amplitude * 2));
+                }
+            }
+            if (ViewEnd > ViewStart)
+            {
+                double left = X(InTicks, width), right = X(OutTicks, width);
+                if (right > left) dc.DrawRectangle(ClipShade, null, new Rect(left, 0, right - left, height));
+                Marker(dc, ClipLine, InTicks, height, width);
+                Marker(dc, ClipLine, OutTicks, height, width);
+                Marker(dc, PlayLine, PlayTicks, height, width);
+            }
+            dc.Pop();
+        }
+
+        private double X(long ticks, double width)
+        {
+            return Math.Max(0, Math.Min(width, (ticks - ViewStart) * width / (ViewEnd - ViewStart)));
+        }
+
+        private void Marker(DrawingContext dc, Pen pen, long ticks, double height, double width)
+        {
+            if (ticks < ViewStart || ticks > ViewEnd) return;
+            double x = Math.Max(1, Math.Min(width - 1, X(ticks, width)));
+            dc.DrawLine(pen, new Point(x, 0), new Point(x, height));
+        }
+
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonDown(e);
+            if (ViewEnd <= ViewStart) return;
+            Focus();
+            dragging = CaptureMouse();
+            Seek(e.GetPosition(this).X, true);
+            e.Handled = true;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (dragging && e.LeftButton == MouseButtonState.Pressed) Seek(e.GetPosition(this).X, false);
+        }
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonUp(e);
+            if (!dragging) return;
+            dragging = false;
+            ReleaseMouseCapture();
+            Seek(e.GetPosition(this).X, true);
+            e.Handled = true;
+        }
+
+        protected override void OnLostMouseCapture(MouseEventArgs e)
+        {
+            dragging = false;
+            base.OnLostMouseCapture(e);
+        }
+
+        internal void Seek(double x, bool force)
+        {
+            var now = DateTime.UtcNow;
+            if (!force && now - lastSeek < TimeSpan.FromMilliseconds(65)) return;
+            lastSeek = now;
+            PlayTicks = TimelineSampler.TimeAt(x, ActualWidth, ViewStart, ViewEnd);
+            InvalidateVisual();
+            SeekRequested(TimeSpan.FromTicks(PlayTicks));
+        }
+
+        private static Brush FrozenBrush(string color)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static Pen FrozenPen(string color, double width)
+        {
+            var pen = new Pen(FrozenBrush(color), width); pen.Freeze(); return pen;
+        }
+    }
+}
