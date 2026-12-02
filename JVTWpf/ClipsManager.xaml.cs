@@ -35,6 +35,9 @@ namespace JVTWpf
         private readonly ExportPresets presets;
         private bool applyingPreset;
         private bool exporting;
+        private ExportPreset sessionPreset;
+        internal bool IsExporting { get { return exporting; } }
+        internal ExportPreset SessionPreset() { return ReadCurrentPreset(); }
         internal Func<string, Task> QueueRecording { get; set; }
         private bool applyingEncoder;
         private bool probing = true;
@@ -48,12 +51,19 @@ namespace JVTWpf
         }
 
         internal ClipsManager(ObservableCollection<VideoClip> videoClipsList, string presetPath)
+            : this(videoClipsList, presetPath, null)
+        {
+        }
+
+        internal ClipsManager(ObservableCollection<VideoClip> videoClipsList, string presetPath, ExportPreset sessionPreset)
         {
             InitializeComponent();
             videoClips = videoClipsList;
             this.presetPath = presetPath;
             string warning;
             presets = ExportPresets.Load(presetPath, out warning);
+            this.sessionPreset = sessionPreset;
+            if (sessionPreset != null) presets.Active = sessionPreset.Name;
             TaskbarItemInfo = new System.Windows.Shell.TaskbarItemInfo();
             Loaded += ClipsManager_Loaded;
             Closing += (sender, args) => { if (exporting) args.Cancel = true; };
@@ -79,6 +89,7 @@ namespace JVTWpf
             presetPicker.SelectionChanged += (sender, args) =>
             {
                 if (presetPicker.SelectedItem == null) return;
+                this.sessionPreset = null;
                 presets.Active = (string)presetPicker.SelectedItem;
                 ApplyPreset();
                 Persist("");
@@ -113,7 +124,7 @@ namespace JVTWpf
         private void ApplyPreset()
         {
             applyingPreset = true;
-            var preset = presets.Items.Single(item => item.Name == presets.Active);
+            var preset = sessionPreset ?? presets.Items.Single(item => item.Name == presets.Active);
             comboBoxResolution.Text = preset.Width + "x" + preset.Height;
             comboBoxFPS.Text = preset.Fps.ToString(CultureInfo.InvariantCulture);
             comboBoxBitrate.Text = preset.Bitrate.ToString(CultureInfo.InvariantCulture);
@@ -145,6 +156,7 @@ namespace JVTWpf
             {
                 var preset = ReadCurrentPreset();
                 presets.Items[presets.Items.FindIndex(item => item.Name == presets.Active)] = preset;
+                sessionPreset = null;
                 Persist("Saved " + preset.Name + ".");
             }
             catch (InvalidDataException ex) { presetStatus.Text = ex.Message; }
@@ -382,6 +394,9 @@ namespace JVTWpf
         {
             var queued = clips.Where(clip => clip.Encode || clip.Merge).ToList();
             if (queued.Count == 0) throw new InvalidDataException("Add a clip and select it for export or merge.");
+            var missing = queued.FirstOrDefault(clip => clip.Encode && !File.Exists(clip.filePath));
+            if (missing != null)
+                throw new InvalidDataException("Source is missing: " + missing.filePath + ". Relink it in the main window.");
             string folder = Path.Combine(Environment.CurrentDirectory, "videos");
             foreach (var clip in queued)
                 if (string.IsNullOrWhiteSpace(clip.OutputName) || clip.OutputName != Path.GetFileName(clip.OutputName) ||

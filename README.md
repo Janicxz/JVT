@@ -13,6 +13,12 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
 
+## Save and reopen an editing session
+
+Use **Save session…** to create a `.jvt.json` file with your queue, clip ranges and settings, current selection, and the active export preset. It stores references to local source recordings, not copies of the videos. Use **Open session…** to continue editing. If a recording moved, **Relink missing…** lets you point its clips to the new location without changing their cuts.
+
+Enable **Autosave recovery** to keep a separate local recovery copy every 30 seconds while JVT is open. **Recover** restores that copy; it never replaces a session file you saved yourself. Autosave is opt-in each time you launch JVT.
+
 ## Highlight and playback shortcuts
 
 Choose **15, 30, or 60 seconds** in the Highlight bar. **Alt+H** marks that much video ending at the playhead, or as much as exists before it. **Ctrl+Shift+Enter** exports only that highlight using the saved active export preset. It leaves the existing queue and outputs alone.

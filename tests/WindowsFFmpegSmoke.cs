@@ -45,6 +45,7 @@ internal static class WindowsFFmpegSmoke
             if (!ready) throw new Exception("JVT playback never reached MediaReady for the test MP4.");
             Console.WriteLine("The JVT window opened the test clip and reached MediaReady.");
             TestHighlightUi(window, player, dir);
+            TestEditingSessions(window, player, sample);
             window.Close();
 
             var clips = new ObservableCollection<VideoClip>();
@@ -609,5 +610,99 @@ internal static class WindowsFFmpegSmoke
         if ((bool)range.Invoke(null, args) != expected || (TimeSpan)args[3] != TimeSpan.FromSeconds(start) ||
             (TimeSpan)args[4] != TimeSpan.FromSeconds(end))
             throw new Exception("Incorrect clamped highlight range.");
+    }
+
+    private static void TestEditingSessions(MainWindow window, Unosquare.FFME.MediaElement player, string sample)
+    {
+        var fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var queueField = typeof(MainWindow).GetField("videoClips", fields);
+        var queue = (IList)queueField.GetValue(window);
+        var current = (VideoClip)typeof(MainWindow).GetField("currentClip", fields).GetValue(window);
+        string dir = Path.Combine(Environment.CurrentDirectory, "editing-session-test");
+        Directory.CreateDirectory(dir);
+        string missing = Path.Combine(dir, "Moved recording.mp4");
+        var first = FastClip(sample, "first.mp4", 0.25, 1.5, true);
+        first.Volume = 67;
+        first.MergeAudioTracks = true;
+        first.MultiTrackAudio = true;
+        var second = FastClip(missing, "second.mp4", 0.5, 2, false);
+        second.Encode = false;
+        queue.Add(first);
+        queue.Add(second);
+        current.Start = TimeSpan.FromSeconds(0.25);
+        current.End = TimeSpan.FromSeconds(1.75);
+        current.Length = current.End - current.Start;
+        var presetType = typeof(VideoClip).Assembly.GetType("JVTWpf.ExportPresets", true);
+        var defaults = presetType.GetMethod("Defaults", BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new object[0]);
+        var presets = (IList)presetType.GetProperty("Items").GetValue(defaults);
+        var preset = System.Linq.Enumerable.Single(System.Linq.Enumerable.Cast<object>(presets),
+            item => (string)item.GetType().GetProperty("Name").GetValue(item) == "Discord Free");
+        preset.GetType().GetProperty("LimitMiB").SetValue(preset, 17);
+        var active = typeof(MainWindow).GetField("sessionPreset", fields);
+        active.SetValue(window, preset);
+
+        var save = typeof(MainWindow).GetMethod("SaveSessionTo", fields);
+        var open = typeof(MainWindow).GetMethod("OpenSessionFrom", fields);
+        string path = Path.Combine(dir, "Ranked highlights.jvt.json");
+        var original = File.ReadAllBytes(sample);
+        save.Invoke(window, new object[] { path });
+        save.Invoke(window, new object[] { path });
+        byte[] before = File.ReadAllBytes(path);
+        if (Directory.GetFiles(dir, "*.tmp").Length != 0) throw new Exception("Atomic save leaked its temporary file.");
+        try
+        {
+            save.Invoke(window, new object[] { sample });
+            throw new Exception("Session save was allowed to overwrite a recording.");
+        }
+        catch (TargetInvocationException ex) { if (!(ex.InnerException is InvalidDataException)) throw; }
+        if (!System.Linq.Enumerable.SequenceEqual(original, File.ReadAllBytes(sample)))
+            throw new Exception("The source changed while saving.");
+
+        queue.Clear();
+        open.Invoke(window, new object[] { path });
+        queue = (IList)queueField.GetValue(window);
+        var loadedFirst = (VideoClip)queue[0];
+        var loadedSecond = (VideoClip)queue[1];
+        if (queue.Count != 2 || loadedFirst.OutputName != "first.mp4" || loadedSecond.OutputName != "second.mp4" ||
+            loadedFirst.Start != first.Start || loadedFirst.End != first.End || loadedFirst.Volume != 67 ||
+            !loadedFirst.Merge || !loadedFirst.MergeAudioTracks || loadedSecond.Encode || loadedSecond.filePath != missing)
+            throw new Exception("The session did not restore clip order, time ranges, or settings.");
+        var reopened = active.GetValue(window);
+        if ((string)reopened.GetType().GetProperty("Name").GetValue(reopened) != "Discord Free" ||
+            (int)reopened.GetType().GetProperty("LimitMiB").GetValue(reopened) != 17)
+            throw new Exception("The session did not restore the preset snapshot.");
+        var selection = (VideoClip)typeof(MainWindow).GetField("currentClip", fields).GetValue(window);
+        if (selection.Start != TimeSpan.FromSeconds(0.25) || selection.End != TimeSpan.FromSeconds(1.75))
+            throw new Exception("Reopening the same media did not restore the current selection.");
+
+        var status = (TextBlock)window.FindName("sessionStatus");
+        if (!status.Text.Contains("1 missing")) throw new Exception("Missing media was not reported.");
+        CapturePresetWindow(window, "jvt-editing-session.png");
+        var relinkType = typeof(VideoClip).Assembly.GetType("JVTWpf.RelinkSourcesWindow", true);
+        var relinkWindow = (Window)Activator.CreateInstance(relinkType, fields, null, new object[] { new[] { missing } }, null);
+        CapturePresetWindow(relinkWindow, "jvt-relink-sources.png");
+        relinkWindow.Close();
+
+        string originalBad = Path.Combine(dir, "invalid.jvt.json");
+        File.WriteAllText(originalBad, "{invalid json}");
+        try
+        {
+            open.Invoke(window, new object[] { originalBad });
+            throw new Exception("Invalid session was accepted.");
+        }
+        catch (TargetInvocationException ex) { if (!(ex.InnerException is InvalidDataException)) throw; }
+        if (!object.ReferenceEquals(queue, queueField.GetValue(window)) ||
+            !System.Linq.Enumerable.SequenceEqual(before, File.ReadAllBytes(path)))
+            throw new Exception("Invalid recovery changed the active queue or saved session.");
+
+        typeof(MainWindow).GetMethod("ApplySessionRelinks", fields).Invoke(window,
+            new object[] { new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { missing, sample } } });
+        if (loadedSecond.filePath != sample || loadedSecond.Start != second.Start || loadedSecond.End != second.End)
+            throw new Exception("Relinking did not preserve the cut.");
+        typeof(MainWindow).GetMethod("WriteRecovery", fields).Invoke(window, new object[0]);
+        var recover = (Button)window.FindName("recoverSessionButton");
+        if (!recover.IsEnabled) throw new Exception("Recovery copy was not created.");
+        Console.WriteLine("Editing session, preset snapshot, missing-source recovery, source safety, and invalid-session rollback passed.");
     }
 }

@@ -86,6 +86,8 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FFmpegEncoder.cs" />
+    <Compile Include="EditingSession.cs" />
+    <Compile Include="RelinkSourcesWindow.cs" />
     <Compile Include="HighlightSelection.cs" />
     <Compile Include="RecentRecordings.cs" />
     <Compile Include="RecentRecordingsWindow.xaml.cs">

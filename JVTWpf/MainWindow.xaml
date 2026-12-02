@@ -6,9 +6,9 @@
         xmlns:ffme="clr-namespace:Unosquare.FFME;assembly=ffme.win"
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
-        Title="JVT WPF" Height="520" Width="860" Background="White" MinWidth="752" MinHeight="176">
+        Title="JVT WPF" Height="565" Width="900" Background="White" MinWidth="752" MinHeight="176">
     <Grid>
-        <DockPanel x:Name="dockPanelPlayerContainer" LastChildFill="False" Margin="10,100,10,100">
+        <DockPanel x:Name="dockPanelPlayerContainer" LastChildFill="False" Margin="10,140,10,100">
             <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="Gray" Margin="0,0,0,-23"/>
         </DockPanel>
         <!-- Width="{Binding ElementName=dockPanelPlayerControls, Path=Width}" -->
@@ -49,5 +49,15 @@
                 </StackPanel>
             </DockPanel>
         </Border>
+        <DockPanel Height="30" VerticalAlignment="Top" Margin="10,99,10,0" LastChildFill="True">
+            <Button x:Name="openSessionButton" Content="Open session…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
+            <Button x:Name="saveSessionButton" Content="Save session…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
+            <Button x:Name="relinkSessionButton" Content="Relink missing…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
+            <Button x:Name="recoverSessionButton" Content="Recover" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,10,0"/>
+            <CheckBox x:Name="autoSaveSession" Content="Autosave recovery" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
+                      ToolTip="Save a separate recovery copy every 30 seconds; never replaces a saved session."/>
+            <TextBlock x:Name="sessionStatus" Text="Sessions save edits, not video." Foreground="#475569"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </DockPanel>
     </Grid>
 </Window>
