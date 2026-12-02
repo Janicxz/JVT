@@ -94,7 +94,7 @@ namespace JVTWpf
            // dataGridClips.Items.Refresh();
         }
 
-        private void ButtonEncode_Click(object sender, RoutedEventArgs e)
+        private async void ButtonEncode_Click(object sender, RoutedEventArgs e)
         {
             //Console.WriteLine("Clips " + videoClips);
             if(OnEncodingBegin != null)
@@ -137,11 +137,21 @@ namespace JVTWpf
                     clip.bitRate = clip.bitRate - ((clip.bitRate / 100) * 3);
                 }
             }
-            Task encodingTask = Task.Run(() => encoder.Encode(resW, resH, bitrate, framerate, hwEncoding));
-            //encoder.Encode(resW, resH, bitrate, framerate, (bool)checkBoxHardwareAccel.IsChecked);
-
-            //videoClips.Clear();
-            //dataGridClips.Items.Refresh();
+            try
+            {
+                await Task.Run(() => encoder.Encode(resW, resH, bitrate, framerate, hwEncoding));
+            }
+            catch (Exception ex)
+            {
+                encoder.OnEncodingFinished -= Encoder_OnEncodingFinished;
+                encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
+                this.Title = "ClipsManager";
+                this.Opacity = 1.0;
+                this.buttonEncode.IsEnabled = true;
+                this.encodingProgressBar.Value = 0.0;
+                this.TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+                System.Windows.MessageBox.Show(this, ex.Message, "Encoding failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void Encoder_OnEncodingFinished(object sender, EventArgs e)

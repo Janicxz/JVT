@@ -1,5 +1,29 @@
-Tool for creating video clips and merging them into single file, useful for creating quick video clips with filesize limits.
-Requires FFmpeg shared binaries (https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-full-shared.7z) in "ffmpeg" named folder at install location.
+# JVT
 
-![image](https://github.com/user-attachments/assets/b47825cf-9d6f-4971-bd3e-dd2d130b4e1f)
-![image](https://github.com/user-attachments/assets/a75c56b1-d3c9-4613-a1d6-4984f8a44a34)
+JVT is a Windows desktop tool for turning longer recordings into short MP4 clips. Drop in a recording, mark the moments you want to keep, and export them individually or combine them into one video. The file-size setting is useful for sharing clips where there’s an upload limit; it targets a size rather than guaranteeing an exact maximum.
+
+## Get started
+
+1. Download the Windows ZIP from [Releases](https://github.com/Janicxz/JVT/releases) and extract it to a writable folder.
+2. Follow the [FFmpeg setup](#ffmpeg-setup) below, then open `JVTWpf.exe`.
+3. Drag a local video onto the player. Scrub or play to the first frame you want and select **Clip Start** (`I`). Select **Clip End** (`O`) at the end, then **Add clip** (`X`). Repeat for each clip.
+4. Select **Encode**, review the clip list and check the merge option on clips to include in a single video. Choose the output settings and select **Start encoding**. JVT offers to open the output folder when it’s done.
+
+The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
+
+## FFmpeg setup
+
+JVT uses two separate parts of FFmpeg. **Do not** replace your playback DLLs with the latest shared FFmpeg archive.
+
+| Folder beside `JVTWpf.exe` | What goes there |
+| --- | --- |
+| `ffmpeg/playback/` | A matching set of **32-bit FFmpeg 4.1 shared DLLs**. If you have an older working JVT install, copy its DLLs together. The [original DLL set](https://github.com/Janicxz/JVT/tree/985437c2fd821df6a5a0df2450cd3c71ec0d34ba/JVTWpf/ffmpeg) is also in the repository’s history. |
+| `ffmpeg/encoder/` | A current **standalone (static)** Windows `ffmpeg.exe` with `libx264`, from a build listed on [FFmpeg’s download page](https://ffmpeg.org/download.html#build-windows). On 64-bit Windows the encoder can be 64-bit even though preview is 32-bit. |
+
+An existing flat `ffmpeg/` folder still works if it contains the compatible old DLLs. You can add the standalone encoder in `ffmpeg/encoder/` without moving them. If JVT reports a missing DLL, check the exact directory in the message and confirm it contains the older, matching DLL set.
+
+![JVT video preview and clip controls](https://github.com/user-attachments/assets/b47825cf-9d6f-4971-bd3e-dd2d130b4e1f)
+
+![JVT clip list and export settings](https://github.com/user-attachments/assets/a75c56b1-d3c9-4613-a1d6-4984f8a44a34)
+
+Building from source? See the [developer guide](DEVELOPMENT.md).
