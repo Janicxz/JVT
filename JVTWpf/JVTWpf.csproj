@@ -73,6 +73,7 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Page Include="ExportNamingWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Page Include="ClipsManager.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -102,6 +103,8 @@
       <DependentUpon>UserControlSlider.xaml</DependentUpon>
     </Compile>
     <Compile Include="ClipEditHistory.cs" />
+    <Compile Include="ExportNaming.cs" />
+    <Compile Include="ExportNamingWindow.xaml.cs"><DependentUpon>ExportNamingWindow.xaml</DependentUpon></Compile>
     <Compile Include="VideoClip.cs" />
     <Compile Include="ClipsManager.xaml.cs">
       <DependentUpon>ClipsManager.xaml</DependentUpon>

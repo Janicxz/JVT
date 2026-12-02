@@ -59,6 +59,10 @@ internal static class WindowsFFmpegSmoke
             var encode = encoderType.GetMethod("Encode");
             var unlimited = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L, false });
             if (unlimited.Count != 3) throw new Exception("Unlimited export did not return all 3 outputs.");
+            var approved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var result in unlimited) approved.Add((string)result.GetType().GetProperty("Path").GetValue(result));
+            encoderType.GetProperty("ApprovedOverwrites", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(encoder, approved);
             const long limit = 60000;
             var results = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, limit, false });
             if (results.Count != 3) throw new Exception("Capped export did not return all 3 outputs.");
@@ -90,6 +94,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
+            TestOutputNaming(dir, sample);
             TestHardwareEncoders(dir, sample);
             TestRecentRecordings(dir, sample);
             app.Shutdown();
@@ -285,6 +290,100 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Corrupt presets did not recover to defaults.");
         manager.Close();
         Console.WriteLine("Preset defaults, persistence, invalid input, Ctrl+Enter HEVC export and overwrite refusal passed.");
+    }
+
+    private static void TestOutputNaming(string dir, string sample)
+    {
+        string config = Path.Combine(Environment.CurrentDirectory, "test-names", "export-presets.json");
+        string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        // Lowercase occupied path collides case-insensitively with the template result.
+        string occupied = Path.Combine(folder, "ranked_final.mp4");
+        string occupiedMerge = Path.Combine(folder, "ranked_final_merged.mp4");
+        byte[] marker = new byte[] { 1, 7, 9 };
+        byte[] original = File.ReadAllBytes(sample);
+        File.WriteAllBytes(occupied, marker);
+        File.WriteAllBytes(occupiedMerge, marker);
+        var clips = new ObservableCollection<VideoClip>();
+        clips.Add(FastClip(sample, "queue-one.mp4", 0, 0.6, true));
+        clips.Add(FastClip(sample, "queue-two.mp4", 0.6, 1.2, false));
+        var mergeOnly = FastClip(sample, "queue-three.mp4", 1.2, 1.8, true);
+        mergeOnly.Encode = false;
+        clips.Add(mergeOnly);
+        var manager = OpenPresetManager(clips, config);
+        manager.Show();
+        bool saved = false;
+        Exception previewFailure = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+        timer.Tick += (s, e) =>
+        {
+            var dialog = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Output filenames");
+            if (dialog == null) return;
+            timer.Stop();
+            try
+            {
+                var preview = (ListBox)dialog.FindName("namePreviewList");
+                var template = (TextBox)dialog.FindName("nameTemplate");
+                var label = (TextBox)dialog.FindName("nameLabel");
+                var save = (Button)dialog.FindName("saveNamingButton");
+                if (!preview.Items.Contains("queue-one.mp4")) throw new Exception("Manual naming preview was wrong.");
+                ((CheckBox)dialog.FindName("automaticNames")).IsChecked = true;
+                template.Text = "{unknown}";
+                if (save.IsEnabled) throw new Exception("Unknown placeholders were accepted.");
+                template.Text = "CON.txt";
+                if (!preview.Items.Contains("_CON.txt.mp4")) throw new Exception("Reserved Windows device name was not sanitized.");
+                template.Text = "{source}-{index}-{date}-{time}";
+                var pattern = @"^jvt-sample-01-\d{4}-\d{2}-\d{2}-\d{6}\.mp4$";
+                if (!System.Text.RegularExpressions.Regex.IsMatch((string)preview.Items[0], pattern))
+                    throw new Exception("Source, index, date, and time were not expanded.");
+                template.Text = "{label}";
+                label.Text = "../../Ranked:Final";
+                if (preview.Items.Count != 3 || !preview.Items.Contains("Ranked_Final (2).mp4") ||
+                    !preview.Items.Contains("Ranked_Final (3).mp4") ||
+                    !preview.Items.Contains("Merged: Ranked_Final_merged (2).mp4"))
+                    throw new Exception("Invalid characters, traversal, or filename collisions were not resolved.");
+                // Capture a readable representative template without changing the collision-test settings.
+                template.Text = "{source}-{label}-{index}";
+                label.Text = "Ranked highlights";
+                CapturePresetWindow(dialog, "jvt-output-filename-templates.png");
+                template.Text = "{label}";
+                label.Text = "Ranked:Final";
+                ClickHistoryButton(dialog, "saveNamingButton");
+                saved = true;
+            }
+            catch (Exception ex) { previewFailure = ex; dialog.Close(); }
+        };
+        timer.Start();
+        ClickHistoryButton(manager, "outputNamingButton");
+        timer.Stop();
+        if (previewFailure != null) throw previewFailure;
+        if (!saved) throw new Exception("The output naming settings were not saved.");
+        manager.Close();
+
+        manager = OpenPresetManager(clips, config);
+        manager.Show();
+        if (!((Button)manager.FindName("outputNamingButton")).Content.ToString().Contains("template"))
+            throw new Exception("Automatic output naming did not persist.");
+        ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+        var cmd = (RoutedUICommand)System.Linq.Enumerable.Single(
+            System.Linq.Enumerable.OfType<KeyBinding>(manager.InputBindings), key => key.Key == Key.Enter).Command;
+        string[] names = { "Ranked_Final (2).mp4", "Ranked_Final (3).mp4", "Ranked_Final_merged (2).mp4" };
+        var state = (TextBlock)manager.FindName("presetStatus");
+        RunQuickCommand(manager, cmd, () => state.Text.Contains("3 output(s) saved"));
+        foreach (var name in names)
+            RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
+                "-i \"" + Path.Combine(folder, name) + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
+        if (!System.Linq.Enumerable.SequenceEqual(marker, File.ReadAllBytes(occupied)) ||
+            !System.Linq.Enumerable.SequenceEqual(marker, File.ReadAllBytes(occupiedMerge)) ||
+            !System.Linq.Enumerable.SequenceEqual(original, File.ReadAllBytes(sample)) ||
+            Directory.GetDirectories(folder, ".jvt-merge-*").Length != 0 ||
+            clips[0].OutputName != "queue-one.mp4" || File.Exists(Path.Combine(folder, mergeOnly.OutputName)))
+            throw new Exception("Naming changed a queue filename, overwrote a file, or leaked a merge input.");
+        manager.Close();
+        Console.WriteLine("Output naming passed in JVT: persisted template, preview, Windows sanitization and collisions, and decodable individual and combined exports.");
     }
 
     private static void RunQuickCommand(ClipsManager manager, RoutedUICommand command, Func<bool> finished)

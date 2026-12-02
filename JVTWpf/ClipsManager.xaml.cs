@@ -113,6 +113,8 @@ namespace JVTWpf
                 Persist("");
             };
             savePresetButton.Click += (sender, args) => SaveCurrentPreset();
+            outputNamingButton.Click += (sender, args) => ShowOutputNaming();
+            RefreshNamingButton();
             foreach (var box in new[] { comboBoxResolution, comboBoxFPS, comboBoxBitrate, comboBoxFileSizeMax })
                 box.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((sender, args) =>
                     Dispatcher.BeginInvoke(new Action(RefreshEffectiveSettings))));
@@ -185,6 +187,21 @@ namespace JVTWpf
             try { presets.Save(presetPath); presetStatus.Text = success; }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             { presetStatus.Text = "Couldn't save presets: " + ex.Message; }
+        }
+
+        private void ShowOutputNaming()
+        {
+            if (exporting || !CommitClipEdit()) return;
+            var dialog = new ExportNamingWindow(presets.Naming, videoClips, ExportPlan.OutputFolder) { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+            presets.Naming = dialog.Options;
+            Persist("Output naming saved.");
+            RefreshNamingButton();
+        }
+
+        private void RefreshNamingButton()
+        {
+            outputNamingButton.Content = presets.Naming?.Enabled == true ? "Names: template…" : "Output names…";
         }
 
         private void RefreshEffectiveSettings()
@@ -429,8 +446,13 @@ namespace JVTWpf
         {
             var preset = ReadCurrentPreset();
             var exportClips = new ObservableCollection<VideoClip>(videoClips.Select(clip => clip.CopyForEditingOrExport()));
-            var destinations = ExportDestinations(exportClips);
-            var existing = destinations.Where(File.Exists).ToList();
+            var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
+            if (enabled.Count == 0) throw new InvalidDataException("Add a clip and select it for export or merge.");
+            var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));
+            if (missing != null)
+                throw new InvalidDataException("Source is missing: " + missing.filePath + ". Relink it in the main window.");
+            var plan = ExportPlan.Create(exportClips, presets.Naming, ExportPlan.OutputFolder, DateTime.Now);
+            var existing = presets.Naming?.Enabled == true ? new List<string>() : plan.Paths.Where(File.Exists).ToList();
             if (existing.Count > 0 && quick)
                 throw new IOException("Quick export stopped: " + Path.GetFileName(existing[0]) +
                     " already exists. Rename the clip or use Export… to approve replacement.");
@@ -452,15 +474,15 @@ namespace JVTWpf
                 HardwareCodec = hardwareCodec,
                 RetryOnCpu = cpuReady && retryH264OnCpu.IsChecked == true,
                 EncoderNotice = notice,
-                AllowOverwrite = replace, ExplicitOverwrite = replace,
-                ApprovedOverwrites = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase)
+                ApprovedOverwrites = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase),
+                OutputPlan = plan
             };
             encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
             exporting = true;
             RefreshQueueActions();
             CommandManager.InvalidateRequerySuggested();
-            buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = false;
+            buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = outputNamingButton.IsEnabled = false;
             presetStatus.Text = "Exporting with " + preset.Name + "…";
             try
             {
@@ -480,32 +502,11 @@ namespace JVTWpf
                     CommandManager.InvalidateRequerySuggested();
                     encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
                     Title = "Clip Manager";
-                    buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = true;
+                    buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = outputNamingButton.IsEnabled = true;
                     encodingProgressBar.Value = 0.0;
                     TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
                 }).Task.ConfigureAwait(false);
             }
-        }
-
-        private static List<string> ExportDestinations(IEnumerable<VideoClip> clips)
-        {
-            var queued = clips.Where(clip => clip.Encode || clip.Merge).ToList();
-            if (queued.Count == 0) throw new InvalidDataException("Add a clip and select it for export or merge.");
-            var missing = queued.FirstOrDefault(clip => clip.Encode && !File.Exists(clip.filePath));
-            if (missing != null)
-                throw new InvalidDataException("Source is missing: " + missing.filePath + ". Relink it in the main window.");
-            string folder = Path.Combine(Environment.CurrentDirectory, "videos");
-            foreach (var clip in queued)
-                if (string.IsNullOrWhiteSpace(clip.OutputName) || clip.OutputName != Path.GetFileName(clip.OutputName) ||
-                    clip.OutputName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                    !clip.OutputName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Use a simple MP4 filename for every queued clip.");
-            var names = queued.Where(clip => clip.Encode).Select(clip => clip.OutputName).ToList();
-            var merged = queued.FirstOrDefault(clip => clip.Merge);
-            if (merged != null) names.Add(merged.OutputName + "_merged.mp4");
-            if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
-                throw new InvalidDataException("Two outputs have the same filename. Rename one before exporting.");
-            return names.Select(name => Path.Combine(folder, name)).ToList();
         }
 
         private void Encoder_OnEncodingProgress(object sender, EncoderProgressEventArgs e)

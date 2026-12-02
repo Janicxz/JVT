@@ -50,6 +50,7 @@ namespace JVTWpf
         [DataMember] public List<ExportPreset> Items { get; set; }
         [DataMember(EmitDefaultValue = false)] public string PreferredH264Encoder { get; set; }
         [DataMember(EmitDefaultValue = false)] public bool? RetryH264OnCpu { get; set; }
+        [DataMember(EmitDefaultValue = false)] public ExportNaming Naming { get; set; }
 
         internal static string DefaultPath
         {
@@ -77,6 +78,7 @@ namespace JVTWpf
                 !Items.Any(item => item.Name == Active))
                 throw new InvalidDataException("The saved export presets are invalid.");
             foreach (var item in Items) item.Validate();
+            if (Naming?.Enabled == true) Naming.Validate();
             if (PreferredH264Encoder != null && !H264EncoderProbe.IsKnown(PreferredH264Encoder))
                 throw new InvalidDataException("The saved H.264 encoder preference is invalid.");
         }
