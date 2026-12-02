@@ -374,7 +374,7 @@ internal static class WindowsFFmpegSmoke
         var state = (TextBlock)manager.FindName("presetStatus");
         RunQuickCommand(manager, cmd, () => state.Text.Contains("3 output(s) saved"));
         foreach (var name in names)
-            RunFfmpeg(Path.Combine(dir, @"ffmpeg\encoderfmpeg.exe"),
+            RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
                 "-i \"" + Path.Combine(folder, name) + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
         if (!System.Linq.Enumerable.SequenceEqual(marker, File.ReadAllBytes(occupied)) ||
             !System.Linq.Enumerable.SequenceEqual(marker, File.ReadAllBytes(occupiedMerge)) ||
