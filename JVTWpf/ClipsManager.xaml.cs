@@ -216,16 +216,21 @@ namespace JVTWpf
             dataGridClips.CommitEdit(DataGridEditingUnit.Row, true);
             try
             {
-                var results = await ExportCurrentAsync(quick);
-                if (results.Count > 0) new ExportResultsWindow(results) { Owner = this }.ShowDialog();
+                var results = await ExportCurrentAsync(quick).ConfigureAwait(false);
+                if (results.Count > 0)
+                    await Dispatcher.InvokeAsync(new Action(() =>
+                        new ExportResultsWindow(results) { Owner = this }.ShowDialog())).Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 // In Quick mode a collision is an inline stop, never a hidden overwrite or confirmation.
-                presetStatus.Text = ex.Message;
-                if (!quick)
-                    System.Windows.MessageBox.Show(this, ex.Message, "Encoding failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    presetStatus.Text = ex.Message;
+                    if (!quick)
+                        System.Windows.MessageBox.Show(this, ex.Message, "Encoding failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                }).Task.ConfigureAwait(false);
             }
         }
 
@@ -263,19 +268,23 @@ namespace JVTWpf
             {
                 OnEncodingBegin(this, EventArgs.Empty);
                 var results = await Task.Run(() => encoder.Encode(preset.Width, preset.Height, preset.Bitrate,
-                    preset.Fps, hardware, preset.LimitMiB * 1048576L, preset.Fast));
-                presetStatus.Text = results.Count + " output(s) saved.";
+                    preset.Fps, hardware, preset.LimitMiB * 1048576L, preset.Fast)).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(new Action(() =>
+                    presetStatus.Text = results.Count + " output(s) saved.")).Task.ConfigureAwait(false);
                 return results;
             }
             finally
             {
-                exporting = false;
-                CommandManager.InvalidateRequerySuggested();
-                encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
-                Title = "Clip Manager";
-                buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = true;
-                encodingProgressBar.Value = 0.0;
-                TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    exporting = false;
+                    CommandManager.InvalidateRequerySuggested();
+                    encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
+                    Title = "Clip Manager";
+                    buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = true;
+                    encodingProgressBar.Value = 0.0;
+                    TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+                }).Task.ConfigureAwait(false);
             }
         }
 
