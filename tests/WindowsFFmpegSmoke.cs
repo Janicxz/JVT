@@ -46,6 +46,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("The JVT window opened the test clip and reached MediaReady.");
             TestHighlightUi(window, player, dir);
             TestEditingSessions(window, player, sample);
+            TestClipEditingHistory(window, player, sample);
             window.Close();
 
             var clips = new ObservableCollection<VideoClip>();
@@ -612,6 +613,100 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Incorrect clamped highlight range.");
     }
 
+    private static void TestClipEditingHistory(MainWindow window, Unosquare.FFME.MediaElement player, string sample)
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var queue = (IList)typeof(MainWindow).GetField("videoClips", fields).GetValue(window);
+        byte[] source = File.ReadAllBytes(sample);
+        ClickHistoryButton(window, "buttonEncode");
+        var manager = (ClipsManager)typeof(MainWindow).GetField("managerWindow", fields).GetValue(window);
+        var grid = (DataGrid)manager.FindName("dataGridClips");
+        var undo = (Button)manager.FindName("undoQueueButton");
+        var redo = (Button)manager.FindName("redoQueueButton");
+
+        ClickHistoryButton(manager, "buttonClearClips");
+        if (queue.Count != 0 || !undo.IsEnabled || redo.IsEnabled) throw new Exception("Queue clear was not recorded.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        if (queue.Count != 2 || undo.IsEnabled || !redo.IsEnabled) throw new Exception("Queue clear was not one reversible edit.");
+        ClickHistoryButton(manager, "redoQueueButton");
+
+        var current = (VideoClip)typeof(MainWindow).GetField("currentClip", fields).GetValue(window);
+        var priorEnd = current.End;
+        var seek = player.Seek(TimeSpan.FromSeconds(1.25));
+        WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && Math.Abs(player.Position.TotalSeconds - 1.25) < 0.12);
+        ClickHistoryButton(window, "buttonClipEnd");
+        var trimmedEnd = current.End;
+        if (trimmedEnd == priorEnd || current.Length != current.End - current.Start)
+            throw new Exception("Player trim did not change the range.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        if (current.End != priorEnd) throw new Exception("Clip Manager undo did not restore the player trim.");
+        ClickHistoryButton(window, "redoEditButton");
+        if (current.End != trimmedEnd) throw new Exception("Player redo did not restore the trim.");
+
+        ClickHistoryButton(window, "buttonClipAdd");
+        ClickHistoryButton(window, "buttonClipAdd");
+        if (queue.Count != 2) throw new Exception("Adding two clips did not populate the queue.");
+        var first = (VideoClip)queue[0];
+        var second = (VideoClip)queue[1];
+        ClickHistoryButton(window, "undoEditButton");
+        if (queue.Count != 1 || !redo.IsEnabled) throw new Exception("Undo add did not remove the last clip.");
+        ClickHistoryButton(manager, "redoQueueButton");
+        if (queue.Count != 2 || !object.ReferenceEquals(queue[1], second))
+            throw new Exception("Redo add lost the original clip.");
+
+        grid.SelectedItem = second;
+        ClickHistoryButton(manager, "moveClipUpButton");
+        if (!object.ReferenceEquals(queue[0], second)) throw new Exception("Move up did not reorder the queue.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        if (!object.ReferenceEquals(queue[0], first)) throw new Exception("Undo did not reverse the move.");
+        ClickHistoryButton(manager, "redoQueueButton");
+        if (!object.ReferenceEquals(queue[0], second)) throw new Exception("Redo did not replay the move.");
+
+        manager.Activate();
+        grid.UpdateLayout();
+        var column = System.Linq.Enumerable.Single(grid.Columns, col => (string)col.Header == "Volume (0-250)");
+        grid.SelectedItem = second;
+        grid.ScrollIntoView(second, column);
+        grid.CurrentCell = new DataGridCellInfo(second, column);
+        var display = column.GetCellContent(second);
+        if (display != null && display.Parent is DataGridCell) ((DataGridCell)display.Parent).Focus();
+        if (!grid.BeginEdit()) throw new Exception("Could not start the actual volume cell editor.");
+        var editor = (TextBox)column.GetCellContent(second);
+        int oldVolume = second.Volume;
+        editor.Text = "72";
+        if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true) || second.Volume != 72)
+            throw new Exception("The actual WPF volume cell did not commit.");
+        for (int i = 0; i < 3; i++)
+        {
+            ClickHistoryButton(manager, "undoQueueButton");
+            if (second.Volume != oldVolume) throw new Exception("Undo did not restore the volume.");
+            ClickHistoryButton(manager, "redoQueueButton");
+            if (second.Volume != 72) throw new Exception("Redo did not restore the edited volume.");
+        }
+        ClickHistoryButton(manager, "undoQueueButton");
+        CapturePresetWindow(manager, "jvt-clip-edit-history.png");
+        second.Volume = oldVolume; // A no-op should preserve redo.
+        if (!redo.IsEnabled) throw new Exception("A no-op wrongly cleared redo.");
+
+        var remove = (MenuItem)grid.ContextMenu.Items[0];
+        remove.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (queue.Count != 1 || redo.IsEnabled) throw new Exception("A new remove did not invalidate redo.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        if (queue.Count != 2 || !object.ReferenceEquals(queue[0], second))
+            throw new Exception("Undo remove did not restore the correct clip and position.");
+        if (!System.Linq.Enumerable.SequenceEqual(source, File.ReadAllBytes(sample)))
+            throw new Exception("Editing history modified the source recording.");
+        manager.Close();
+        Console.WriteLine("Undo/redo verified through JVT: shared player trim, add, remove, reorder, clear, WPF volume edit, and redo invalidation.");
+    }
+
+    private static void ClickHistoryButton(Window window, string name)
+    {
+        var control = (Button)window.FindName(name);
+        if (control == null || !control.IsEnabled) throw new Exception("Expected an enabled " + name + ".");
+        control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
     private static void TestEditingSessions(MainWindow window, Unosquare.FFME.MediaElement player, string sample)
     {
         var fields = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -662,6 +757,8 @@ internal static class WindowsFFmpegSmoke
         queue.Clear();
         open.Invoke(window, new object[] { path });
         queue = (IList)queueField.GetValue(window);
+        if (((Button)window.FindName("undoEditButton")).IsEnabled || ((Button)window.FindName("redoEditButton")).IsEnabled)
+            throw new Exception("Opening another session retained the previous editing history.");
         var loadedFirst = (VideoClip)queue[0];
         var loadedSecond = (VideoClip)queue[1];
         if (queue.Count != 2 || loadedFirst.OutputName != "first.mp4" || loadedSecond.OutputName != "second.mp4" ||

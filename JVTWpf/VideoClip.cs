@@ -48,8 +48,11 @@ namespace JVTWpf
             get { return _bitrate; }
             set
             {
-                _bitrate = value;
-                NotifyPropertyChanged("bitRate");
+                EditSetting(_bitrate, value, "Change clip bitrate", next =>
+                {
+                    _bitrate = next;
+                    NotifyPropertyChanged("bitRate");
+                });
             }
         }
         public string filePath
@@ -66,8 +69,11 @@ namespace JVTWpf
             get { return _outputName; }
             set
             {
-                _outputName = value;
-                NotifyPropertyChanged("OutputName");
+                EditSetting(_outputName, value, "Rename clip", next =>
+                {
+                    _outputName = next;
+                    NotifyPropertyChanged("OutputName");
+                });
             }
         }
         public bool Merge
@@ -75,8 +81,11 @@ namespace JVTWpf
             get { return _merge; }
             set
             {
-                _merge = value;
-                NotifyPropertyChanged("Merge");
+                EditSetting(_merge, value, "Change merge setting", next =>
+                {
+                    _merge = next;
+                    NotifyPropertyChanged("Merge");
+                });
             }
         }
         public bool Encode
@@ -84,8 +93,11 @@ namespace JVTWpf
             get { return _encode; }
             set
             {
-                _encode = value;
-                NotifyPropertyChanged("Encode");
+                EditSetting(_encode, value, "Change encode setting", next =>
+                {
+                    _encode = next;
+                    NotifyPropertyChanged("Encode");
+                });
             }
         }
         public bool MultiTrackAudio
@@ -102,8 +114,11 @@ namespace JVTWpf
             get { return _mergeAudioTracks; }
             set
             {
-                _mergeAudioTracks = value;
-                NotifyPropertyChanged("MergeAudioTracks");
+                EditSetting(_mergeAudioTracks, value, "Change audio track setting", next =>
+                {
+                    _mergeAudioTracks = next;
+                    NotifyPropertyChanged("MergeAudioTracks");
+                });
             }
         }
         public int Volume
@@ -111,8 +126,13 @@ namespace JVTWpf
             get { return _volume; }
             set
             {
-                _volume = value;
-                NotifyPropertyChanged("Volume");
+                if (History != null && (value < 0 || value > 250))
+                    throw new ArgumentOutOfRangeException(nameof(value), "Volume must be between 0 and 250.");
+                EditSetting(_volume, value, "Change clip volume", next =>
+                {
+                    _volume = next;
+                    NotifyPropertyChanged("Volume");
+                });
             }
         }
         public TimeSpan Start
@@ -120,8 +140,8 @@ namespace JVTWpf
             get { return _start; }
             set
             {
-                _start = value;
-                NotifyPropertyChanged("Start");
+                if (History != null) EditRange(value, _end, thumbnail, null);
+                else { _start = value; NotifyPropertyChanged("Start"); }
             }
         }
         public TimeSpan End
@@ -129,8 +149,8 @@ namespace JVTWpf
             get { return _end; }
             set
             {
-                _end = value;
-                NotifyPropertyChanged("End");
+                if (History != null) EditRange(_start, value, thumbnail, null);
+                else { _end = value; NotifyPropertyChanged("End"); }
             }
         }
         public TimeSpan Length
@@ -141,6 +161,57 @@ namespace JVTWpf
                 _length = value;
                 NotifyPropertyChanged("Length");
             }
+        }
+
+        internal ClipEditHistory History { get; set; }
+
+        private void EditSetting<T>(T previous, T next, string name, Action<T> apply)
+        {
+            if (EqualityComparer<T>.Default.Equals(previous, next)) return;
+            apply(next);
+            History?.Record(name, () => apply(previous), () => apply(next));
+        }
+
+        internal bool EditRange(TimeSpan start, TimeSpan end, BitmapSource preview, ClipEditHistory draftHistory,
+            Action<VideoClip> showDraft = null)
+        {
+            if (start < TimeSpan.Zero || end <= start)
+                throw new ArgumentException("The clip end must be after its non-negative start.");
+            if (_start == start && _end == end) return false;
+            var oldStart = _start;
+            var oldEnd = _end;
+            var oldPreview = thumbnail;
+            SetRange(start, end, preview);
+            (History ?? draftHistory)?.Record("Trim clip", () =>
+            {
+                SetRange(oldStart, oldEnd, oldPreview);
+                showDraft?.Invoke(this);
+            }, () =>
+            {
+                SetRange(start, end, preview);
+                showDraft?.Invoke(this);
+            });
+            return true;
+        }
+
+        internal void SetRange(TimeSpan start, TimeSpan end, BitmapSource preview)
+        {
+            _start = start;
+            _end = end;
+            _length = end - start;
+            _thumbnail = preview;
+            NotifyPropertyChanged(nameof(Start));
+            NotifyPropertyChanged(nameof(End));
+            NotifyPropertyChanged(nameof(Length));
+            NotifyPropertyChanged(nameof(thumbnail));
+        }
+
+        internal VideoClip CopyForEditingOrExport()
+        {
+            var copy = (VideoClip)MemberwiseClone();
+            copy.History = null;
+            copy.PropertyChanged = null;
+            return copy;
         }
 
         public string inputFileCodec = "";
