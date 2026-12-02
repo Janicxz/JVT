@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -95,6 +95,12 @@ jobs:
           name: preset-screenshots
           path: preset-screenshots/*.png
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/hardware-encoders'
+        with:
+          name: hardware-encoder-screenshots
+          path: preset-screenshots/jvt-h264-encoders.png
+          if-no-files-found: error
   publish-preset-screenshots:
     if: github.event_name == 'push' && github.ref == 'refs/heads/feature/export-presets'
     needs: test
@@ -117,4 +123,28 @@ jobs:
           if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
           git commit -m "Capture Discord export preset screens from Windows"
           git push origin HEAD:refs/heads/preview/jvt-export-presets
+          git rev-parse HEAD
+
+  publish-hardware-screenshot:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/hardware-encoders'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/jvt-hardware-encoders
+      - uses: actions/download-artifact@v4
+        with:
+          name: hardware-encoder-screenshots
+          path: docs/screenshots
+      - name: Publish only captured screenshots to the preview branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/jvt-h264-encoders.png
+          if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
+          git commit -m "Capture the Windows encoder picker and availability"
+          git push origin HEAD:refs/heads/preview/jvt-hardware-encoders
           git rev-parse HEAD

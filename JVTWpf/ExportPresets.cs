@@ -32,10 +32,10 @@ namespace JVTWpf
                 throw new InvalidDataException("Fast stream copy currently supports H.264. Choose H.264 or turn Fast off.");
         }
 
-        internal string Describe(bool hardware)
+        internal string Describe(string encoder)
         {
             string encode = string.Format(CultureInfo.InvariantCulture, "{0} × {1} · {2} FPS · {3:N0} kb/s · {4}{5} · {6}",
-                Width, Height, Fps, Bitrate, Codec, hardware ? " NVENC" : "",
+                Width, Height, Fps, Bitrate, Codec, string.IsNullOrEmpty(encoder) ? "" : " / " + encoder,
                 LimitMiB == 0 ? "No size cap" : LimitMiB + " MiB per output");
             return Fast && LimitMiB == 0 ? "Fast: keep source settings when compatible. Accurate fallback: " + encode
                 : "Accurate: " + encode + (Fast ? " (cap requires encoding)" : "");
@@ -48,6 +48,8 @@ namespace JVTWpf
         [DataMember] public int Version { get; set; }
         [DataMember] public string Active { get; set; }
         [DataMember] public List<ExportPreset> Items { get; set; }
+        [DataMember(EmitDefaultValue = false)] public string PreferredH264Encoder { get; set; }
+        [DataMember(EmitDefaultValue = false)] public bool? RetryH264OnCpu { get; set; }
 
         internal static string DefaultPath
         {
@@ -75,6 +77,8 @@ namespace JVTWpf
                 !Items.Any(item => item.Name == Active))
                 throw new InvalidDataException("The saved export presets are invalid.");
             foreach (var item in Items) item.Validate();
+            if (PreferredH264Encoder != null && !H264EncoderProbe.IsKnown(PreferredH264Encoder))
+                throw new InvalidDataException("The saved H.264 encoder preference is invalid.");
         }
 
         internal static ExportPresets Load(string path, out string warning)

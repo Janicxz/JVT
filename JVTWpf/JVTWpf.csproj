@@ -82,6 +82,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FFmpegEncoder.cs" />
+    <Compile Include="H264EncoderProbe.cs" />
     <Compile Include="ExportPresets.cs" />
     <Compile Include="FastStreamCopy.cs" />
     <Compile Include="VerifiedExport.cs" />
