@@ -6,7 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using Path = System.IO.Path;
 using System.Globalization;
-using System.Windows.Controls.Primitives;
+using TextBoxBase = System.Windows.Controls.Primitives.TextBoxBase;
 using System.Linq;
 using System.Management;
 using System.Text;
@@ -250,7 +250,8 @@ namespace JVTWpf
             encoder = new FFmpegEncoder(new ObservableCollection<VideoClip>(videoClips))
             {
                 SoftwareCodec = preset.Codec == "HEVC" ? "libx265" : "libx264",
-                AllowOverwrite = replace, ExplicitOverwrite = replace
+                AllowOverwrite = replace, ExplicitOverwrite = replace,
+                ApprovedOverwrites = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase)
             };
             encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;

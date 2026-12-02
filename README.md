@@ -7,7 +7,7 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 1. Download the Windows ZIP from [Releases](https://github.com/Janicxz/JVT/releases) and extract it to a writable folder.
 2. Follow the [FFmpeg setup](#ffmpeg-setup) below, then open `JVTWpf.exe`.
 3. Drag a local video onto the player. Scrub or play to the first frame you want and select **Clip Start** (`I`). Select **Clip End** (`O`) at the end, then **Add clip** (`X`). Repeat for each clip.
-4. Select **Encode**, review the clip list and check the merge option on clips to include in a single video. Choose the output settings and select **Start encoding**. The results window shows the actual sizes. Select a result to **Copy output path** or **Open output folder**.
+4. Select **Encode**, review the clip list and check the merge option on clips to include in a single video. Choose the output settings and select **Export…** or **Quick export**. The results window shows the actual sizes. Select a result to **Copy output path** or **Open output folder**.
 
 **Max size (MiB)** applies to each output, including the merged video. Use `0` for no cap. If an export is too large, JVT retries at a lower bitrate. If it still cannot fit, JVT reports the failure and leaves any existing copy of that output intact.
 
