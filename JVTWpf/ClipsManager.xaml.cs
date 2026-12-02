@@ -214,29 +214,36 @@ namespace JVTWpf
             try
             {
                 presetStatus.Text = "Reading audio tracks…";
-                var streams = await Task.Run(() => AudioMixer.Probe(snapshot.filePath, token), token);
-                if (token.IsCancellationRequested || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
-                PauseForMixer?.Invoke();
-                presetStatus.Text = "";
-                var mixer = new AudioMixerWindow(snapshot, streams) { Owner = this };
-                if (mixer.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
-                clip.CustomAudio = mixer.Result;
-                presetStatus.Text = clip.CustomAudio == null ? "Legacy audio settings restored." : "Audio mix applied to the selected clip.";
+                var streams = await Task.Run(() => AudioMixer.Probe(snapshot.filePath, token), token).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
+                    PauseForMixer?.Invoke();
+                    presetStatus.Text = "";
+                    var mixer = new AudioMixerWindow(snapshot, streams) { Owner = this };
+                    if (mixer.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
+                    clip.CustomAudio = mixer.Result;
+                    presetStatus.Text = clip.CustomAudio == null ? "Legacy audio settings restored." : "Audio mix applied to the selected clip.";
+                }).Task.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
                 ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception ||
                 ex is System.Runtime.Serialization.SerializationException || ex is OperationCanceledException)
             {
-                if (!token.IsCancellationRequested) presetStatus.Text = ex.Message;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!token.IsCancellationRequested) presetStatus.Text = ex.Message;
+                }).Task.ConfigureAwait(false);
             }
             finally
             {
-                if (!token.IsCancellationRequested)
+                await Dispatcher.InvokeAsync(() =>
                 {
+                    if (token.IsCancellationRequested) return;
                     loadingMixer = false;
                     RefreshAudioMixerButton();
                     CommandManager.InvalidateRequerySuggested();
-                }
+                }).Task.ConfigureAwait(false);
             }
         }
 

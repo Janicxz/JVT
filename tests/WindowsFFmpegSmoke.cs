@@ -416,7 +416,7 @@ internal static class WindowsFFmpegSmoke
         Exception error = null;
         var timeout = Stopwatch.StartNew();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-        timer.Tick += async (s, e) =>
+        timer.Tick += (s, e) =>
         {
             var dialog = System.Linq.Enumerable.FirstOrDefault(
                 System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Audio mixer");
@@ -434,7 +434,9 @@ internal static class WindowsFFmpegSmoke
                 if (render)
                 {
                     var method = dialog.GetType().GetMethod("RenderCurrentPreviewAsync", BindingFlags.Instance | BindingFlags.NonPublic);
-                    preview = await (Task<byte[]>)method.Invoke(dialog, new object[0]);
+                    var renderTask = (Task<byte[]>)method.Invoke(dialog, new object[0]);
+                    WaitForDispatcher(() => renderTask.IsCompleted);
+                    preview = renderTask.GetAwaiter().GetResult();
                     if (preview.Length < 4096) throw new Exception("The preview produced no WAV samples.");
                 }
                 ClickHistoryButton(dialog, "mixApply");
@@ -445,7 +447,7 @@ internal static class WindowsFFmpegSmoke
         };
         timer.Start();
         ClickHistoryButton(manager, "audioMixerButton");
-        WaitForDispatcher(() => applied || error != null);
+        WaitForDispatcher(() => (applied && ((Button)manager.FindName("audioMixerButton")).IsEnabled) || error != null);
         timer.Stop();
         if (error != null) throw error;
         return preview;

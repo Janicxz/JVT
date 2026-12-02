@@ -133,25 +133,35 @@ namespace JVTWpf
             mixStatus.Text = "Preparing preview…";
             try
             {
-                var bytes = await RenderCurrentPreviewAsync();
-                if (closing) return;
-                previewStream = new MemoryStream(bytes, false);
-                playback = new SoundPlayer(previewStream);
-                playback.Load();
-                playback.Play();
-                mixStop.IsEnabled = true;
-                mixStatus.Text = mixMode.SelectedIndex == 1
-                    ? "Auditioning the selected track. Export keeps enabled tracks separate."
-                    : "Playing a short preview using the same audio mix as export.";
+                bool separate = mixMode.SelectedIndex == 1;
+                var bytes = await RenderCurrentPreviewAsync().ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (closing) return;
+                    previewStream = new MemoryStream(bytes, false);
+                    playback = new SoundPlayer(previewStream);
+                    playback.Load();
+                    playback.Play();
+                    mixStop.IsEnabled = true;
+                    mixStatus.Text = separate
+                        ? "Auditioning the selected track. Export keeps enabled tracks separate."
+                        : "Playing a short preview using the same audio mix as export.";
+                }).Task.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is InvalidOperationException ||
-                ex is System.ComponentModel.Win32Exception || ex is OperationCanceledException)
+                ex is System.ComponentModel.Win32Exception || ex is OperationCanceledException || ex is TimeoutException)
             {
-                if (!closing) mixStatus.Text = ex.Message;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!closing) mixStatus.Text = ex.Message;
+                }).Task.ConfigureAwait(false);
             }
             finally
             {
-                if (!closing) mixPreview.IsEnabled = true;
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!closing) mixPreview.IsEnabled = true;
+                }).Task.ConfigureAwait(false);
             }
         }
 
