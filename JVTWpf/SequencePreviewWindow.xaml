@@ -1,0 +1,60 @@
+<Window x:Class="JVTWpf.SequencePreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ffme="clr-namespace:Unosquare.FFME;assembly=ffme.win"
+        xmlns:dd="urn:gong-wpf-dragdrop"
+        Title="Sequence preview" Width="980" Height="625" MinWidth="780" MinHeight="480"
+        WindowStartupLocation="CenterOwner" Background="#F3F5F8">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,10">
+            <CheckBox x:Name="sequenceMergeOnly" Content="Only clips marked for merge" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+            <TextBlock Text="Sequence preview" FontSize="20" FontWeight="SemiBold"/>
+        </DockPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+            <Border Background="#101720" CornerRadius="4" Margin="0,0,12,0">
+                <ffme:MediaElement x:Name="sequencePlayer" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform"/>
+            </Border>
+            <DockPanel Grid.Column="1">
+                <TextBlock DockPanel.Dock="Top" Text="TIMELINE · DRAG TO REORDER" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,7"/>
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <WrapPanel>
+                        <Button x:Name="sequenceJump" Content="Jump to clip" Padding="8,4" Margin="0,0,6,0"/>
+                        <Button x:Name="sequenceUp" Content="Move up" Padding="8,4" Margin="0,0,6,0"/>
+                        <Button x:Name="sequenceDown" Content="Move down" Padding="8,4" Margin="0,0,6,0"/>
+                        <Button x:Name="sequenceRemove" Content="Remove" Padding="8,4" Margin="0,0,0,0"/>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Text="In (s)" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBox x:Name="sequenceStart" Width="57" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Out (s)" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBox x:Name="sequenceEnd" Width="57" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+                        <Button x:Name="sequenceTrim" Content="Apply trim" Padding="8,4"/>
+                    </WrapPanel>
+                </StackPanel>
+                <ListBox x:Name="sequenceRows" dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate><DataTemplate>
+                        <StackPanel Margin="3,4">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Details}" Foreground="#475569"/>
+                        </StackPanel>
+                    </DataTemplate></ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Grid>
+        <StackPanel Grid.Row="2" Margin="0,10,0,0">
+            <DockPanel>
+                <Button x:Name="sequencePlay" DockPanel.Dock="Left" Content="Play" MinWidth="76" Padding="8,4" Margin="0,0,8,0"/>
+                <TextBlock x:Name="sequenceTime" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                <Slider x:Name="sequenceSeek" Minimum="0" Maximum="1" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                        SmallChange="0.25" LargeChange="2" AutomationProperties.Name="Combined sequence position"/>
+            </DockPanel>
+            <TextBlock x:Name="sequenceActive" FontWeight="SemiBold" Margin="0,7,0,2" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="sequenceStatus" Foreground="#475569" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+    </Grid>
+</Window>

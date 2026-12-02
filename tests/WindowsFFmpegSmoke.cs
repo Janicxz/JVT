@@ -95,6 +95,7 @@ internal static class WindowsFFmpegSmoke
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
             TestOutputNaming(dir, sample);
+            TestSequencePreview(dir, sample);
             TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
             TestRecentRecordings(dir, sample);
@@ -471,6 +472,71 @@ internal static class WindowsFFmpegSmoke
         return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
     }
 
+    private static void TestSequencePreview(string dir, string sample)
+    {
+        string alternate = Path.Combine(Environment.CurrentDirectory, "sequence-alternate.mp4");
+        RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
+            "-y -f lavfi -i smptebars=s=384x216:r=24 -t 3 -c:v libx264 -pix_fmt yuv420p \"" + alternate + "\"");
+        byte[] sourceBytes = File.ReadAllBytes(sample);
+        byte[] alternateBytes = File.ReadAllBytes(alternate);
+        var first = FastClip(sample, "01 ranked opener.mp4", 0.25, 1.15, true);
+        var missing = FastClip(Path.Combine(Environment.CurrentDirectory, "removed-source.mp4"), "02 missing recording.mp4", 0, 0.4, true);
+        var second = FastClip(alternate, "03 second angle.mp4", 0.5, 2.6, true);
+        var spare = FastClip(sample, "04 not marked for merge.mp4", 0.1, 0.6, false);
+        var clips = new ObservableCollection<VideoClip> { first, missing, second, spare };
+        var manager = OpenPresetManager(clips, Path.Combine(Environment.CurrentDirectory, "sequence-config", "export-presets.json"));
+        manager.Show();
+        ClickHistoryButton(manager, "sequencePreviewButton");
+        var preview = System.Linq.Enumerable.Single(
+            System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Sequence preview");
+        var rows = (ListBox)preview.FindName("sequenceRows");
+        var seek = (Slider)preview.FindName("sequenceSeek");
+        var player = (Unosquare.FFME.MediaElement)preview.FindName("sequencePlayer");
+        var active = (TextBlock)preview.FindName("sequenceActive");
+        var status = (TextBlock)preview.FindName("sequenceStatus");
+        if (rows.Items.Count != 3 || Math.Abs(seek.Maximum - 3.4) > 0.01 || !status.Text.Contains("1 missing"))
+            throw new Exception("Sequence did not list merge cuts, compute duration, or report a missing recording.");
+        ClickHistoryButton(preview, "sequenceJump");
+        WaitForDispatcher(() => active.Text.Contains("ranked opener"), "the first real sequence recording (" + status.Text + ")");
+        if (player.NaturalVideoWidth != 320 || Math.Abs(player.Position.TotalSeconds - 0.25) > 0.15)
+            throw new Exception("Sequence did not seek to the first cut's source in-point.");
+        CapturePresetWindow(preview, "jvt-sequence-preview.png");
+
+        ClickHistoryButton(preview, "sequencePlay");
+        WaitForDispatcher(() => active.Text.Contains("second angle") && player.IsPlaying && player.Position.TotalSeconds > 0.52,
+            "automatic playback across the missing clip to the second source");
+        if (player.NaturalVideoWidth != 384 || !status.Text.Contains("Skipped"))
+            throw new Exception("Cross-source playback did not keep resolution or report the skipped clip.");
+        ClickHistoryButton(preview, "sequencePlay");
+        WaitForDispatcher(() => !player.IsPlaying, "sequence pause");
+        seek.Value = 1.8;
+        WaitForDispatcher(() => active.Text.Contains("second angle") && !player.IsSeeking &&
+            Math.Abs(player.Position.TotalSeconds - 1.0) < 0.15, "combined timeline seek into the second source");
+
+        rows.SelectedIndex = 2;
+        ClickHistoryButton(preview, "sequenceUp");
+        if (!object.ReferenceEquals(clips[1], second) || !object.ReferenceEquals(clips[2], missing))
+            throw new Exception("Moving a timeline row did not reorder the live queue.");
+        ((TextBox)preview.FindName("sequenceStart")).Text = "0.75";
+        ((TextBox)preview.FindName("sequenceEnd")).Text = "2";
+        ClickHistoryButton(preview, "sequenceTrim");
+        if (second.Start != TimeSpan.FromSeconds(0.75) || second.End != TimeSpan.FromSeconds(2) ||
+            Math.Abs(seek.Maximum - 2.55) > 0.01)
+            throw new Exception("Trimming did not update the clip and sequence duration.");
+        rows.SelectedIndex = 2;
+        ClickHistoryButton(preview, "sequenceRemove");
+        if (clips.Contains(missing) || rows.Items.Count != 2)
+            throw new Exception("Removing a timeline row did not remove the queued clip.");
+        ((CheckBox)preview.FindName("sequenceMergeOnly")).IsChecked = false;
+        if (rows.Items.Count != 3) throw new Exception("Turning off merge-only did not show the full queue.");
+        if (!System.Linq.Enumerable.SequenceEqual(sourceBytes, File.ReadAllBytes(sample)) ||
+            !System.Linq.Enumerable.SequenceEqual(alternateBytes, File.ReadAllBytes(alternate)))
+            throw new Exception("Sequence preview modified source media.");
+        preview.Close();
+        manager.Close();
+        Console.WriteLine("Sequence preview verified: actual multi-source playback, missing media, combined seek, reorder, trim, remove, and unchanged originals.");
+    }
+
     private static void TestOutputNaming(string dir, string sample)
     {
         string config = Path.Combine(Environment.CurrentDirectory, "test-names", "export-presets.json");
@@ -671,7 +737,7 @@ internal static class WindowsFFmpegSmoke
         var manager = OpenPresetManager(clips, path);
         manager.Show();
         var status = (TextBlock)manager.FindName("hardwareStatus");
-        WaitForDispatcher(() => !status.Text.StartsWith("Checking", StringComparison.Ordinal));
+        WaitForDispatcher(() => !status.Text.StartsWith("Checking", StringComparison.Ordinal), "the hardware encoder probe");
         var picker = (ComboBox)manager.FindName("h264EncoderPicker");
         if (ReadId(picker.SelectedItem) != "libx264" || picker.Items.Count !=
             System.Linq.Enumerable.Count(System.Linq.Enumerable.Cast<object>(actual), ReadReady))
@@ -687,7 +753,7 @@ internal static class WindowsFFmpegSmoke
         manager = OpenPresetManager(clips, path);
         manager.Show();
         var restored = (TextBlock)manager.FindName("hardwareStatus");
-        WaitForDispatcher(() => !restored.Text.StartsWith("Checking", StringComparison.Ordinal));
+        WaitForDispatcher(() => !restored.Text.StartsWith("Checking", StringComparison.Ordinal), "the restored hardware encoder probe");
         if (((CheckBox)manager.FindName("retryH264OnCpu")).IsChecked != false ||
             ReadId(((ComboBox)manager.FindName("h264EncoderPicker")).SelectedItem) != preferred)
             throw new Exception("H.264 encoder and fallback preferences were not restored.");
@@ -706,8 +772,9 @@ internal static class WindowsFFmpegSmoke
     {
         return ReadReady(System.Linq.Enumerable.Single(System.Linq.Enumerable.Cast<object>(xs), x => ReadId(x) == id));
     }
-    private static void WaitForDispatcher(Func<bool> done)
+    private static void WaitForDispatcher(Func<bool> done, string operation = "a Windows UI condition")
     {
+        if (done()) return;
         var frame = new DispatcherFrame();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         var until = DateTime.UtcNow.AddSeconds(25);
@@ -715,7 +782,7 @@ internal static class WindowsFFmpegSmoke
         timer.Start();
         Dispatcher.PushFrame(frame);
         timer.Stop();
-        if (!done()) throw new Exception("Timed out waiting for the encoder probe in the UI.");
+        if (!done()) throw new Exception("Timed out waiting for " + operation + ".");
     }
 
     private static void TestRecentRecordings(string dir, string sample)
@@ -829,12 +896,19 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("An unloaded highlight did not show a useful message.");
         unloaded.Close();
 
+        WaitForDispatcher(() => player.IsPlaying && player.Position >= TimeSpan.FromMilliseconds(120),
+            "initial playback to advance after MediaReady");
         var pause = player.Pause();
-        WaitForDispatcher(() => pause.GetAwaiter().IsCompleted);
-        pause.GetAwaiter().GetResult();
+        WaitForDispatcher(() => pause.GetAwaiter().IsCompleted, "the FFME Pause command");
+        if (!pause.GetAwaiter().GetResult()) throw new Exception("FFME rejected Pause.");
+        WaitForDispatcher(() => player.IsPaused, "FFME paused state");
+        Console.WriteLine("Highlight preview paused after playback advanced.");
         var seek = player.Seek(TimeSpan.FromSeconds(1.75));
-        WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && player.Position.TotalSeconds > 1.0);
-        seek.GetAwaiter().GetResult();
+        WaitForDispatcher(() => seek.GetAwaiter().IsCompleted, "the highlight seek command");
+        if (!seek.GetAwaiter().GetResult()) throw new Exception("FFME rejected the highlight seek.");
+        WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - 1.75) < 0.15,
+            "the highlight preview frame at 1.75 seconds");
+        Console.WriteLine("Highlight preview reached the requested in-point.");
         ((ComboBox)window.FindName("highlightLength")).SelectedIndex = 0;
         ((Button)window.FindName("markHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var state = (TextBlock)window.FindName("highlightStatus");
@@ -851,7 +925,7 @@ internal static class WindowsFFmpegSmoke
         TimeSpan position = player.Position;
         window.Dispatcher.BeginInvoke(new Action(() => typeof(MainWindow).GetMethod("StepFrame", fields)
             .Invoke(window, new object[] { true })));
-        WaitForDispatcher(() => player.Position > position);
+        WaitForDispatcher(() => player.Position > position, "a frame advance after the JVT step command");
         CapturePresetWindow(window, "jvt-highlight-shortcuts.png");
 
         var queue = (IList)typeof(MainWindow).GetField("videoClips", fields).GetValue(window);
@@ -871,7 +945,7 @@ internal static class WindowsFFmpegSmoke
         try
         {
             ((Button)window.FindName("exportHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            WaitForDispatcher(() => output != null);
+            WaitForDispatcher(() => output != null, "the isolated-highlight export results window");
         }
         finally { timer.Stop(); }
         if (!File.Exists(output) || queue.Count != size) throw new Exception("Highlight export should save one file without changing the queue.");

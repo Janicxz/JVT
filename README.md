@@ -56,6 +56,14 @@ Discord’s [published attachment limits](https://support.discord.com/hc/en-us/a
 
 Press **Ctrl+Enter** from the player or Clip Manager, or click **Quick export** to export the queued clips with the displayed settings. Quick export never replaces an existing output. Use **Export…** if you want to approve a replacement.
 
+## Preview a sequence
+
+In Clip Manager, select **Sequence preview…** to play through the queue without rendering a video. When clips are marked for merge, the preview starts in merge-only mode; turn that off to review the whole queue. Use the combined seek bar, or select a clip and choose **Jump to clip**. The timeline shows each cut's start in the sequence and its length.
+
+Drag a row or use **Move up** / **Move down** to reorder. Select a row to remove it or edit its in/out points in seconds. These are queue edits, so Undo and Redo work as usual. The player’s clipping shortcuts remain unchanged.
+
+Missing and unreadable recordings are skipped. Cutting between different files can pause briefly while JVT loads the next recording. Preview uses the source video and audio, not the export preset or custom audio mix; it does not change recordings or create an output file.
+
 ## Multi-track audio
 
 In Clip Manager, select a clip and choose **Audio mixer…**. JVT lists the recording's audio streams and their layouts. Mute or solo tracks and set their gain from −24 to +12 dB. **Limit peaks** reduces clipping, and **Preview audio** plays up to eight seconds starting at the clip's in-point.
