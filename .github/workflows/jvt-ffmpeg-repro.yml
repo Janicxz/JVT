@@ -1,0 +1,58 @@
+name: JVT Windows FFmpeg reproduction
+on:
+  push:
+    branches: [diagnostic/ffmpeg-windows-repro]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: NuGet/setup-nuget@v2
+      - uses: microsoft/setup-msbuild@v2
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git restore --source 985437c2fd821df6a5a0df2450cd3c71ec0d34ba -- JVTWpf/ffmpeg
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          nuget restore JVT.sln -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          msbuild JVTWpf/JVTWpf.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $url = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-full_build-shared.7z'
+          Invoke-WebRequest $url -OutFile modern.7z
+          & 7z x modern.7z -omodern -y | Out-Null
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $modern = (Get-ChildItem modern -Filter ffmpeg.exe -Recurse | Select-Object -First 1).DirectoryName
+          if (!$modern) { throw 'Newer FFmpeg not found' }
+          Get-ChildItem $modern -Filter 'avcodec*.dll' | Select-Object -ExpandProperty Name
+          @'
+          param([string]$bin, [string]$native)
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName WindowsBase, PresentationCore, PresentationFramework
+          [void][Reflection.Assembly]::LoadFrom((Join-Path $bin 'FFmpeg.AutoGen.dll'))
+          $asm = [Reflection.Assembly]::LoadFrom((Join-Path $bin 'ffme.win.dll'))
+          $library = $asm.GetType('Unosquare.FFME.Library', $true)
+          $library.GetProperty('FFmpegDirectory').SetValue($null, $native)
+          $method = $library.GetMethods() | Where-Object { $_.Name -in @('LoadFFmpeg','LoadFFmpegAsync') -and $_.GetParameters().Length -eq 0 } | Select-Object -First 1
+          if ($null -eq $method) { Write-Output 'No loader method found'; exit 88 }
+          try {
+            $result = $method.Invoke($null, @())
+            if ($result -is [Threading.Tasks.Task]) { [void]$result.GetAwaiter().GetResult() }
+            Write-Output 'FFME in-process loader succeeded'
+          } catch {
+            Write-Output ($_.Exception.ToString())
+            exit 37
+          }
+          '@ | Set-Content probe.ps1
+          $bin = (Resolve-Path JVTWpf/bin/Release).Path
+          $legacy = (Resolve-Path JVTWpf/ffmpeg).Path
+          & powershell -NoProfile -ExecutionPolicy Bypass -File probe.ps1 $bin $legacy
+          if ($LASTEXITCODE -ne 0) { throw "Legacy control failed: $LASTEXITCODE" }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File probe.ps1 $bin $modern
+          if ($LASTEXITCODE -ne 37) { throw "Unexpected modern result: $LASTEXITCODE" }
+          Write-Host 'Confirmed: identical JVT playback stack loads its legacy DLL set, but fails with 9.1 DLLs on Windows.'
