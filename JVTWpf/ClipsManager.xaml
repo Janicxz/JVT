@@ -8,7 +8,7 @@
         mc:Ignorable="d"
         Title="ClipsManager" Height="450" Width="800" MinWidth="670">
     <Grid>
-        <DockPanel Margin="10,10,10,72" Background="#FF9C9A9A" LastChildFill="False">
+        <DockPanel Margin="10,10,10,101" Background="#FF9C9A9A" LastChildFill="False">
             <DataGrid x:Name="dataGridClips" dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True" SelectionMode="Single" DockPanel.Dock="Top" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False">
                 <DataGrid.ContextMenu>
                     <ContextMenu>
@@ -37,6 +37,9 @@
                 </DataGrid.Columns>
             </DataGrid>
         </DockPanel>
+        <CheckBox x:Name="checkBoxFastExport" Content="Fast export when possible (otherwise Accurate)"
+                  VerticalAlignment="Bottom" Margin="14,0,14,78"
+                  ToolTip="Fast preserves source resolution, FPS, and quality. The fields below are used for Accurate export or when Fast cannot honor the edit."/>
         <DockPanel LastChildFill="False" Margin="10,0,10,10" MinHeight="57" Height="57" VerticalAlignment="Bottom" Background="#FF9C9C9C">
             <Button x:Name="buttonEncode" Content="Start encoding" HorizontalAlignment="Center" VerticalAlignment="Top" FontSize="20" DockPanel.Dock="Top" Margin="0,5,0,0"/>
             

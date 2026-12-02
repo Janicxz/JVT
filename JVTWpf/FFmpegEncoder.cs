@@ -37,11 +37,12 @@ namespace JVTWpf
         }
 
         public List<ExportResult> Encode(int videoWidth, int videoHeight, int videoBitrate,
-            int videoFramerate, bool hwAccel, long maxBytes)
+            int videoFramerate, bool hwAccel, long maxBytes, bool preferFast)
         {
             string outputFolder = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "videos"));
             Directory.CreateDirectory(outputFolder);
             var results = new List<ExportResult>();
+            var fast = preferFast ? new FastStreamCopy(FFmpegRuntime.GetEncoderPath(), ffmpegCommandExecute) : null;
             var merge = videoClips.Where(clip => clip.Merge).ToList();
             int total = videoClips.Count(clip => clip.Encode) + (merge.Count > 0 ? 1 : 0);
             string codec = hwAccel ? "-c:v h264_nvenc " : "-c:v libx264 -preset medium ";
@@ -51,6 +52,24 @@ namespace JVTWpf
             foreach (var clip in videoClips.Where(item => item.Encode))
             {
                 string destination = Path.Combine(outputFolder, clip.OutputName);
+                string fallback = null;
+                if (fast != null)
+                {
+                    if (maxBytes > 0) fallback = "size cap requires encoding";
+                    else if (clip.MergeAudioTracks || (clip.HasAudio && clip.Volume != 100))
+                        fallback = "audio edits require encoding";
+                    else
+                    {
+                        try
+                        {
+                            Report(results.Count, total, 0);
+                            results.Add(fast.Clip(clip, destination));
+                            Report(results.Count, total, 100);
+                            continue;
+                        }
+                        catch (InvalidOperationException ex) { fallback = ex.Message; }
+                    }
+                }
                 string input = string.Format(CultureInfo.InvariantCulture, "-ss {0:c} -i \"{1}\" ", clip.Start, clip.filePath);
                 string volume = (clip.Volume / 100d).ToString(CultureInfo.InvariantCulture);
                 if (clip.MergeAudioTracks && clip.HasAudio)
@@ -58,6 +77,9 @@ namespace JVTWpf
                         "[a1];[0:a:1][a1]amerge=inputs=2[a]\" -map 0:v:0 -map \"[a]\" ";
                 else if (clip.HasAudio && clip.Volume != 100)
                     input += "-filter:a \"volume=" + volume + "\" ";
+                if (fast != null && !clip.MergeAudioTracks && clip.HasAudio)
+                    input += "-map 0:v:0 -map 0:a? ";
+
                 TimeSpan duration = clip.End - clip.Start;
                 Report(results.Count, total, 0);
                 results.Add(VerifiedExport.Write(destination, clip.forceOverwrite, maxBytes, duration.TotalSeconds,
@@ -67,11 +89,32 @@ namespace JVTWpf
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
                             "{0}{1}{2}{3} -r {4} {5} -t {6:c} -y \"{7}\"",
                             input, codec, scale, RateOptions(video, maxBytes), videoFramerate, audioOptions, duration, temporary));
-                    }));
+                    }).WithMode(fallback == null ? "Accurate" : "Accurate · " + fallback));
                 Report(results.Count, total, 100);
             }
             if (merge.Count > 0)
             {
+                string destination = Path.Combine(outputFolder, merge[0].OutputName + "_merged.mp4");
+                string fallback = null;
+                if (fast != null)
+                {
+                    var sources = merge.Select(clip => Path.Combine(outputFolder, clip.OutputName)).ToList();
+                    if (maxBytes > 0) fallback = "size cap requires encoding";
+                    else
+                    {
+                        try
+                        {
+                            Report(results.Count, total, 0);
+                            results.Add(fast.Merge(sources, destination));
+                            Report(results.Count, total, 100);
+                            return results;
+                        }
+                        catch (InvalidOperationException ex) { fallback = ex.Message; }
+                    }
+                    if (sources.Any(file => fast.AudioTracks(file) > 1))
+                        throw new InvalidOperationException("Fast merge was unavailable: " + fallback +
+                            " Accurate merge would drop extra audio tracks. Combine the audio tracks explicitly or export the clips separately.");
+                }
                 var inputs = new StringBuilder();
                 var silence = new StringBuilder();
                 var streams = new StringBuilder();
@@ -82,9 +125,25 @@ namespace JVTWpf
                     var duration = clip.End - clip.Start;
                     seconds += duration.TotalSeconds;
                     inputs.AppendFormat("-i \"{0}\" ", Path.Combine(outputFolder, clip.OutputName));
-                    streams.AppendFormat("[{0}:v:0]", i);
+                    if (fast != null)
+                    {
+                        // A copied source may not match the other clips' dimensions, FPS or audio format.
+                        silence.AppendFormat(CultureInfo.InvariantCulture,
+                            "[{0}:v:0]scale={1}:{2}:force_original_aspect_ratio=decrease,pad={1}:{2}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,fps={3},setpts=PTS-STARTPTS[v{0}];",
+                            i, videoWidth, videoHeight, videoFramerate);
+                        streams.AppendFormat("[v{0}]", i);
+                    }
+                    else streams.AppendFormat("[{0}:v:0]", i);
                     if (clip.HasAudio)
-                        streams.AppendFormat("[{0}:a:0]", i);
+                    {
+                        if (fast != null)
+                        {
+                            silence.AppendFormat(CultureInfo.InvariantCulture,
+                                "[{0}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a{0}];", i);
+                            streams.AppendFormat("[a{0}]", i);
+                        }
+                        else streams.AppendFormat("[{0}:a:0]", i);
+                    }
                     else
                     {
                         silence.AppendFormat(CultureInfo.InvariantCulture,
@@ -97,11 +156,10 @@ namespace JVTWpf
                     "{0}{1}{2} -c:a aac -b:a {3}k -filter_complex \"{4}{5}concat=n={6}:v=1:a=1[outv][outa]\"" +
                     " -map \"[outv]\" -map \"[outa]\" {7} -y \"{8}\"";
                 string sync = GetVariableFrameRateOption();
-                string destination = Path.Combine(outputFolder, merge[0].OutputName + "_merged.mp4");
                 Report(results.Count, total, 0);
                 results.Add(VerifiedExport.Write(destination, true, maxBytes, seconds, videoBitrate, 192,
                     (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                        format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary))));
+                        format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary))).WithMode(fallback == null ? "Accurate" : "Accurate · " + fallback));
                 Report(results.Count, total, 100);
             }
             return results;

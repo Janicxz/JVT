@@ -13,6 +13,12 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
 
+## Fast or Accurate export
+
+**Accurate** is the default: it re-encodes to your selected resolution, FPS, bitrate, and size limit. **Fast export when possible** copies compatible H.264/AAC streams without re-encoding, preserving source settings and audio tracks. Start must land on a verified keyframe and the end may vary slightly. Include `ffprobe.exe` from the same package as your encoder to use Fast.
+
+A size cap, audio edit, non-keyframe start, or incompatible streams can switch an output to Accurate. Check the export results for the mode and reason. If fallback merging would drop extra audio tracks, JVT stops instead of doing so silently.
+
 ## FFmpeg setup
 
 JVT uses two separate parts of FFmpeg. **Do not** replace your playback DLLs with the latest shared FFmpeg archive.
