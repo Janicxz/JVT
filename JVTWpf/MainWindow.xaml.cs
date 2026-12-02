@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Globalization;
 using Path = System.IO.Path;
 using System.Threading;
 using System.Linq;
@@ -38,8 +39,17 @@ namespace JVTWpf
             recentRecordingsButton.Click += (sender, args) => ShowRecentRecordings();
             loadNewestButton.Command = LoadNewestRecordingCommand;
             CommandBindings.Add(new CommandBinding(LoadNewestRecordingCommand,
-                (sender, args) => LoadNewestRecording(true), (sender, args) => { args.CanExecute = true; args.Handled = true; }));
+                (sender, args) => LoadNewestRecording(true), (sender, args) =>
+                { args.CanExecute = !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
             InputBindings.Add(new KeyBinding(LoadNewestRecordingCommand, Key.R, ModifierKeys.Control));
+            highlightLength.ItemsSource = HighlightSelection.Lengths.Select(seconds => seconds + " sec").ToList();
+            highlightLength.SelectedIndex = Array.IndexOf(HighlightSelection.Lengths, HighlightSelection.LoadLength());
+            highlightLength.SelectionChanged += (sender, args) =>
+            {
+                if (highlightLength.SelectedIndex >= 0) HighlightSelection.SaveLength(SelectedHighlightLength);
+            };
+            markHighlightButton.Click += (sender, args) => MarkRecentHighlight();
+            exportHighlightButton.Click += (sender, args) => ExportRecentHighlight();
         }
 
         private bool mediaReadyToPlay = false;
@@ -49,6 +59,12 @@ namespace JVTWpf
         private RecentRecordingsWindow recordingBrowser;
         private int recordingRequest;
         private bool closing;
+        private ClipsManager highlightManager;
+        private bool stepping;
+        private int SelectedHighlightLength
+        {
+            get { return HighlightSelection.Lengths[Math.Max(0, highlightLength.SelectedIndex)]; }
+        }
         internal static readonly RoutedUICommand LoadNewestRecordingCommand =
             new RoutedUICommand("Load newest recording", "LoadNewestRecording", typeof(MainWindow));
 
@@ -172,74 +188,178 @@ namespace JVTWpf
 
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
-            {
-                ButtonEncode_Click(null, null);
-                if (managerWindow != null) managerWindow.RequestQuickExport();
-                e.Handled = true;
-                return;
-            }
-            if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.Control)
-            {
-                LoadNewestRecordingCommand.Execute(null, this);
-                e.Handled = true;
-                return;
-            }
-            Console.WriteLine("Keydown: {0}", e.Key);
-            if(!ffmePlayer.IsOpen)
-            {
-                Console.WriteLine("No file loaded yet.");
-                return;
-            }
+            if (HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject) ||
+                HighlightSelection.IsTextOrPicker(e.OriginalSource as DependencyObject)) return;
 
-            int frameTime = 1000 / (int)ffmePlayer.VideoFrameRate;
-            switch(e.Key)
+            var modifiers = Keyboard.Modifiers;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Enter && modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
             {
-                case Key.Left:
-                    if (Keyboard.Modifiers == ModifierKeys.Shift)
-                        ffmePlayer.Position = currentClip.Start;
-                    else if (Keyboard.Modifiers == ModifierKeys.Control)
-                        SetClipStart();
-                    else
-                        ffmePlayer.Position -= TimeSpan.FromMilliseconds(frameTime);
-                    e.Handled = true;
-                    break;
-                case Key.Right:
-                    if (Keyboard.Modifiers == ModifierKeys.Shift)
-                        ffmePlayer.Position = currentClip.End;
-                    else if (Keyboard.Modifiers == ModifierKeys.Control)
-                        SetClipEnd();
-                    else
-                        ffmePlayer.Position += TimeSpan.FromMilliseconds(frameTime);
-                    e.Handled = true;
-                    break;
-                case Key.I: // Premiere hotkeys
-                    SetClipStart();
-                    e.Handled = true;
-                    break;
-                case Key.O:
-                    SetClipEnd();
-                    e.Handled = true;
-                    break;
-                case Key.X:
-                    AddClip();
-                    e.Handled = true;
-                    break;
-                case Key.Up:
-                    ffmePlayer.Position += TimeSpan.FromMilliseconds(1000);
-                    e.Handled = true;
-                    break;
-                case Key.Down:
-                    ffmePlayer.Position -= TimeSpan.FromMilliseconds(1000);
-                    e.Handled = true;
-                    break;
-                case Key.Space:
-                    togglePlayerPause(false);
-                    e.Handled = true;
-                    break;
-                default:
-                    break;
+                if (!e.IsRepeat) ExportRecentHighlight();
+                e.Handled = true;
+                return;
             }
+            if (key == Key.H && modifiers == ModifierKeys.Alt)
+            {
+                if (!e.IsRepeat) MarkRecentHighlight();
+                e.Handled = true;
+                return;
+            }
+            if (key == Key.Enter && modifiers == ModifierKeys.Control)
+            {
+                if (!e.IsRepeat)
+                {
+                    ButtonEncode_Click(null, null);
+                    if (managerWindow != null) managerWindow.RequestQuickExport();
+                }
+                e.Handled = true;
+                return;
+            }
+            if (key == Key.R && modifiers == ModifierKeys.Control)
+            {
+                if (!e.IsRepeat) LoadNewestRecordingCommand.Execute(null, this);
+                e.Handled = true;
+                return;
+            }
+            if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null) return;
+
+            if ((key == Key.Left || key == Key.Right) && (modifiers == ModifierKeys.None ||
+                modifiers == ModifierKeys.Shift || modifiers == ModifierKeys.Control))
+            {
+                bool forward = key == Key.Right;
+                if (modifiers == ModifierKeys.Shift) SeekClamped(forward ? currentClip.End : currentClip.Start);
+                else if (modifiers == ModifierKeys.Control)
+                {
+                    if (forward) SetClipEnd(); else SetClipStart();
+                }
+                else StepFrame(forward);
+                e.Handled = true;
+                return;
+            }
+            if ((key == Key.Add || key == Key.OemPlus) && (modifiers == ModifierKeys.None || modifiers == ModifierKeys.Shift))
+            {
+                ChangeSpeed(1);
+                e.Handled = true;
+                return;
+            }
+            if (modifiers != ModifierKeys.None) return;
+            switch (key)
+            {
+                case Key.I: SetClipStart(); break;
+                case Key.O: SetClipEnd(); break;
+                case Key.X: if (!e.IsRepeat) AddClip(); break;
+                case Key.Home: SeekClamped(TimeSpan.Zero); break;
+                case Key.End: SeekClamped(ffmePlayer.MediaInfo.Duration); break;
+                case Key.Up: SeekClamped(ffmePlayer.Position + TimeSpan.FromSeconds(1)); break;
+                case Key.Down: SeekClamped(ffmePlayer.Position - TimeSpan.FromSeconds(1)); break;
+                case Key.Subtract:
+                case Key.OemMinus: ChangeSpeed(-1); break;
+                case Key.D0:
+                case Key.NumPad0: ChangeSpeed(0); break;
+                case Key.Space: if (!e.IsRepeat) togglePlayerPause(false); break;
+                default: return;
+            }
+            e.Handled = true;
+        }
+
+        private void ChangeSpeed(int direction)
+        {
+            ffmePlayer.SpeedRatio = HighlightSelection.NextSpeed(ffmePlayer.SpeedRatio, direction);
+            playbackSpeedLabel.Text = ffmePlayer.SpeedRatio.ToString("0.##", CultureInfo.InvariantCulture) + "×";
+        }
+
+        private void SeekClamped(TimeSpan position)
+        {
+            var duration = ffmePlayer.MediaInfo.Duration;
+            if (duration > TimeSpan.Zero) ffmePlayer.Position = HighlightSelection.Clamp(position, duration);
+        }
+
+        private async void StepFrame(bool forward)
+        {
+            if (stepping || ffmePlayer.VideoFrameRate <= 0 ||
+                (forward && ffmePlayer.Position >= ffmePlayer.MediaInfo.Duration) ||
+                (!forward && ffmePlayer.Position <= TimeSpan.Zero)) return;
+            stepping = true;
+            try
+            {
+                await ffmePlayer.Pause();
+                var step = await Dispatcher.InvokeAsync(() =>
+                {
+                    if (closing || !ffmePlayer.IsOpen) return Task.FromResult(false).ConfigureAwait(false);
+                    buttonPauseToggle.Content = "▶ Play";
+                    return forward ? ffmePlayer.StepForward() : ffmePlayer.StepBackward();
+                }).Task.ConfigureAwait(false);
+                await step;
+            }
+            catch (Exception ex)
+            {
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (!closing) highlightStatus.Text = "Couldn't step a frame: " + ex.Message;
+                    }).Task.ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(new Action(() => stepping = false)).Task.ConfigureAwait(false);
+            }
+        }
+
+        private bool TryGetHighlight(out TimeSpan start, out TimeSpan end)
+        {
+            start = end = TimeSpan.Zero;
+            if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null)
+            {
+                highlightStatus.Text = "Open a recording first.";
+                return false;
+            }
+            if (!HighlightSelection.TryRange(ffmePlayer.MediaInfo.Duration, ffmePlayer.Position,
+                SelectedHighlightLength, out start, out end))
+            {
+                highlightStatus.Text = "Move the playhead forward to mark a highlight.";
+                return false;
+            }
+            return true;
+        }
+
+        private void MarkRecentHighlight()
+        {
+            TimeSpan start, end;
+            if (!TryGetHighlight(out start, out end)) return;
+            currentClip.Start = start;
+            currentClip.End = end;
+            currentClip.Length = end - start;
+            currentClip.thumbnail = currentStartThumbnail;
+            playerTimeSliderCustom.StartSlider.Value = start.TotalMilliseconds;
+            playerTimeSliderCustom.EndSlider.Value = end.TotalMilliseconds;
+            highlightStatus.Text = string.Format(CultureInfo.InvariantCulture,
+                "Marked {0:0.##} seconds · X to queue, or Ctrl+Shift+Enter to export.", (end - start).TotalSeconds);
+        }
+
+        private void ExportRecentHighlight()
+        {
+            if (highlightManager != null)
+            {
+                highlightManager.Activate();
+                highlightStatus.Text = "Close the current highlight export window before starting another.";
+                return;
+            }
+            TimeSpan start, end;
+            if (!TryGetHighlight(out start, out end)) return;
+            var path = currentClip.filePath;
+            string name = string.Format(CultureInfo.InvariantCulture, "{0} - highlight {1}-{2}ms.mp4",
+                Path.GetFileNameWithoutExtension(path), (long)start.TotalMilliseconds, (long)end.TotalMilliseconds);
+            var clip = new VideoClip { filePath = path, Start = start, End = end, Length = end - start,
+                OutputName = name, Encode = true, Volume = 100, HasAudio = currentClip.HasAudio,
+                MultiTrackAudio = currentClip.MultiTrackAudio, inputFileCodec = currentClip.inputFileCodec,
+                thumbnail = currentStartThumbnail, forceOverwrite = false };
+            if (!ffmePlayer.IsPaused) togglePlayerPause(true);
+            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }) { Owner = this, Title = "Quick highlight export" };
+            highlightManager = window;
+            window.Closed += (sender, args) => highlightManager = null;
+            window.Show();
+            window.RequestQuickExportAfterEncoderCheck();
         }
 
         private void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
