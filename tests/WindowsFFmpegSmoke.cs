@@ -88,6 +88,7 @@ internal static class WindowsFFmpegSmoke
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
             TestHardwareEncoders(dir, sample);
+            TestRecentRecordings(dir, sample);
             app.Shutdown();
             return 0;
         }
@@ -434,5 +435,94 @@ internal static class WindowsFFmpegSmoke
         Dispatcher.PushFrame(frame);
         timer.Stop();
         if (!done()) throw new Exception("Timed out waiting for the encoder probe in the UI.");
+    }
+
+    private static void TestRecentRecordings(string dir, string sample)
+    {
+        var path = Path.Combine(Environment.CurrentDirectory, "recent-tests", "recording-folders.json");
+        var root = Path.Combine(Path.GetDirectoryName(path), "Gameplay captures");
+        var nvidia = Path.Combine(root, "NVIDIA");
+        Directory.CreateDirectory(nvidia);
+        string obs = Path.Combine(root, "OBS - Ranked match.mp4");
+        string replay = Path.Combine(nvidia, "NVIDIA - Last round.mp4");
+        string locked = Path.Combine(root, "Recording in progress.mp4");
+        string young = Path.Combine(root, "Recording just saved.mp4");
+        File.Copy(sample, obs);
+        File.Copy(sample, replay);
+        File.Copy(sample, locked);
+        File.Copy(sample, young);
+        File.SetLastWriteTimeUtc(obs, DateTime.UtcNow.AddMinutes(-11));
+        File.SetLastWriteTimeUtc(replay, DateTime.UtcNow.AddMinutes(-7));
+        File.SetLastWriteTimeUtc(locked, DateTime.UtcNow.AddMinutes(-2));
+        File.SetLastWriteTimeUtc(young, DateTime.UtcNow.AddHours(1));
+        var assembly = typeof(VideoClip).Assembly;
+        var flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var settings = assembly.GetType("JVTWpf.RecordingFolders", true);
+        var loadSettings = settings.GetMethod("Load", flags);
+        var config = loadSettings.Invoke(null, new object[] { path });
+        var folders = (IList)settings.GetProperty("Paths").GetValue(config);
+        folders.Add(root);
+        settings.GetProperty("LoadOnStartup").SetValue(config, true);
+        settings.GetMethod("Save", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(config, new object[] { path });
+        var saved = loadSettings.Invoke(null, new object[] { path });
+        if (!(bool)settings.GetProperty("LoadOnStartup").GetValue(saved) ||
+            !((IList)settings.GetProperty("Paths").GetValue(saved)).Contains(root))
+            throw new Exception("Folders and startup preference did not persist.");
+        var catalog = assembly.GetType("JVTWpf.RecentRecordings", true);
+        var scan = catalog.GetMethod("Scan", flags);
+        var options = new object[] { new[] { root, nvidia } };
+        using (var write = File.Open(locked, FileMode.Open, FileAccess.Write, FileShare.Read))
+        {
+            var entries = (IList)scan.Invoke(null, options);
+            if (entries.Count != 2 || ReadRecordingPath(entries[0]) != replay)
+                throw new Exception("Scan must sort newest first, deduplicate nested roots, and skip young/locked recordings.");
+            string opened = null;
+            VideoClip queued = null;
+            Action<string> open = file => opened = file;
+            Func<string, Task> queue = async file =>
+            {
+                var meta = (Task)catalog.GetMethod("DetailsAsync", flags).Invoke(null,
+                    new object[] { file, true, System.Threading.CancellationToken.None });
+                await meta.ConfigureAwait(false);
+                var result = meta.GetType().GetProperty("Result").GetValue(meta);
+                queued = (VideoClip)catalog.GetMethod("BuildClip", flags).Invoke(null,
+                    new object[] { file, result, new[] { Path.GetFileName(file) } });
+            };
+            var window = (Window)Activator.CreateInstance(typeof(RecentRecordingsWindow),
+                BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { path, open, queue }, null);
+            window.Show();
+            var list = (ListView)window.FindName("recordingList");
+            WaitForDispatcher(() => list.Items.Count == 2 && list.Items[0].GetType().GetProperty("Thumbnail").GetValue(list.Items[0]) != null);
+            string duration = (string)list.Items[0].GetType().GetProperty("Length").GetValue(list.Items[0]);
+            if (duration != "0:03") throw new Exception("Expected the real FFprobe duration, got " + duration);
+            CapturePresetWindow(window, "jvt-recent-recordings.png");
+            var rules = BindingFlags.Instance | BindingFlags.NonPublic;
+            list.SelectedIndex = 0;
+            window.GetType().GetMethod("OpenSelected", rules).Invoke(window, new object[] { null, new RoutedEventArgs() });
+            if (opened != replay) throw new Exception("Open selected did not route the latest selected recording.");
+            window.GetType().GetMethod("QueueSelected", rules).Invoke(window, new object[] { null, new RoutedEventArgs() });
+            var status = (TextBlock)window.FindName("status");
+            WaitForDispatcher(() => status.Text.StartsWith("Queued ", StringComparison.Ordinal));
+            if (queued == null || queued.Length.TotalSeconds < 2.9 || !queued.HasAudio ||
+                queued.OutputName != "NVIDIA - Last round (2).mp4")
+                throw new Exception("Full clip queueing did not preserve the duration/audio and avoid a name collision.");
+
+            string later = Path.Combine(root, "Steam - New highlight.mp4");
+            File.Copy(sample, later);
+            File.SetLastWriteTimeUtc(later, DateTime.UtcNow.AddMinutes(-4));
+            WaitForDispatcher(() => list.Items.Count == 3 && ReadRecordingPath(list.Items[0]) == later);
+            window.Close();
+        }
+        var freshMain = new MainWindow();
+        if (!System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<KeyBinding>(freshMain.InputBindings),
+            key => key.Key == Key.R && key.Modifiers == ModifierKeys.Control))
+            throw new Exception("Ctrl+R is not bound to Load newest.");
+        freshMain.Close();
+        Console.WriteLine("Recording folders, filtering and ordering, real thumbnails and duration, opening, queueing, and watcher refresh passed.");
+    }
+
+    private static string ReadRecordingPath(object item)
+    {
+        return (string)item.GetType().GetProperty("Path").GetValue(item);
     }
 }

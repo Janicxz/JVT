@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using Path = System.IO.Path;
+using System.Threading;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -33,12 +35,22 @@ namespace JVTWpf
             InitializeComponent();
 
             this.Loaded += MainWindow_Loaded;
+            recentRecordingsButton.Click += (sender, args) => ShowRecentRecordings();
+            loadNewestButton.Command = LoadNewestRecordingCommand;
+            CommandBindings.Add(new CommandBinding(LoadNewestRecordingCommand,
+                (sender, args) => LoadNewestRecording(true), (sender, args) => { args.CanExecute = true; args.Handled = true; }));
+            InputBindings.Add(new KeyBinding(LoadNewestRecordingCommand, Key.R, ModifierKeys.Control));
         }
 
         private bool mediaReadyToPlay = false;
         private VideoClip currentClip;
         ObservableCollection<VideoClip> videoClips;
         ClipsManager managerWindow;
+        private RecentRecordingsWindow recordingBrowser;
+        private int recordingRequest;
+        private bool closing;
+        internal static readonly RoutedUICommand LoadNewestRecordingCommand =
+            new RoutedUICommand("Load newest recording", "LoadNewestRecording", typeof(MainWindow));
 
         private string currentStartThumbFilename = "";
         private BitmapSource currentStartThumbnail;
@@ -71,6 +83,7 @@ namespace JVTWpf
             //playerTimeSlider.IsMoveToPointEnabled = true;
             ffmePlayer.LoopingBehavior = Unosquare.FFME.Common.MediaPlaybackState.Play;
             videoClips = new ObservableCollection<VideoClip>();
+            LoadNewestRecording(false);
 
 
             //managerWindow = new ClipsManager(videoClips);
@@ -79,6 +92,69 @@ namespace JVTWpf
 #if DEBUG
             loadVideo(Environment.CurrentDirectory + @"\test2.webm");
 #endif
+        }
+
+        private void ShowRecentRecordings()
+        {
+            if (recordingBrowser != null) { recordingBrowser.Activate(); return; }
+            recordingBrowser = new RecentRecordingsWindow(RecordingFolders.DefaultPath, path =>
+            {
+                loadVideo(path);
+                recordingBrowser.Close();
+                Activate();
+            }, async path =>
+            {
+                await QueueRecordingAsync(path).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => ButtonEncode_Click(null, null)).Task.ConfigureAwait(false);
+            }) { Owner = this };
+            recordingBrowser.Closed += (sender, args) => recordingBrowser = null;
+            recordingBrowser.Show();
+        }
+
+        private async void LoadNewestRecording(bool interactive)
+        {
+            int request = ++recordingRequest;
+            var settings = RecordingFolders.Load(RecordingFolders.DefaultPath);
+            if ((!interactive && !settings.LoadOnStartup) || (settings.Paths.Count == 0 && !interactive)) return;
+            if (settings.Paths.Count == 0) { ShowRecentRecordings(); return; }
+            if (interactive) recordingStatus.Text = "Checking recording folders…";
+            try
+            {
+                var recording = await Task.Run(() => RecentRecordings.Scan(settings.Paths).FirstOrDefault()).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (closing || request != recordingRequest) return;
+                    if (recording != null && RecentRecordings.Ready(recording.Path))
+                    {
+                        loadVideo(recording.Path);
+                        recordingStatus.Text = "Loaded " + recording.Name;
+                    }
+                    else if (interactive) recordingStatus.Text = "No finished recordings found in your folders.";
+                }).Task.ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (interactive && !closing && request == recordingRequest)
+                        recordingStatus.Text = "Couldn't check recordings: " + ex.Message;
+                }).Task.ConfigureAwait(false);
+            }
+        }
+
+        private async Task QueueRecordingAsync(string path)
+        {
+            if (!RecentRecordings.Ready(path))
+                throw new InvalidOperationException("The recording is still being written or is no longer available.");
+            var details = await RecentRecordings.DetailsAsync(path, true, CancellationToken.None).ConfigureAwait(false);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (closing) return;
+                var clip = RecentRecordings.BuildClip(path, details, videoClips.Select(item => item.OutputName));
+                videoClips.Add(clip);
+                if (managerWindow != null) managerWindow.RefreshDatagrid();
+                recordingStatus.Text = "Queued " + Path.GetFileName(path);
+            }).Task.ConfigureAwait(false);
         }
 
         private void MainWindow_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -100,6 +176,12 @@ namespace JVTWpf
             {
                 ButtonEncode_Click(null, null);
                 if (managerWindow != null) managerWindow.RequestQuickExport();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                LoadNewestRecordingCommand.Execute(null, this);
                 e.Handled = true;
                 return;
             }
@@ -162,6 +244,8 @@ namespace JVTWpf
 
         private void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            closing = true;
+            recordingRequest++;
             //managerWindow.closingApplication = true;
             ffmePlayer.Close();
             ffmePlayer.Dispose();
@@ -179,7 +263,7 @@ namespace JVTWpf
             if(!ffmePlayer.IsPaused)
                 togglePlayerPause(true);
 
-            managerWindow = new ClipsManager(videoClips);
+            managerWindow = new ClipsManager(videoClips) { QueueRecording = QueueRecordingAsync };
             managerWindow.Closed += ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged += DataGridClips_SelectionChanged;
             managerWindow.OnEncodingBegin += ManagerWindow_OnEncodingBegin;
@@ -559,6 +643,7 @@ namespace JVTWpf
 
         private void loadVideo(string videoPath)
         {
+            recordingRequest++;
             Console.WriteLine("Loading video: " + videoPath);
             requestClipLoad = false;
 
