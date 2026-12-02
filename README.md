@@ -13,6 +13,23 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
 
+## Highlight and playback shortcuts
+
+Choose **15, 30, or 60 seconds** in the Highlight bar. **Alt+H** marks that much video ending at the playhead, or as much as exists before it. **Ctrl+Shift+Enter** exports only that highlight using the saved active export preset. It leaves the existing queue and outputs alone.
+
+| Keys | Action |
+| --- | --- |
+| I / O, X | Mark in / out, then add a clip to the queue |
+| Space | Play or pause |
+| Left / Right | Pause and step back or forward one frame where supported |
+| Shift+Left / Right | Jump to marked start / end |
+| Ctrl+Left / Right | Set the start / end at the playhead |
+| Up / Down | Seek one second forward / back |
+| Home / End | Jump to the start / end of the recording |
+| − / +, 0 | Slower / faster playback, or reset to 1× |
+| Ctrl+Enter | Quick-export the whole queue |
+| Ctrl+R | Open the newest finished recording |
+
 ## Recent recordings
 
 Open **Recent recordings…** and add the folders where OBS, NVIDIA, Steam, or another recorder saves regular video files. You can add multiple folders. JVT shows the newest finished recordings first, skips files still being written, and refreshes the list when folders change. Thumbnails load for visible rows; put `ffprobe.exe` beside `ffmpeg.exe` to see durations and queue full recordings.

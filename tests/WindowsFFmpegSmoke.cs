@@ -44,6 +44,7 @@ internal static class WindowsFFmpegSmoke
             timeout.Stop();
             if (!ready) throw new Exception("JVT playback never reached MediaReady for the test MP4.");
             Console.WriteLine("The JVT window opened the test clip and reached MediaReady.");
+            TestHighlightUi(window, player, dir);
             window.Close();
 
             var clips = new ObservableCollection<VideoClip>();
@@ -524,5 +525,89 @@ internal static class WindowsFFmpegSmoke
     private static string ReadRecordingPath(object item)
     {
         return (string)item.GetType().GetProperty("Path").GetValue(item);
+    }
+
+    private static void TestHighlightUi(MainWindow window, Unosquare.FFME.MediaElement player, string dir)
+    {
+        var flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var utility = typeof(VideoClip).Assembly.GetType("JVTWpf.HighlightSelection", true);
+        var range = utility.GetMethod("TryRange", flags);
+        CheckHighlightRange(range, 120, 110, 30, true, 80, 110);
+        CheckHighlightRange(range, 9, 20, 60, true, 0, 9);
+        CheckHighlightRange(range, 0, 10, 15, false, 0, 0);
+        CheckHighlightRange(range, 40, 0, 30, false, 0, 0);
+        CheckHighlightRange(range, 90, 50, 15, true, 35, 50);
+        var input = utility.GetMethod("IsTextOrPicker", flags);
+        if (!(bool)input.Invoke(null, new object[] { new TextBox() }) ||
+            !(bool)input.Invoke(null, new object[] { new ComboBox() }) ||
+            (bool)input.Invoke(null, new object[] { new Button() }))
+            throw new Exception("Text/picker input is not protected from playback shortcuts.");
+
+        var unloaded = new MainWindow();
+        ((Button)unloaded.FindName("markHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (!((TextBlock)unloaded.FindName("highlightStatus")).Text.Contains("Open a recording"))
+            throw new Exception("An unloaded highlight did not show a useful message.");
+        unloaded.Close();
+
+        var pause = player.Pause();
+        WaitForDispatcher(() => pause.IsCompleted);
+        pause.GetAwaiter().GetResult();
+        var seek = player.Seek(TimeSpan.FromSeconds(1.75));
+        WaitForDispatcher(() => seek.IsCompleted && player.Position.TotalSeconds > 1.0);
+        seek.GetAwaiter().GetResult();
+        ((ComboBox)window.FindName("highlightLength")).SelectedIndex = 0;
+        ((Button)window.FindName("markHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var state = (TextBlock)window.FindName("highlightStatus");
+        var fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var clip = (VideoClip)typeof(MainWindow).GetField("currentClip", fields).GetValue(window);
+        if (!state.Text.StartsWith("Marked", StringComparison.Ordinal) || clip.Start != TimeSpan.Zero ||
+            clip.End != player.Position || clip.Length < TimeSpan.FromSeconds(1))
+            throw new Exception("The actual player did not mark and clamp the highlight to its playhead.");
+        var speed = typeof(MainWindow).GetMethod("ChangeSpeed", fields);
+        speed.Invoke(window, new object[] { 1 });
+        if (Math.Abs(player.SpeedRatio - 1.25) > 0.02) throw new Exception("Playback speed did not change.");
+        speed.Invoke(window, new object[] { 0 });
+        if (Math.Abs(player.SpeedRatio - 1) > 0.02) throw new Exception("Playback speed did not reset.");
+        TimeSpan position = player.Position;
+        window.Dispatcher.BeginInvoke(new Action(() => typeof(MainWindow).GetMethod("StepFrame", fields)
+            .Invoke(window, new object[] { true })));
+        WaitForDispatcher(() => player.Position > position);
+        CapturePresetWindow(window, "jvt-highlight-shortcuts.png");
+
+        var queue = (IList)typeof(MainWindow).GetField("videoClips", fields).GetValue(window);
+        int size = queue.Count;
+        string output = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        timer.Tick += (s, e) =>
+        {
+            var results = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export results");
+            if (results == null) return;
+            var rows = (ListBox)results.GetType().GetField("Outputs", fields).GetValue(results);
+            if (rows.Items.Count == 1) output = (string)rows.Items[0].GetType().GetProperty("Path").GetValue(rows.Items[0]);
+            results.Close();
+        };
+        timer.Start();
+        try
+        {
+            ((Button)window.FindName("exportHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitForDispatcher(() => output != null);
+        }
+        finally { timer.Stop(); }
+        if (!File.Exists(output) || queue.Count != size) throw new Exception("Highlight export should save one file without changing the queue.");
+        RunFfmpeg(Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe"),
+            "-i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
+        var manager = (Window)typeof(MainWindow).GetField("highlightManager", fields).GetValue(window);
+        if (manager != null) manager.Close();
+        Console.WriteLine("Highlight range edges, text input, real WPF frame/speed controls and isolated preset export passed.");
+    }
+
+    private static void CheckHighlightRange(MethodInfo range, double duration, double position, int seconds,
+        bool expected, double start, double end)
+    {
+        object[] args = { TimeSpan.FromSeconds(duration), TimeSpan.FromSeconds(position), seconds, TimeSpan.Zero, TimeSpan.Zero };
+        if ((bool)range.Invoke(null, args) != expected || (TimeSpan)args[3] != TimeSpan.FromSeconds(start) ||
+            (TimeSpan)args[4] != TimeSpan.FromSeconds(end))
+            throw new Exception("Incorrect clamped highlight range.");
     }
 }

@@ -38,6 +38,7 @@ namespace JVTWpf
         internal Func<string, Task> QueueRecording { get; set; }
         private bool applyingEncoder;
         private bool probing = true;
+        private bool quickAfterProbe;
         private bool cpuReady = true; // Software is the default until detection reports otherwise.
         private H264EncoderOption[] detected = new H264EncoderOption[0];
         internal static readonly RoutedUICommand QuickExportCommand = new RoutedUICommand("Quick export", "QuickExport", typeof(ClipsManager));
@@ -103,7 +104,8 @@ namespace JVTWpf
 
             CommandBindings.Add(new CommandBinding(QuickExportCommand,
                 (sender, args) => RequestQuickExport(),
-                (sender, args) => { args.CanExecute = !exporting; args.Handled = true; }));
+                (sender, args) =>
+                { args.CanExecute = !exporting && !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
             InputBindings.Add(new KeyBinding(QuickExportCommand, Key.Enter, ModifierKeys.Control));
             quickExportButton.Command = QuickExportCommand;
         }
@@ -281,6 +283,12 @@ namespace JVTWpf
             StartExport(false);
         }
 
+        internal void RequestQuickExportAfterEncoderCheck()
+        {
+            if (probing) { quickAfterProbe = true; return; }
+            RequestQuickExport();
+        }
+
         internal void RequestQuickExport()
         {
             StartExport(true);
@@ -438,6 +446,11 @@ namespace JVTWpf
             hardwareStatus.ToolTip = problem ?? string.Join(Environment.NewLine + Environment.NewLine,
                 detected.Select(option => option.Label + ": " + option.Detail));
             RefreshEffectiveSettings();
+            if (quickAfterProbe)
+            {
+                quickAfterProbe = false;
+                if (IsLoaded && IsVisible) RequestQuickExport();
+            }
         }
     }
 }
