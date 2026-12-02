@@ -66,7 +66,8 @@ jobs:
           $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework/v4.0.30319/csc.exe'
           $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.7.2'
           $smoke = Join-Path $bin 'WindowsFFmpegSmoke.exe'
-          & $csc /nologo /target:exe /platform:x86 "/out:$smoke" "/reference:$app" "/reference:$bin/ffme.win.dll" "/reference:$refs/PresentationFramework.dll" "/reference:$refs/PresentationCore.dll" "/reference:$refs/WindowsBase.dll" tests/WindowsFFmpegSmoke.cs
+          $source = (Resolve-Path 'tests/WindowsFFmpegSmoke.cs').Path
+          & $csc /nologo /target:exe /platform:x86 "/out:$smoke" "/reference:$app" "/reference:$bin/ffme.win.dll" "/reference:$refs/PresentationFramework.dll" "/reference:$refs/PresentationCore.dll" "/reference:$refs/WindowsBase.dll" "/reference:$refs/System.Xaml.dll" $source
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Push-Location $env:RUNNER_TEMP
           try {
