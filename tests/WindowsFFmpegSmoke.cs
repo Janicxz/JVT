@@ -50,10 +50,10 @@ internal static class WindowsFFmpegSmoke
             var encoderType = typeof(VideoClip).Assembly.GetType("JVTWpf.FFmpegEncoder", true);
             var encoder = Activator.CreateInstance(encoderType, new object[] { clips });
             var encode = encoderType.GetMethod("Encode");
-            var unlimited = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L });
+            var unlimited = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L, false });
             if (unlimited.Count != 3) throw new Exception("Unlimited export did not return all 3 outputs.");
             const long limit = 60000;
-            var results = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, limit });
+            var results = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, limit, false });
             if (results.Count != 3) throw new Exception("Capped export did not return all 3 outputs.");
             foreach (var result in results)
             {
@@ -81,6 +81,7 @@ internal static class WindowsFFmpegSmoke
                 }
             }
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
+            TestFastExports(dir, sample, clips, encoder, encode);
             app.Shutdown();
             return 0;
         }
@@ -145,5 +146,61 @@ internal static class WindowsFFmpegSmoke
         if (Clipboard.GetText() != expected) throw new Exception("Copy output path did not copy the selected output.");
         dialog.Close();
         Console.WriteLine("Copy output path copied the selected file to the Windows clipboard.");
+    }
+
+    private static void TestFastExports(string dir, string sample, ObservableCollection<VideoClip> clips,
+        object encoder, MethodInfo encode)
+    {
+        string ffmpeg = Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe");
+        string multi = Path.Combine(Environment.CurrentDirectory, "jvt-two-tracks.mp4");
+        string alternate = Path.Combine(Environment.CurrentDirectory, "jvt-different-resolution.mp4");
+        RunFfmpeg(ffmpeg, "-i \"" + sample + "\" -map 0:v:0 -map 0:a:0 -map 0:a:0 -c copy -y \"" + multi + "\"");
+        RunFfmpeg(ffmpeg, "-i \"" + sample + "\" -vf scale=160:120 -c:v libx264 -bf 0 -g 24 -c:a copy -y \"" + alternate + "\"");
+        clips.Clear();
+        clips.Add(FastClip(multi, "fast-ith.mp4", 0, 1, true));
+        clips.Add(FastClip(multi, "fast-second.mp4", 1, 2, true));
+        var results = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L, true });
+        if (results.Count != 3 || !FastMode(results[0]).StartsWith("Fast") ||
+            !FastMode(results[1]).StartsWith("Fast") || !FastMode(results[2]).StartsWith("Fast"))
+            throw new Exception("Expected two copied clips and a copied merge, got: " +
+                FastMode(results[0]) + " / " + FastMode(results[1]) + " / " + FastMode(results[2]));
+        foreach (var result in results)
+        {
+            string path = (string)result.GetType().GetProperty("Path").GetValue(result);
+            RunFfmpeg(ffmpeg, "-i \"" + path + "\" -map 0:v:0 -map 0:a:0 -map 0:a:1 -f null NUL");
+        }
+        clips.Clear();
+        clips.Add(FastClip(sample, "off-keyframe.mp4", 0.25, 1.25, false));
+        results = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L, true });
+        if (!FastMode(results[0]).Contains("keyframe")) throw new Exception("Non-keyframe cut did not fall back to Accurate.");
+        clips.Clear();
+        clips.Add(FastClip(sample, "mismatch-wide.mp4", 0, 1, true));
+        clips.Add(FastClip(alternate, "mismatch-narrow.mp4", 0, 1, true));
+        results = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L, true });
+        if (!FastMode(results[2]).Contains("different")) throw new Exception("Incompatible streams did not fall back to Accurate merge.");
+        RunFfmpeg(ffmpeg, "-i \"" + (string)results[2].GetType().GetProperty("Path").GetValue(results[2]) +
+            "\" -map 0:v:0 -map 0:a:0 -f null NUL");
+        Console.WriteLine("Fast exported two audio tracks through merge; off-keyframe cuts and incompatible streams fell back.");
+    }
+
+    private static VideoClip FastClip(string file, string name, double start, double end, bool merge)
+    {
+        return new VideoClip { filePath = file, OutputName = name, Start = TimeSpan.FromSeconds(start),
+            End = TimeSpan.FromSeconds(end), HasAudio = true, Volume = 100, Encode = true, Merge = merge };
+    }
+
+    private static string FastMode(object result)
+    {
+        return (string)result.GetType().GetProperty("Mode").GetValue(result);
+    }
+
+    private static void RunFfmpeg(string ffmpeg, string args)
+    {
+        using (var process = Process.Start(new ProcessStartInfo { FileName = ffmpeg,
+            Arguments = "-hide_banner -loglevel error " + args, UseShellExecute = false }))
+        {
+            process.WaitForExit();
+            if (process.ExitCode != 0) throw new Exception("FFmpeg smoke command failed: " + args);
+        }
     }
 }

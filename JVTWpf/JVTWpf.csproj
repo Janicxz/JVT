@@ -81,6 +81,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FFmpegEncoder.cs" />
+    <Compile Include="FastStreamCopy.cs" />
     <Compile Include="VerifiedExport.cs" />
     <Compile Include="ExportResultsWindow.cs" />
     <Compile Include="UserControlSlider.xaml.cs">
@@ -127,7 +128,7 @@
     <None Include="App.config" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="ffmpeg\**\*.dll;ffmpeg\**\ffmpeg.exe">
+    <Content Include="ffmpeg\**\*.dll;ffmpeg\**\ffmpeg.exe;ffmpeg\**\ffprobe.exe">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

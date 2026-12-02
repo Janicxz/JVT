@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -58,10 +58,11 @@ jobs:
           $ffmpeg = Get-ChildItem modern -Filter ffmpeg.exe -Recurse | Select-Object -First 1
           if (!$ffmpeg) { throw 'Standalone encoder missing' }
           Copy-Item $ffmpeg.FullName $encode
+          Copy-Item (Join-Path $ffmpeg.DirectoryName 'ffprobe.exe') $encode
           $good = Start-Process $app -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
           if ($good.ExitCode -ne 0) { throw "Valid installation should exit 0, got $($good.ExitCode)" }
           $sample = Join-Path $env:RUNNER_TEMP 'jvt-sample.mp4'
-          & (Join-Path $encode 'ffmpeg.exe') -hide_banner -loglevel error -f lavfi -i testsrc2=s=320x240:r=24 -f lavfi -i sine=frequency=400 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac -y $sample
+          & (Join-Path $encode 'ffmpeg.exe') -hide_banner -loglevel error -f lavfi -i testsrc2=s=320x240:r=24 -f lavfi -i sine=frequency=400 -t 3 -c:v libx264 -pix_fmt yuv420p -g 24 -keyint_min 24 -sc_threshold 0 -bf 0 -c:a aac -y $sample
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework/v4.0.30319/csc.exe'
           $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.7.2'

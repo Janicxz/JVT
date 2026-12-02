@@ -129,6 +129,7 @@ namespace JVTWpf
             }
             encoder = new FFmpegEncoder(videoClips);
             encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
+            bool preferFast = checkBoxFastExport.IsChecked == true;
             bool hwEncoding = checkBoxHardwareAccel.IsChecked == true;
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
             Opacity = 0.4;
@@ -137,7 +138,7 @@ namespace JVTWpf
             try
             {
                 long maxBytes = maxFileSize * 1048576L;
-                results = await Task.Run(() => encoder.Encode(resW, resH, bitrate, framerate, hwEncoding, maxBytes));
+                results = await Task.Run(() => encoder.Encode(resW, resH, bitrate, framerate, hwEncoding, maxBytes, preferFast));
             }
             catch (Exception ex)
             {

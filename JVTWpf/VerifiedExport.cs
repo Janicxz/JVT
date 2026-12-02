@@ -15,9 +15,17 @@ namespace JVTWpf
         public string Path { get; private set; }
         public long Bytes { get; private set; }
         public int Attempts { get; private set; }
+        public string Mode { get; private set; }
+
+        internal ExportResult WithMode(string mode)
+        {
+            Mode = mode;
+            return this;
+        }
+
         public string Summary
         {
-            get { return string.Format("{0}    {1:N2} MiB ({2:N0} bytes)", System.IO.Path.GetFileName(Path), Bytes / 1048576d, Bytes); }
+            get { return string.Format("{0}    {1:N2} MiB ({2:N0} bytes)    {3}", System.IO.Path.GetFileName(Path), Bytes / 1048576d, Bytes, Mode); }
         }
     }
 
