@@ -40,6 +40,7 @@ jobs:
           $hash = (Get-FileHash JVT-1.0.1-Windows.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  JVT-1.0.1-Windows.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
       - name: Check startup and exercise the real preview and software encoder
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

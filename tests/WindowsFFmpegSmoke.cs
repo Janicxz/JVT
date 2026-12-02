@@ -523,6 +523,7 @@ internal static class WindowsFFmpegSmoke
             (long)map.Invoke(null, new object[] { 95d, 150d, 250L, 400L }) != 345L ||
             (long)map.Invoke(null, new object[] { 180d, 150d, 250L, 400L }) != 400L)
             throw new Exception("Timeline seek mapping did not clamp or offset the viewport.");
+        Console.WriteLine("Visual timeline UI seek, trim, zoom and screenshot passed.");
         string silent = Path.Combine(Environment.CurrentDirectory, "timeline-silent.mp4");
         RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
             "-y -f lavfi -i testsrc2=s=160x96:r=24 -f lavfi -i anullsrc=r=8000:cl=mono " +
@@ -530,15 +531,15 @@ internal static class WindowsFFmpegSmoke
         byte[] sourceBytes = File.ReadAllBytes(silent);
         var load = sampler.GetMethod("Load", staticInternal);
         var args = new object[] { silent, 0L, TimeSpan.FromSeconds(1).Ticks, true, System.Threading.CancellationToken.None };
-        var first = load.Invoke(null, args);
+        var first = LoadTimelineFixture(load, args);
         var silence = (float[])first.GetType().GetField("Peaks", nonpublic).GetValue(first);
         if (!System.Linq.Enumerable.Any(silence, value => value == 0) ||
             System.Linq.Enumerable.Any(silence, value => value > 0.001))
             throw new Exception("Silent audio was not distinguished from a missing waveform.");
-        if (!object.ReferenceEquals(first, load.Invoke(null, args)))
+        if (!object.ReferenceEquals(first, LoadTimelineFixture(load, args)))
             throw new Exception("The timeline failed to reuse an unchanged source.");
         File.SetLastWriteTimeUtc(silent, File.GetLastWriteTimeUtc(silent).AddSeconds(3));
-        if (object.ReferenceEquals(first, load.Invoke(null, args)) ||
+        if (object.ReferenceEquals(first, LoadTimelineFixture(load, args)) ||
             !System.Linq.Enumerable.SequenceEqual(sourceBytes, File.ReadAllBytes(silent)))
             throw new Exception("Cache did not invalidate after source identity changed.");
         using (var cancel = new System.Threading.CancellationTokenSource())
@@ -549,6 +550,14 @@ internal static class WindowsFFmpegSmoke
             catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
         }
         Console.WriteLine("Visual timeline verified: real thumbnails and waveform, zoom and seek, trim markers, silent audio, cache invalidation, and cancellation.");
+    }
+
+    private static object LoadTimelineFixture(MethodInfo load, object[] args)
+    {
+        // Use the same background execution model as the application and keep pumping WPF.
+        var task = Task.Run(() => load.Invoke(null, args));
+        WaitForDispatcher(() => task.IsCompleted, "the background timeline cache test");
+        return task.GetAwaiter().GetResult();
     }
 
     private static void TestSequencePreview(string dir, string sample)
