@@ -19,6 +19,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using GongSolutions.Wpf.DragDrop;
 
 
 namespace JVTWpf
@@ -28,7 +29,8 @@ namespace JVTWpf
     /// </summary>
     public partial class ClipsManager : Window
     {
-        ObservableCollection<VideoClip> videoClips;
+        private readonly ObservableCollection<VideoClip> videoClips;
+        private readonly ClipEditHistory editHistory;
         FFmpegEncoder encoder;
         public event EventHandler OnEncodingBegin = delegate { };
         private readonly string presetPath;
@@ -59,6 +61,7 @@ namespace JVTWpf
         {
             InitializeComponent();
             videoClips = videoClipsList;
+            editHistory = (videoClips as EditingQueue)?.History;
             this.presetPath = presetPath;
             string warning;
             presets = ExportPresets.Load(presetPath, out warning);
@@ -75,6 +78,21 @@ namespace JVTWpf
             buttonEncode.Click += ButtonEncode_Click;
             dataGridContextDelete.Click += DataGridContextDelete_Click;
             buttonClearClips.Click += ButtonClearClips_Click;
+            GongSolutions.Wpf.DragDrop.DragDrop.SetDropHandler(dataGridClips, new QueueDropHandler(this));
+            if (editHistory == null)
+                historyBar.Visibility = Visibility.Collapsed;
+            else
+            {
+                undoQueueButton.Click += (sender, args) => ReplayHistory(true);
+                redoQueueButton.Click += (sender, args) => ReplayHistory(false);
+                moveClipUpButton.Click += (sender, args) => MoveSelectedClip(-1);
+                moveClipDownButton.Click += (sender, args) => MoveSelectedClip(1);
+                dataGridClips.SelectionChanged += (sender, args) => RefreshQueueActions();
+                PreviewKeyDown += QueuePreviewKeyDown;
+                editHistory.Changed += RefreshQueueActions;
+                Closed += (sender, args) => editHistory.Changed -= RefreshQueueActions;
+                RefreshQueueActions();
+            }
 
             presetPicker.ItemsSource = presets.Items.Select(item => item.Name).ToList();
             presetPicker.SelectedItem = presets.Active;
@@ -240,9 +258,86 @@ namespace JVTWpf
             }
         }
 
+        internal bool CommitClipEdit()
+        {
+            return dataGridClips.CommitEdit(DataGridEditingUnit.Cell, true) &&
+                dataGridClips.CommitEdit(DataGridEditingUnit.Row, true);
+        }
+
+        private void QueuePreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject) ||
+                HighlightSelection.IsTextOrPicker(e.OriginalSource as DependencyObject)) return;
+            var undo = ClipEditHistory.IsUndo(e.Key, Keyboard.Modifiers);
+            if (!undo && !ClipEditHistory.IsRedo(e.Key, Keyboard.Modifiers)) return;
+            if (!e.IsRepeat) ReplayHistory(undo);
+            e.Handled = true;
+        }
+
+        private void ReplayHistory(bool undo)
+        {
+            if (exporting || !CommitClipEdit()) return;
+            if (undo) editHistory.Undo();
+            else editHistory.Redo();
+        }
+
+        private void RefreshQueueActions()
+        {
+            if (editHistory == null) return;
+            MainWindow.UpdateHistoryButton(undoQueueButton, "Undo", exporting ? null : editHistory.UndoName, "Ctrl+Z");
+            MainWindow.UpdateHistoryButton(redoQueueButton, "Redo", exporting ? null : editHistory.RedoName, "Ctrl+Y / Ctrl+Shift+Z");
+            queueHistoryStatus.Text = editHistory.UndoName == null
+                ? (editHistory.RedoName == null ? "No edits yet" : "Next redo: " + editHistory.RedoName)
+                : "Last edit: " + editHistory.UndoName;
+            var index = videoClips.IndexOf(dataGridClips.SelectedItem as VideoClip);
+            moveClipUpButton.IsEnabled = !exporting && index > 0;
+            moveClipDownButton.IsEnabled = !exporting && index >= 0 && index < videoClips.Count - 1;
+        }
+
+        private void MoveSelectedClip(int offset)
+        {
+            var clip = dataGridClips.SelectedItem as VideoClip;
+            MoveClip(clip, videoClips.IndexOf(clip) + offset);
+        }
+
+        private void MoveClip(VideoClip clip, int destination)
+        {
+            var source = videoClips.IndexOf(clip);
+            if (exporting || source < 0 || destination < 0 || destination >= videoClips.Count ||
+                source == destination || !CommitClipEdit()) return;
+            videoClips.Move(source, destination);
+            dataGridClips.SelectedItem = clip;
+            dataGridClips.ScrollIntoView(clip);
+            RefreshQueueActions();
+        }
+
+        private sealed class QueueDropHandler : DefaultDropHandler
+        {
+            private readonly ClipsManager owner;
+            internal QueueDropHandler(ClipsManager owner) { this.owner = owner; }
+
+            public override void DragOver(IDropInfo drop)
+            {
+                if (!owner.exporting && drop.Data is VideoClip clip && owner.videoClips.Contains(clip))
+                {
+                    drop.Effects = System.Windows.DragDropEffects.Move;
+                    drop.DropTargetAdorner = DropTargetAdorners.Insert;
+                }
+            }
+
+            public override void Drop(IDropInfo drop)
+            {
+                if (!(drop.Data is VideoClip clip)) return;
+                int original = owner.videoClips.IndexOf(clip);
+                int destination = drop.UnfilteredInsertIndex;
+                if (original < destination) destination--;
+                owner.MoveClip(clip, destination);
+            }
+        }
+
         private void DataGridContextDelete_Click(object sender, RoutedEventArgs e)
         {
-            if (dataGridClips.SelectedItem == null) return;
+            if (exporting || dataGridClips.SelectedItem == null || !CommitClipEdit()) return;
 
             videoClips.Remove((VideoClip)dataGridClips.SelectedItem);
         }
@@ -277,8 +372,8 @@ namespace JVTWpf
 
         private void ButtonClearClips_Click(object sender, RoutedEventArgs e)
         {
+            if (exporting || !CommitClipEdit()) return;
             videoClips.Clear();
-            RefreshDatagrid();
         }
 
         public void RefreshDatagrid()
@@ -309,8 +404,7 @@ namespace JVTWpf
         private async void StartExport(bool quick)
         {
             if (exporting) return;
-            dataGridClips.CommitEdit(DataGridEditingUnit.Cell, true);
-            dataGridClips.CommitEdit(DataGridEditingUnit.Row, true);
+            if (!CommitClipEdit()) return;
             try
             {
                 var results = await ExportCurrentAsync(quick).ConfigureAwait(false);
@@ -334,7 +428,8 @@ namespace JVTWpf
         internal async Task<List<ExportResult>> ExportCurrentAsync(bool quick)
         {
             var preset = ReadCurrentPreset();
-            var destinations = ExportDestinations(videoClips);
+            var exportClips = new ObservableCollection<VideoClip>(videoClips.Select(clip => clip.CopyForEditingOrExport()));
+            var destinations = ExportDestinations(exportClips);
             var existing = destinations.Where(File.Exists).ToList();
             if (existing.Count > 0 && quick)
                 throw new IOException("Quick export stopped: " + Path.GetFileName(existing[0]) +
@@ -351,7 +446,7 @@ namespace JVTWpf
             string notice;
             string hardwareCodec = ResolveH264(preset, out notice);
             bool hardware = hardwareCodec != null;
-            encoder = new FFmpegEncoder(new ObservableCollection<VideoClip>(videoClips))
+            encoder = new FFmpegEncoder(exportClips)
             {
                 SoftwareCodec = preset.Codec == "HEVC" ? "libx265" : "libx264",
                 HardwareCodec = hardwareCodec,
@@ -363,6 +458,7 @@ namespace JVTWpf
             encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
             exporting = true;
+            RefreshQueueActions();
             CommandManager.InvalidateRequerySuggested();
             buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = false;
             presetStatus.Text = "Exporting with " + preset.Name + "…";
@@ -380,6 +476,7 @@ namespace JVTWpf
                 await Dispatcher.InvokeAsync(() =>
                 {
                     exporting = false;
+                    RefreshQueueActions();
                     CommandManager.InvalidateRequerySuggested();
                     encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
                     Title = "Clip Manager";

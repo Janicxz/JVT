@@ -13,6 +13,12 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
 
+## Undo and redo
+
+Use **Undo** or **Redo** in the player or Clip Manager, or press **Ctrl+Z** to undo and **Ctrl+Y** or **Ctrl+Shift+Z** to redo. Both windows share the same history. You can undo trims, clip settings, adding or removing clips, and clearing or reordering the queue. To reorder, drag a row or use **Move up** and **Move down**.
+
+A new edit clears redo. Opening or recovering a session starts a fresh history. Undo never changes your source recordings or touches exported files.
+
 ## Save and reopen an editing session
 
 Use **Save session…** to create a `.jvt.json` file with your queue, clip ranges and settings, current selection, and the active export preset. It stores references to local source recordings, not copies of the videos. Use **Open session…** to continue editing. If a recording moved, **Relink missing…** lets you point its clips to the new location without changing their cuts.

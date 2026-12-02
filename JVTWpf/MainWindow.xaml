@@ -27,6 +27,8 @@
         <DockPanel Height="30" VerticalAlignment="Top" Margin="10,8,10,0" LastChildFill="True">
             <Button x:Name="recentRecordingsButton" Content="Recent recordings…" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,8,0"/>
             <Button x:Name="loadNewestButton" Content="Load newest  (Ctrl+R)" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,12,0"/>
+            <Button x:Name="redoEditButton" DockPanel.Dock="Right" Content="Redo" Padding="10,4" IsEnabled="False"/>
+            <Button x:Name="undoEditButton" DockPanel.Dock="Right" Content="Undo" Padding="10,4" Margin="8,0,6,0" IsEnabled="False"/>
             <TextBlock x:Name="recordingStatus" Foreground="#475569" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
         <Border x:Name="highlightToolbar" Height="46" VerticalAlignment="Top" Margin="10,45,10,0"

@@ -101,6 +101,7 @@
     <Compile Include="UserControlSlider.xaml.cs">
       <DependentUpon>UserControlSlider.xaml</DependentUpon>
     </Compile>
+    <Compile Include="ClipEditHistory.cs" />
     <Compile Include="VideoClip.cs" />
     <Compile Include="ClipsManager.xaml.cs">
       <DependentUpon>ClipsManager.xaml</DependentUpon>

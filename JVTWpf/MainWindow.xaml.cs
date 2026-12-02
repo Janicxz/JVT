@@ -35,6 +35,11 @@ namespace JVTWpf
         public MainWindow()
         {
             InitializeComponent();
+            videoClips = new EditingQueue(editHistory, Enumerable.Empty<VideoClip>());
+            editHistory.Changed += RefreshEditHistory;
+            undoEditButton.Click += (sender, args) => { if (CommitQueueEdit()) editHistory.Undo(); };
+            redoEditButton.Click += (sender, args) => { if (CommitQueueEdit()) editHistory.Redo(); };
+            RefreshEditHistory();
 
             this.Loaded += MainWindow_Loaded;
             recentRecordingsButton.Click += (sender, args) => ShowRecentRecordings();
@@ -78,7 +83,8 @@ namespace JVTWpf
 
         private bool mediaReadyToPlay = false;
         private VideoClip currentClip;
-        ObservableCollection<VideoClip> videoClips;
+        private readonly ClipEditHistory editHistory = new ClipEditHistory();
+        private EditingQueue videoClips;
         ClipsManager managerWindow;
         private RecentRecordingsWindow recordingBrowser;
         private int recordingRequest;
@@ -127,7 +133,6 @@ namespace JVTWpf
             this.AllowDrop = true;
             //playerTimeSlider.IsMoveToPointEnabled = true;
             ffmePlayer.LoopingBehavior = Unosquare.FFME.Common.MediaPlaybackState.Play;
-            videoClips = new ObservableCollection<VideoClip>();
             LoadNewestRecording(false);
 
 
@@ -191,13 +196,13 @@ namespace JVTWpf
         {
             if (!RecentRecordings.Ready(path))
                 throw new InvalidOperationException("The recording is still being written or is no longer available.");
+            var queueAtRequest = videoClips;
             var details = await RecentRecordings.DetailsAsync(path, true, CancellationToken.None).ConfigureAwait(false);
             await Dispatcher.InvokeAsync(() =>
             {
-                if (closing) return;
+                if (closing || !ReferenceEquals(videoClips, queueAtRequest)) return;
                 var clip = RecentRecordings.BuildClip(path, details, videoClips.Select(item => item.OutputName));
                 videoClips.Add(clip);
-                if (managerWindow != null) managerWindow.RefreshDatagrid();
                 recordingStatus.Text = "Queued " + Path.GetFileName(path);
             }).Task.ConfigureAwait(false);
         }
@@ -256,7 +261,7 @@ namespace JVTWpf
             }
             VideoClip selection = restoredSelection ?? (currentClip != null && !string.IsNullOrEmpty(currentClip.filePath) &&
                 currentClip.End > currentClip.Start ? currentClip : null);
-            return EditingSession.Capture(videoClips ?? new ObservableCollection<VideoClip>(), selection,
+            return EditingSession.Capture(videoClips, selection,
                 mediaReadyToPlay ? ffmePlayer.Position : restoredPlayhead, preset);
         }
 
@@ -279,7 +284,7 @@ namespace JVTWpf
         {
             // Complete validation before touching the current editing state.
             var saved = EditingSession.Load(path);
-            var queue = new ObservableCollection<VideoClip>(saved.Clips.Select(clip => clip.ToClip()));
+            var queue = new EditingQueue(editHistory, saved.Clips.Select(clip => clip.ToClip()));
             if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
                 throw new InvalidOperationException("Wait for the current export before opening another session.");
             managerWindow?.Close();
@@ -287,6 +292,7 @@ namespace JVTWpf
             recordingRequest++;
             string previousSource = mediaReadyToPlay ? currentClip?.filePath : null;
             videoClips = queue;
+            editHistory.Clear();
             sessionPreset = saved.Preset;
             currentSessionPath = string.Equals(path, EditingSession.RecoveryPath, StringComparison.OrdinalIgnoreCase) ? null : path;
             restoredSelection = saved.Selection?.ToClip();
@@ -310,7 +316,7 @@ namespace JVTWpf
 
         private string[] MissingSessionSources()
         {
-            var paths = (videoClips ?? new ObservableCollection<VideoClip>()).Select(clip => clip.filePath);
+            var paths = (videoClips).Select(clip => clip.filePath);
             if (currentClip != null) paths = paths.Concat(new[] { currentClip.filePath });
             if (restoredSelection != null) paths = paths.Concat(new[] { restoredSelection.filePath });
             return EditingSession.Missing(paths);
@@ -341,7 +347,7 @@ namespace JVTWpf
                 throw new InvalidOperationException("Wait for the current export before relinking recordings.");
             foreach (var path in replacements.Values) EditingSession.ValidateRelink(path);
             string previousSelection = currentClip?.filePath;
-            var items = (videoClips ?? new ObservableCollection<VideoClip>()).AsEnumerable();
+            var items = videoClips.AsEnumerable();
             if (currentClip != null) items = items.Concat(new[] { currentClip });
             if (restoredSelection != null) items = items.Concat(new[] { restoredSelection });
             foreach (var item in items.Distinct())
@@ -359,7 +365,6 @@ namespace JVTWpf
                 restoredSelection = currentClip;
                 loadVideo(relinked);
             }
-            managerWindow?.RefreshDatagrid();
             ShowSessionSummary("Relinked recordings");
         }
 
@@ -383,6 +388,16 @@ namespace JVTWpf
 
             var modifiers = Keyboard.Modifiers;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (ClipEditHistory.IsUndo(key, modifiers) || ClipEditHistory.IsRedo(key, modifiers))
+            {
+                if (!e.IsRepeat && CommitQueueEdit())
+                {
+                    if (ClipEditHistory.IsUndo(key, modifiers)) editHistory.Undo();
+                    else editHistory.Redo();
+                }
+                e.Handled = true;
+                return;
+            }
             if (key == Key.Enter && modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
             {
                 if (!e.IsRepeat) ExportRecentHighlight();
@@ -452,6 +467,43 @@ namespace JVTWpf
             e.Handled = true;
         }
 
+        private bool CommitQueueEdit()
+        {
+            return managerWindow == null || managerWindow.CommitClipEdit();
+        }
+
+        private void RefreshEditHistory()
+        {
+            UpdateHistoryButton(undoEditButton, "Undo", editHistory.UndoName, "Ctrl+Z");
+            UpdateHistoryButton(redoEditButton, "Redo", editHistory.RedoName, "Ctrl+Y / Ctrl+Shift+Z");
+            if (mediaReadyToPlay && currentClip != null) UpdateRangeMarkers();
+        }
+
+        internal static void UpdateHistoryButton(Button button, string verb, string label, string keys)
+        {
+            button.IsEnabled = label != null;
+            button.ToolTip = label == null ? keys : verb + ": " + label + " (" + keys + ")";
+        }
+
+        private void UpdateRangeMarkers()
+        {
+            playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
+            playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
+        }
+
+        private void RestoreTrimView(VideoClip clip)
+        {
+            // Replaying history restores the edit even if its recording is temporarily unavailable.
+            if (mediaReadyToPlay && currentClip != null &&
+                string.Equals(currentClip.filePath, clip.filePath, StringComparison.OrdinalIgnoreCase))
+            {
+                currentClip = clip;
+                UpdateRangeMarkers();
+            }
+            else if (File.Exists(clip.filePath))
+                SelectQueueClip(clip);
+        }
+
         private void ChangeSpeed(int direction)
         {
             ffmePlayer.SpeedRatio = HighlightSelection.NextSpeed(ffmePlayer.SpeedRatio, direction);
@@ -517,12 +569,8 @@ namespace JVTWpf
         {
             TimeSpan start, end;
             if (!TryGetHighlight(out start, out end)) return;
-            currentClip.Start = start;
-            currentClip.End = end;
-            currentClip.Length = end - start;
-            currentClip.thumbnail = currentStartThumbnail;
-            playerTimeSliderCustom.StartSlider.Value = start.TotalMilliseconds;
-            playerTimeSliderCustom.EndSlider.Value = end.TotalMilliseconds;
+            currentClip.EditRange(start, end, currentStartThumbnail, editHistory, RestoreTrimView);
+            UpdateRangeMarkers();
             highlightStatus.Text = string.Format(CultureInfo.InvariantCulture,
                 "Marked {0:0.##} seconds · X to queue, or Ctrl+Shift+Enter to export.", (end - start).TotalSeconds);
         }
@@ -596,16 +644,25 @@ namespace JVTWpf
         private bool requestClipLoad = false;
         private void DataGridClips_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            foreach(VideoClip selectedClip in e.AddedItems)
+            foreach (VideoClip selectedClip in e.AddedItems)
             {
-                // FIXME: Clicking on same clip that we added and adding new identical clip causes duplicate file check to get stuck in infinite loop
-                Console.WriteLine("Selected: " + selectedClip.OutputName);
-                loadVideo(selectedClip.filePath);
-                requestClipLoad = true;
-                currentClip = selectedClip;
-                // Update UI here for the selected clip
-                //currentClip = selectedClip;
-                //loadvid
+                // A reorder can briefly reselect its row without changing the source.
+                if (!ReferenceEquals(currentClip, selectedClip) && File.Exists(selectedClip.filePath))
+                    SelectQueueClip(selectedClip);
+            }
+        }
+
+        private void SelectQueueClip(VideoClip clip)
+        {
+            var sameSource = mediaReadyToPlay && currentClip != null &&
+                string.Equals(currentClip.filePath, clip.filePath, StringComparison.OrdinalIgnoreCase);
+            if (!sameSource) loadVideo(clip.filePath);
+            currentClip = clip;
+            requestClipLoad = true;
+            if (sameSource)
+            {
+                UpdateInterface();
+                SeekClamped(clip.Start);
             }
         }
 
@@ -651,41 +708,13 @@ namespace JVTWpf
                 Console.WriteLine("No media loaded yet. Can't add clip");
                 return;
             }
-            // Create new reference so we don't compare to our current clip already on the list
-            VideoClip newClip = new VideoClip();
-            newClip.Encode = currentClip.Encode;
-            newClip.End = currentClip.End;
-            newClip.filePath = currentClip.filePath;
-            newClip.Length = currentClip.Length;
-            newClip.Merge = currentClip.Merge;
-            newClip.MergeAudioTracks = currentClip.MergeAudioTracks;
-            newClip.MultiTrackAudio = currentClip.MultiTrackAudio;
-            newClip.HasAudio = currentClip.HasAudio;
-            newClip.forceOverwrite = currentClip.forceOverwrite;
-            newClip.inputFileCodec = currentClip.inputFileCodec;
-            newClip.OutputName = currentClip.OutputName;
-            newClip.Start = currentClip.Start;
-            newClip.thumbnail = currentClip.thumbnail;
-            newClip.Volume = currentClip.Volume;
-            currentClip = null;
-            currentClip = newClip;
-
-            Console.WriteLine("Adding clip {0}-{1} ", currentClip.Start, currentClip.End);
-            checkFileForDuplicate();
-            currentClip.Length = currentClip.End - currentClip.Start;
-            // Add the first thumbnail we generated on load if we didn't grab a thumbnail at starting frame
-            if(currentClip.thumbnail == null)
-            {
-                Console.WriteLine("No thumbnail detected on current clip, trying to add thumbnail from initial load");
-                if(currentClip.filePath == currentStartThumbFilename) // Only add thumbnail from start if we're still dealing with same file
-                {
-                    currentClip.thumbnail = currentStartThumbnail;
-                }
-            }
-            videoClips.Add(currentClip);
-            if (managerWindow != null)
-                managerWindow.RefreshDatagrid();
-            // we're adding new clips, not editing current one anymore
+            // The queued clip and the next draft must have independent state.
+            var newClip = currentClip.CopyForEditingOrExport();
+            checkFileForDuplicate(newClip);
+            newClip.Length = newClip.End - newClip.Start;
+            if (newClip.thumbnail == null && newClip.filePath == currentStartThumbFilename)
+                newClip.thumbnail = currentStartThumbnail;
+            videoClips.Add(newClip);
             requestClipLoad = false;
             resetInterface();
         }
@@ -702,17 +731,10 @@ namespace JVTWpf
                 Console.WriteLine("No media loaded yet. Can't select clip end");
                 return;
             }
-            // Check for clip end sanity
-            if (ffmePlayer.Position <= currentClip.Start)
-            {
-                Console.WriteLine("ERROR: Clip is set to end before it starts");
-                resetInterface();
-                return;
-            }
-            currentClip.End = ffmePlayer.Position;
-            currentClip.Length = currentClip.End - currentClip.Start;
-            Console.WriteLine("Selecting clip end at " + currentClip.End);
-            playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
+            var end = ffmePlayer.Position;
+            if (end <= currentClip.Start) return;
+            currentClip.EditRange(currentClip.Start, end, currentClip.thumbnail, editHistory, RestoreTrimView);
+            UpdateRangeMarkers();
         }
 
         private void ButtonClipStart_Click(object sender, RoutedEventArgs e)
@@ -726,55 +748,33 @@ namespace JVTWpf
                 Console.WriteLine("No media loaded yet. Can't select clip start");
                 return;
             }
-            // Check for clip start sanity
-            if (ffmePlayer.Position >= currentClip.End)
-            {
-                Console.WriteLine("ERROR: Clip is set to start after it ends");
-                // add check if our reposition is valid
-                //ffmePlayer.Position = currentClip.End - TimeSpan.FromSeconds(1);
-                resetInterface();
-                return;
-            }
-            // generate thumbnail for manager window
-            AddThumbnailToCurrentClip(false);
-
-            currentClip.Start = ffmePlayer.Position;
-            currentClip.Length = currentClip.End - currentClip.Start;
-            Console.WriteLine("Selecting clip start at " + currentClip.Start);
-            playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
-            //Console.WriteLine("startslider value: " + playerTimeSliderCustom.StartSlider.Value);
+            var start = ffmePlayer.Position;
+            if (start >= currentClip.End || start == currentClip.Start) return;
+            var thumbnail = CapturePlayerThumbnail() ?? currentClip.thumbnail;
+            currentClip.EditRange(start, currentClip.End, thumbnail, editHistory, RestoreTrimView);
+            UpdateRangeMarkers();
         }
 
-        private void AddThumbnailToCurrentClip(bool startThumbnail)
+        private BitmapSource CapturePlayerThumbnail()
         {
             Size playerSize = ffmePlayer.RenderSize;
-            RenderTargetBitmap bmp = new RenderTargetBitmap((int)playerSize.Width, (int)playerSize.Height, 96, 96, PixelFormats.Default);
-            ffmePlayer.Measure(ffmePlayer.RenderSize);
-            ffmePlayer.Arrange(new Rect(new Point(0, 0), ffmePlayer.RenderSize));
-            ffmePlayer.UpdateLayout();
+            if (playerSize.Width < 1 || playerSize.Height < 1) return null;
+            double scale = Math.Min(1, 200 / playerSize.Width);
+            var bmp = new RenderTargetBitmap(Math.Max(1, (int)(playerSize.Width * scale)),
+                Math.Max(1, (int)(playerSize.Height * scale)), 96, 96, PixelFormats.Pbgra32);
+            var thumbnailVisual = new DrawingVisual();
+            using (var drawing = thumbnailVisual.RenderOpen())
+                drawing.DrawRectangle(new VisualBrush(ffmePlayer), null,
+                    new Rect(0, 0, bmp.PixelWidth, bmp.PixelHeight));
+            bmp.Render(thumbnailVisual);
+            bmp.Freeze();
+            return bmp;
+        }
 
-            bmp.Render(ffmePlayer);
-            PngBitmapEncoder img = new PngBitmapEncoder();
-            img.Frames.Add(BitmapFrame.Create(bmp));
-            BitmapImage bmpImg = new BitmapImage();
-            using (MemoryStream ms = new MemoryStream())
-            {
-                img.Save(ms);
-                ms.Seek(0, SeekOrigin.Begin);
-
-                bmpImg.BeginInit();
-                bmpImg.CacheOption = BitmapCacheOption.OnLoad;
-                bmpImg.StreamSource = ms;
-                bmpImg.EndInit();
-            }
-            if(startThumbnail)
-            {
-                currentStartThumbFilename = currentClip.filePath;
-                Console.WriteLine("Adding start thumbnail for file " + currentStartThumbFilename);
-                currentStartThumbnail = bmpImg;
-            }
-            else
-                currentClip.thumbnail = bmpImg;
+        private void StoreSourceThumbnail()
+        {
+            currentStartThumbFilename = currentClip.filePath;
+            currentStartThumbnail = CapturePlayerThumbnail();
         }
 
         private void MainWindow_Drop(object sender, DragEventArgs e)
@@ -831,9 +831,9 @@ namespace JVTWpf
             //  within 10-100 ms
             if(currentPosition >= 10 && currentPosition < 100 && ffmePlayer.RenderSize.Width > 0 && ffmePlayer.RenderSize.Height > 0)
             {
-                if(currentStartThumbnail == null)
+                if(currentStartThumbnail == null && currentClip != null)
                 {
-                    AddThumbnailToCurrentClip(true);
+                    StoreSourceThumbnail();
                 }
             }
 
@@ -877,11 +877,11 @@ namespace JVTWpf
             restoredPlayhead = TimeSpan.Zero;
             resetInterface();
             var duration = ffmePlayer.MediaInfo.Duration;
-            restored.End = HighlightSelection.Clamp(restored.End, duration);
-            restored.Start = HighlightSelection.Clamp(restored.Start, duration);
-            if (restored.End > restored.Start)
+            var end = HighlightSelection.Clamp(restored.End, duration);
+            var start = HighlightSelection.Clamp(restored.Start, duration);
+            if (end > start)
             {
-                restored.Length = restored.End - restored.Start;
+                restored.SetRange(start, end, restored.thumbnail);
                 restored.forceOverwrite = false;
                 currentClip = restored;
                 UpdateInterface();
@@ -917,18 +917,7 @@ namespace JVTWpf
             playerTimeSliderCustom.StartSlider.Minimum = 0;
             playerTimeSliderCustom.EndSlider.Value = playerTimeSliderCustom.Maximum;
             playerTimeSliderCustom.StartSlider.Value = playerTimeSliderCustom.Minimum;
-            //Console.WriteLine("Resetting slider max: " + playerTimeSliderCustom.CurrentSlider.Maximum);
-
-            /*if(requestClipLoad)
-            {
-                currentClip.Start = TimeSpan.Zero;
-                currentClip.End = ffmePlayer.MediaInfo.Duration;
-                currentClip.Length = ffmePlayer.MediaInfo.Duration;
-                Console.WriteLine("Setting clip reset len: " + currentClip.Length);
-                return;
-            }*/
-            if(!requestClipLoad)
-                currentClip = new VideoClip();
+            currentClip = new VideoClip();
             currentClip.filePath = ffmePlayer.MediaInfo.MediaSource;
             currentClip.OutputName = System.IO.Path.GetFileName(currentClip.filePath);
             currentClip.Volume = 100;
@@ -948,37 +937,37 @@ namespace JVTWpf
             }
         }
 
-        private void checkFileForDuplicate()
+        private void checkFileForDuplicate(VideoClip clip)
         {
             // Force mp4 output for now
             // TODO: Add proper format selection
             string outputFormat = ".mp4";
 
-            if (System.IO.Path.GetExtension(currentClip.OutputName) != outputFormat)
+            if (System.IO.Path.GetExtension(clip.OutputName) != outputFormat)
             {
-                Console.WriteLine("File extension not {1}, changing.. ({0})", currentClip.OutputName, outputFormat);
-                currentClip.OutputName = System.IO.Path.GetFileNameWithoutExtension(currentClip.OutputName); // This does not check the path properly, should be directoryName + "\\" + currentClip.OutputName?
-                currentClip.OutputName += outputFormat;
+                Console.WriteLine("File extension not {1}, changing.. ({0})", clip.OutputName, outputFormat);
+                clip.OutputName = System.IO.Path.GetFileNameWithoutExtension(clip.OutputName); // This does not check the path properly, should be directoryName + "\\" + clip.OutputName?
+                clip.OutputName += outputFormat;
             }
-            Console.WriteLine("Checking name for duplicate {0}", currentClip.OutputName);
+            Console.WriteLine("Checking name for duplicate {0}", clip.OutputName);
 
-            string directoryName = Environment.CurrentDirectory; //System.IO.Path.GetDirectoryName(currentClip.filePath);
+            string directoryName = Environment.CurrentDirectory; //System.IO.Path.GetDirectoryName(clip.filePath);
             directoryName += "\\videos";
 
             int fileCount = 1;
-            while(File.Exists(directoryName + "\\" + currentClip.OutputName))
+            while(File.Exists(directoryName + "\\" + clip.OutputName))
             {
-                Console.WriteLine("File exists: {0}, renaming to {1}", currentClip.OutputName, fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(currentClip.filePath) + outputFormat);
-                currentClip.OutputName = fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(currentClip.filePath) + outputFormat;
+                Console.WriteLine("File exists: {0}, renaming to {1}", clip.OutputName, fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(clip.filePath) + outputFormat);
+                clip.OutputName = fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(clip.filePath) + outputFormat;
                 fileCount++;
             }
-            while(videoClips.Any(item => item.OutputName == currentClip.OutputName))
+            while(videoClips.Any(item => item.OutputName == clip.OutputName))
             {
-                Console.WriteLine("Name used in list: {0}, renaming to {1}", currentClip.OutputName, fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(currentClip.filePath) + outputFormat);
-                currentClip.OutputName = fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(currentClip.filePath) + outputFormat;
+                Console.WriteLine("Name used in list: {0}, renaming to {1}", clip.OutputName, fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(clip.filePath) + outputFormat);
+                clip.OutputName = fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(clip.filePath) + outputFormat;
                 fileCount++;
             }
-            Console.WriteLine("Clip new name {0}", currentClip.OutputName);
+            Console.WriteLine("Clip new name {0}", clip.OutputName);
         }
 
         private void loadVideo(string videoPath)
@@ -990,6 +979,7 @@ namespace JVTWpf
             }
             recordingRequest++;
             Console.WriteLine("Loading video: " + videoPath);
+            mediaReadyToPlay = false;
             requestClipLoad = false;
 
             currentClip = new VideoClip();

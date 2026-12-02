@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -112,6 +112,12 @@ jobs:
         with:
           name: highlight-shortcuts-screenshot
           path: preset-screenshots/jvt-highlight-shortcuts.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/clip-edit-history'
+        with:
+          name: clip-edit-history-screenshot
+          path: preset-screenshots/jvt-clip-edit-history.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/editing-sessions'
@@ -239,4 +245,28 @@ jobs:
           if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
           git commit -m "Capture Windows editing sessions and missing-source relink"
           git push origin HEAD:refs/heads/preview/jvt-editing-sessions
+          git rev-parse HEAD
+
+  publish-clip-edit-history-screenshot:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/clip-edit-history'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/jvt-clip-edit-history
+      - uses: actions/download-artifact@v4
+        with:
+          name: clip-edit-history-screenshot
+          path: docs/screenshots
+      - name: Publish only captured screenshots to the preview branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/jvt-clip-edit-history.png
+          if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
+          git commit -m "Capture undo and redo in the Windows Clip Manager"
+          git push origin HEAD:refs/heads/preview/jvt-clip-edit-history
           git rev-parse HEAD

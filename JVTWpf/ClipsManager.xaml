@@ -10,7 +10,15 @@
     <Grid Margin="12">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <DockPanel Background="#F3F4F6" LastChildFill="True">
-            <DataGrid x:Name="dataGridClips" dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True" SelectionMode="Single" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False">
+            <DockPanel x:Name="historyBar" DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
+                <Button x:Name="undoQueueButton" Content="Undo" Padding="10,4" Margin="0,0,6,0"/>
+                <Button x:Name="redoQueueButton" Content="Redo" Padding="10,4" Margin="0,0,12,0"/>
+                <Button x:Name="moveClipUpButton" Content="Move up" Padding="8,4" Margin="0,0,6,0"/>
+                <Button x:Name="moveClipDownButton" Content="Move down" Padding="8,4" Margin="0,0,10,0"/>
+                <TextBlock x:Name="queueHistoryStatus" Foreground="#475569" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <DataGrid x:Name="dataGridClips" dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True" SelectionMode="Single" AutoGenerateColumns="False" CanUserSortColumns="False" CanUserAddRows="False" CanUserDeleteRows="False">
                 <DataGrid.ContextMenu>
                     <ContextMenu>
                         <MenuItem x:Name="dataGridContextDelete" Header="Remove clip"> </MenuItem>
@@ -27,13 +35,13 @@
                     </DataGridTemplateColumn>
                     
                     <DataGridCheckBoxColumn x:Name="Encode" Binding="{Binding Encode}" Header="Encode"/>
-                    <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume}" Header="Volume (0-250)"/>
+                    <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume, ValidatesOnExceptions=True}" Header="Volume (0-250)"/>
                     <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="Combine audio tracks"/>
                     <DataGridCheckBoxColumn x:Name="MergeClips" Binding="{Binding Merge}" Header="Merge to single file"/>
                     <DataGridTextColumn x:Name="Filename" Binding="{Binding OutputName}" Header="Filename"/>
-                    <DataGridTextColumn x:Name="ClipLength" Binding="{Binding Length}" Header="Length"/>
-                    <DataGridTextColumn x:Name="ClipStart" Binding="{Binding Start}" Header="Start"/>
-                    <DataGridTextColumn x:Name="ClipEnd" Binding="{Binding End}" Header="End"/>
+                    <DataGridTextColumn x:Name="ClipLength" Binding="{Binding Length}" Header="Length" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="ClipStart" Binding="{Binding Start, ValidatesOnExceptions=True}" Header="Start"/>
+                    <DataGridTextColumn x:Name="ClipEnd" Binding="{Binding End, ValidatesOnExceptions=True}" Header="End"/>
 
                 </DataGrid.Columns>
             </DataGrid>
