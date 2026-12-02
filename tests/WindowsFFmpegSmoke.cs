@@ -550,10 +550,10 @@ internal static class WindowsFFmpegSmoke
         unloaded.Close();
 
         var pause = player.Pause();
-        WaitForDispatcher(() => pause.IsCompleted);
+        WaitForDispatcher(() => pause.GetAwaiter().IsCompleted);
         pause.GetAwaiter().GetResult();
         var seek = player.Seek(TimeSpan.FromSeconds(1.75));
-        WaitForDispatcher(() => seek.IsCompleted && player.Position.TotalSeconds > 1.0);
+        WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && player.Position.TotalSeconds > 1.0);
         seek.GetAwaiter().GetResult();
         ((ComboBox)window.FindName("highlightLength")).SelectedIndex = 0;
         ((Button)window.FindName("markHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

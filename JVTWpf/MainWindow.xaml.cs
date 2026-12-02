@@ -283,13 +283,27 @@ namespace JVTWpf
             try
             {
                 await ffmePlayer.Pause();
-                if (closing || !ffmePlayer.IsOpen) return;
-                buttonPauseToggle.Content = "▶ Play";
-                if (forward) await ffmePlayer.StepForward();
-                else await ffmePlayer.StepBackward();
+                var step = await Dispatcher.InvokeAsync(() =>
+                {
+                    if (closing || !ffmePlayer.IsOpen) return Task.FromResult(false).ConfigureAwait(false);
+                    buttonPauseToggle.Content = "▶ Play";
+                    return forward ? ffmePlayer.StepForward() : ffmePlayer.StepBackward();
+                }).Task.ConfigureAwait(false);
+                await step;
             }
-            catch (Exception ex) { if (!closing) highlightStatus.Text = "Couldn't step a frame: " + ex.Message; }
-            finally { stepping = false; }
+            catch (Exception ex)
+            {
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (!closing) highlightStatus.Text = "Couldn't step a frame: " + ex.Message;
+                    }).Task.ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(new Action(() => stepping = false)).Task.ConfigureAwait(false);
+            }
         }
 
         private bool TryGetHighlight(out TimeSpan start, out TimeSpan end)
