@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Globalization;
+using System.Windows.Threading;
 using Path = System.IO.Path;
 using System.Threading;
 using System.Linq;
@@ -50,6 +51,29 @@ namespace JVTWpf
             };
             markHighlightButton.Click += (sender, args) => MarkRecentHighlight();
             exportHighlightButton.Click += (sender, args) => ExportRecentHighlight();
+            openSessionButton.Click += (sender, args) => OpenSessionDialog();
+            saveSessionButton.Click += (sender, args) => SaveSessionDialog();
+            relinkSessionButton.Click += (sender, args) => RelinkSessionDialog();
+            recoverSessionButton.Click += (sender, args) =>
+            {
+                if (ConfirmSessionChange()) TrySessionAction(() => OpenSessionFrom(EditingSession.RecoveryPath));
+            };
+            recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            recoveryTimer.Tick += (sender, args) => WriteRecovery();
+            autoSaveSession.Checked += (sender, args) =>
+            {
+                if (File.Exists(EditingSession.RecoveryPath) && MessageBox.Show(this,
+                    "Replace the existing recovery copy when autosave runs? Choose No if you want to recover it first.",
+                    "JVT recovery", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    autoSaveSession.IsChecked = false;
+                    return;
+                }
+                recoveryTimer.Start();
+                sessionStatus.Text = "Recovery autosave is on.";
+            };
+            autoSaveSession.Unchecked += (sender, args) => recoveryTimer.Stop();
+            RefreshRecoveryButton();
         }
 
         private bool mediaReadyToPlay = false;
@@ -61,6 +85,11 @@ namespace JVTWpf
         private bool closing;
         private ClipsManager highlightManager;
         private bool stepping;
+        private readonly DispatcherTimer recoveryTimer;
+        private ExportPreset sessionPreset;
+        private VideoClip restoredSelection;
+        private TimeSpan restoredPlayhead;
+        private string currentSessionPath;
         private int SelectedHighlightLength
         {
             get { return HighlightSelection.Lengths[Math.Max(0, highlightLength.SelectedIndex)]; }
@@ -171,6 +200,167 @@ namespace JVTWpf
                 if (managerWindow != null) managerWindow.RefreshDatagrid();
                 recordingStatus.Text = "Queued " + Path.GetFileName(path);
             }).Task.ConfigureAwait(false);
+        }
+
+        private void OpenSessionDialog()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JVT session|*.jvt.json",
+                CheckFileExists = true, Title = "Open JVT session" };
+            if (dialog.ShowDialog(this) == true && ConfirmSessionChange())
+                TrySessionAction(() => OpenSessionFrom(dialog.FileName));
+        }
+
+        private void SaveSessionDialog()
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "JVT session|*.jvt.json",
+                AddExtension = false, OverwritePrompt = false, Title = "Save JVT session",
+                FileName = currentSessionPath == null ? "Editing session.jvt.json" : Path.GetFileName(currentSessionPath) };
+            if (dialog.ShowDialog(this) != true) return;
+            string path = dialog.FileName.EndsWith(".jvt.json", StringComparison.OrdinalIgnoreCase)
+                ? dialog.FileName : dialog.FileName + ".jvt.json";
+            if (File.Exists(path) && MessageBox.Show(this, "Replace " + Path.GetFileName(path) + "?",
+                "Save JVT session", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            TrySessionAction(() => SaveSessionTo(path));
+        }
+
+        private bool ConfirmSessionChange()
+        {
+            if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
+            {
+                sessionStatus.Text = "Wait for the current export before opening another session.";
+                return false;
+            }
+            return ((videoClips == null || videoClips.Count == 0) && !mediaReadyToPlay && currentClip == null) ||
+                MessageBox.Show(this, "Opening another session replaces the current queue and selection. Save them first if needed.",
+                    "Open JVT session", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        }
+
+        private void TrySessionAction(Action action)
+        {
+            try { action(); }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ArgumentException)
+            {
+                sessionStatus.Text = ex.Message;
+                MessageBox.Show(this, ex.Message, "JVT session", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private EditingSession SnapshotSession()
+        {
+            string warning;
+            var preset = managerWindow == null ? sessionPreset : managerWindow.SessionPreset();
+            if (preset == null)
+            {
+                var defaults = ExportPresets.Load(ExportPresets.DefaultPath, out warning);
+                preset = defaults.Items.Single(item => item.Name == defaults.Active);
+            }
+            VideoClip selection = restoredSelection ?? (currentClip != null && !string.IsNullOrEmpty(currentClip.filePath) &&
+                currentClip.End > currentClip.Start ? currentClip : null);
+            return EditingSession.Capture(videoClips ?? new ObservableCollection<VideoClip>(), selection,
+                mediaReadyToPlay ? ffmePlayer.Position : restoredPlayhead, preset);
+        }
+
+        internal void SaveSessionTo(string path)
+        {
+            SnapshotSession().Save(path);
+            currentSessionPath = path;
+            sessionStatus.Text = "Saved " + Path.GetFileName(path);
+        }
+
+        private void WriteRecovery()
+        {
+            if (videoClips == null || (videoClips.Count == 0 && !mediaReadyToPlay)) return;
+            try { SnapshotSession().Save(EditingSession.RecoveryPath); RefreshRecoveryButton(); }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ArgumentException)
+            { sessionStatus.Text = "Recovery copy not saved: " + ex.Message; }
+        }
+
+        internal void OpenSessionFrom(string path)
+        {
+            // Complete validation before touching the current editing state.
+            var saved = EditingSession.Load(path);
+            var queue = new ObservableCollection<VideoClip>(saved.Clips.Select(clip => clip.ToClip()));
+            if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
+                throw new InvalidOperationException("Wait for the current export before opening another session.");
+            managerWindow?.Close();
+            highlightManager?.Close();
+            recordingRequest++;
+            string previousSource = mediaReadyToPlay ? currentClip?.filePath : null;
+            videoClips = queue;
+            sessionPreset = saved.Preset;
+            currentSessionPath = string.Equals(path, EditingSession.RecoveryPath, StringComparison.OrdinalIgnoreCase) ? null : path;
+            restoredSelection = saved.Selection?.ToClip();
+            restoredPlayhead = TimeSpan.FromTicks(saved.PlayheadTicks);
+            currentClip = restoredSelection;
+            var available = restoredSelection != null && File.Exists(restoredSelection.filePath) ? restoredSelection.filePath
+                : restoredSelection == null ? queue.FirstOrDefault(clip => File.Exists(clip.filePath))?.filePath : null;
+            if (available != null)
+            {
+                if (restoredSelection != null && string.Equals(available, previousSource, StringComparison.OrdinalIgnoreCase))
+                    ApplyRestoredSelection();
+                else loadVideo(available);
+            }
+            else
+            {
+                mediaReadyToPlay = false;
+                if (ffmePlayer.IsOpen) ffmePlayer.Close();
+            }
+            ShowSessionSummary(currentSessionPath == null ? "Recovered session" : "Opened " + Path.GetFileName(path));
+        }
+
+        private string[] MissingSessionSources()
+        {
+            var paths = (videoClips ?? new ObservableCollection<VideoClip>()).Select(clip => clip.filePath);
+            if (currentClip != null) paths = paths.Concat(new[] { currentClip.filePath });
+            if (restoredSelection != null) paths = paths.Concat(new[] { restoredSelection.filePath });
+            return EditingSession.Missing(paths);
+        }
+
+        private void ShowSessionSummary(string prefix)
+        {
+            int missing = MissingSessionSources().Length;
+            sessionStatus.Text = prefix + " · " + (videoClips == null ? 0 : videoClips.Count) + " queued" +
+                (missing == 0 ? "" : " · " + missing + " missing recording(s)");
+        }
+
+        private void RefreshRecoveryButton() { recoverSessionButton.IsEnabled = File.Exists(EditingSession.RecoveryPath); }
+
+        private void RelinkSessionDialog()
+        {
+            var paths = MissingSessionSources();
+            if (paths.Length == 0) { sessionStatus.Text = "All session recordings are available."; return; }
+            var window = new RelinkSourcesWindow(paths) { Owner = this };
+            window.ShowDialog();
+            TrySessionAction(() => ApplySessionRelinks(window.Replacements));
+        }
+
+        internal void ApplySessionRelinks(IDictionary<string, string> replacements)
+        {
+            if (replacements.Count == 0) return;
+            if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
+                throw new InvalidOperationException("Wait for the current export before relinking recordings.");
+            foreach (var path in replacements.Values) EditingSession.ValidateRelink(path);
+            string previousSelection = currentClip?.filePath;
+            var items = (videoClips ?? new ObservableCollection<VideoClip>()).AsEnumerable();
+            if (currentClip != null) items = items.Concat(new[] { currentClip });
+            if (restoredSelection != null) items = items.Concat(new[] { restoredSelection });
+            foreach (var item in items.Distinct())
+            {
+                string replacement;
+                if (replacements.TryGetValue(item.filePath, out replacement))
+                {
+                    item.filePath = replacement;
+                    item.forceOverwrite = false;
+                }
+            }
+            string relinked;
+            if (previousSelection != null && replacements.TryGetValue(previousSelection, out relinked))
+            {
+                restoredSelection = currentClip;
+                loadVideo(relinked);
+            }
+            managerWindow?.RefreshDatagrid();
+            ShowSessionSummary("Relinked recordings");
         }
 
         private void MainWindow_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -355,7 +545,7 @@ namespace JVTWpf
                 MultiTrackAudio = currentClip.MultiTrackAudio, inputFileCodec = currentClip.inputFileCodec,
                 thumbnail = currentStartThumbnail, forceOverwrite = false };
             if (!ffmePlayer.IsPaused) togglePlayerPause(true);
-            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }) { Owner = this, Title = "Quick highlight export" };
+            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, sessionPreset) { Owner = this, Title = "Quick highlight export" };
             highlightManager = window;
             window.Closed += (sender, args) => highlightManager = null;
             window.Show();
@@ -364,6 +554,8 @@ namespace JVTWpf
 
         private void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (autoSaveSession.IsChecked == true) WriteRecovery();
+            recoveryTimer.Stop();
             closing = true;
             recordingRequest++;
             //managerWindow.closingApplication = true;
@@ -383,7 +575,7 @@ namespace JVTWpf
             if(!ffmePlayer.IsPaused)
                 togglePlayerPause(true);
 
-            managerWindow = new ClipsManager(videoClips) { QueueRecording = QueueRecordingAsync };
+            managerWindow = new ClipsManager(videoClips, ExportPresets.DefaultPath, sessionPreset) { QueueRecording = QueueRecordingAsync };
             managerWindow.Closed += ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged += DataGridClips_SelectionChanged;
             managerWindow.OnEncodingBegin += ManagerWindow_OnEncodingBegin;
@@ -419,6 +611,8 @@ namespace JVTWpf
 
         private void ManagerWindow_Closed(object sender, EventArgs e)
         {
+            try { if (managerWindow != null) sessionPreset = managerWindow.SessionPreset(); }
+            catch (InvalidDataException) { }
             managerWindow.Closed -= ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged -= DataGridClips_SelectionChanged;
             managerWindow.OnEncodingBegin -= ManagerWindow_OnEncodingBegin;
@@ -658,6 +852,7 @@ namespace JVTWpf
         {
             Console.WriteLine("Media ready to play");
             mediaReadyToPlay = true;
+            if (ApplyRestoredSelection()) return;
 
             if (requestClipLoad)
             {
@@ -669,6 +864,31 @@ namespace JVTWpf
                 resetInterface();
                 // Console.WriteLine("Codec: " + ffmePlayer.VideoCodec);
             }
+        }
+
+        private bool ApplyRestoredSelection()
+        {
+            if (restoredSelection == null || currentClip == null ||
+                !string.Equals(restoredSelection.filePath, currentClip.filePath, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var restored = restoredSelection;
+            var position = restoredPlayhead;
+            restoredSelection = null;
+            restoredPlayhead = TimeSpan.Zero;
+            resetInterface();
+            var duration = ffmePlayer.MediaInfo.Duration;
+            restored.End = HighlightSelection.Clamp(restored.End, duration);
+            restored.Start = HighlightSelection.Clamp(restored.Start, duration);
+            if (restored.End > restored.Start)
+            {
+                restored.Length = restored.End - restored.Start;
+                restored.forceOverwrite = false;
+                currentClip = restored;
+                UpdateInterface();
+            }
+            if (!ffmePlayer.IsPaused) togglePlayerPause(true);
+            SeekClamped(position);
+            return true;
         }
 
         private void UpdateInterface()
@@ -763,6 +983,11 @@ namespace JVTWpf
 
         private void loadVideo(string videoPath)
         {
+            if (restoredSelection != null && !string.Equals(restoredSelection.filePath, videoPath, StringComparison.OrdinalIgnoreCase))
+            {
+                restoredSelection = null;
+                restoredPlayhead = TimeSpan.Zero;
+            }
             recordingRequest++;
             Console.WriteLine("Loading video: " + videoPath);
             requestClipLoad = false;
