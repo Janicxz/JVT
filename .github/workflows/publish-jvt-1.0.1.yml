@@ -1,0 +1,29 @@
+name: Publish verified JVT 1.0.1 Windows build
+on:
+  push:
+    branches: [release/jvt-1.0.1]
+    paths: [.github/workflows/publish-jvt-1.0.1.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Janicxz/JVT
+      TESTED_SHA: ef489372d687d9d59cb2764b7f6376d1151858cd
+      TESTED_RUN: '46972995564'
+    steps:
+      - name: Fetch and verify the tested build
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$TESTED_RUN" | jq -e --arg sha "$TESTED_SHA" '.head_sha == $sha and .conclusion == "success" and .head_branch == "fix/ffmpeg-runtime-compatibility"'
+          gh run download "$TESTED_RUN" -n JVT-1.0.1-Windows -D dist
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish the tested ZIP
+        run: |
+          set -euo pipefail
+          gh release create v1.0.1 dist/JVT-1.0.1-Windows.zip dist/SHA256SUMS.txt --target "$TESTED_SHA" --title "JVT 1.0.1" --notes 'Separates the 32-bit FFmpeg playback DLLs from the standalone export encoder and reports invalid installations instead of leaving preview unusable. Adds a user guide and a separate developer guide. The ZIP is the Windows application build; install the two FFmpeg runtimes as described in README.md. Fixes #1. Windows build, playback, clip encoding, and merge were verified in Actions.'
