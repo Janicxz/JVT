@@ -8,6 +8,8 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using JVTWpf;
 using Unosquare.FFME;
 
@@ -159,11 +161,17 @@ internal static class WindowsFFmpegSmoke
         clips.Clear();
         clips.Add(FastClip(multi, "fast-ith.mp4", 0, 1, true));
         clips.Add(FastClip(multi, "fast-second.mp4", 1, 2, true));
+        var manager = new ClipsManager(clips);
+        ((CheckBox)manager.FindName("checkBoxFastExport")).IsChecked = true;
+        CaptureWindow(manager, "jvt-fast-export.png");
         var results = (IList)encode.Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L, true });
         if (results.Count != 3 || !FastMode(results[0]).StartsWith("Fast") ||
             !FastMode(results[1]).StartsWith("Fast") || !FastMode(results[2]).StartsWith("Fast"))
             throw new Exception("Expected two copied clips and a copied merge, got: " +
                 FastMode(results[0]) + " / " + FastMode(results[1]) + " / " + FastMode(results[2]));
+
+        var resultWindow = typeof(VideoClip).Assembly.GetType("JVTWpf.ExportResultsWindow", true);
+        CaptureWindow((Window)Activator.CreateInstance(resultWindow, new object[] { results }), "jvt-fast-results.png");
         foreach (var result in results)
         {
             string path = (string)result.GetType().GetProperty("Path").GetValue(result);
@@ -202,5 +210,23 @@ internal static class WindowsFFmpegSmoke
             process.WaitForExit();
             if (process.ExitCode != 0) throw new Exception("FFmpeg smoke command failed: " + args);
         }
+    }
+
+    private static void CaptureWindow(Window window, string name)
+    {
+        try
+        {
+            window.Show();
+            window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(delegate { }));
+            window.UpdateLayout();
+            var view = (FrameworkElement)window.Content;
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth),
+                (int)Math.Ceiling(view.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(view);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(Path.Combine(Environment.CurrentDirectory, name))) png.Save(stream);
+        }
+        finally { window.Close(); }
     }
 }
