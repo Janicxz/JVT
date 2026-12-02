@@ -75,6 +75,7 @@
     </Page>
     <Page Include="ExportNamingWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Page Include="AudioMixerWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Page Include="SequencePreviewWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Page Include="ClipsManager.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -108,6 +109,7 @@
     <Compile Include="ExportNamingWindow.xaml.cs"><DependentUpon>ExportNamingWindow.xaml</DependentUpon></Compile>
     <Compile Include="AudioMixer.cs" />
     <Compile Include="AudioMixerWindow.xaml.cs"><DependentUpon>AudioMixerWindow.xaml</DependentUpon></Compile>
+    <Compile Include="SequencePreviewWindow.xaml.cs"><DependentUpon>SequencePreviewWindow.xaml</DependentUpon></Compile>
     <Compile Include="VideoClip.cs" />
     <Compile Include="ClipsManager.xaml.cs">
       <DependentUpon>ClipsManager.xaml</DependentUpon>

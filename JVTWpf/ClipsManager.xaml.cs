@@ -38,6 +38,7 @@ namespace JVTWpf
         private bool applyingPreset;
         private bool exporting;
         private bool loadingMixer;
+        private SequencePreviewWindow sequenceWindow;
         private readonly System.Threading.CancellationTokenSource mixerLifetime = new System.Threading.CancellationTokenSource();
         internal Action PauseForMixer { get; set; }
         private ExportPreset sessionPreset;
@@ -83,6 +84,10 @@ namespace JVTWpf
             dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDragOverEvent, new System.Windows.DragEventHandler(RecordingDragOver), true);
             dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDropEvent, new System.Windows.DragEventHandler(RecordingDrop), true);
             buttonEncode.Click += ButtonEncode_Click;
+            sequencePreviewButton.Click += (sender, args) => ShowSequence();
+            videoClips.CollectionChanged += SequenceQueueChanged;
+            Closed += (sender, args) => videoClips.CollectionChanged -= SequenceQueueChanged;
+            SequenceQueueChanged(null, null);
             dataGridContextDelete.Click += DataGridContextDelete_Click;
             buttonClearClips.Click += ButtonClearClips_Click;
             GongSolutions.Wpf.DragDrop.DragDrop.SetDropHandler(dataGridClips, new QueueDropHandler(this));
@@ -194,6 +199,21 @@ namespace JVTWpf
             try { presets.Save(presetPath); presetStatus.Text = success; }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             { presetStatus.Text = "Couldn't save presets: " + ex.Message; }
+        }
+
+        private void SequenceQueueChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
+        {
+            sequencePreviewButton.IsEnabled = !exporting && videoClips.Count != 0;
+        }
+
+        private void ShowSequence()
+        {
+            if (exporting || !CommitClipEdit()) return;
+            if (sequenceWindow != null) { sequenceWindow.Activate(); return; }
+            PauseForMixer?.Invoke();
+            sequenceWindow = new SequencePreviewWindow(videoClips) { Owner = this };
+            sequenceWindow.Closed += (sender, args) => sequenceWindow = null;
+            sequenceWindow.Show();
         }
 
         private void RefreshAudioMixerButton()
@@ -502,6 +522,7 @@ namespace JVTWpf
 
         internal async Task<List<ExportResult>> ExportCurrentAsync(bool quick)
         {
+            sequenceWindow?.Close();
             var preset = ReadCurrentPreset();
             var exportClips = new ObservableCollection<VideoClip>(videoClips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
@@ -538,6 +559,7 @@ namespace JVTWpf
             encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
             TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
             exporting = true;
+            SequenceQueueChanged(null, null);
             RefreshAudioMixerButton();
             RefreshQueueActions();
             CommandManager.InvalidateRequerySuggested();
@@ -557,6 +579,7 @@ namespace JVTWpf
                 await Dispatcher.InvokeAsync(() =>
                 {
                     exporting = false;
+                    SequenceQueueChanged(null, null);
                     RefreshAudioMixerButton();
                     RefreshQueueActions();
                     CommandManager.InvalidateRequerySuggested();

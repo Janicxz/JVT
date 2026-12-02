@@ -989,8 +989,9 @@ namespace JVTWpf
             currentClip.Encode = true;
             currentStartThumbnail = null;
 
+            // FFME's LoadedBehavior=Play starts playback after opening. Queuing another
+            // Play while the source change is opening races its native command worker.
             ffmePlayer.Source = new Uri(videoPath);
-            ffmePlayer.Play();
         }
     }
 }
