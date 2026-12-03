@@ -95,7 +95,8 @@
                 Minimum="{Binding ElementName=root, Path=Minimum}"
                 Maximum="{Binding ElementName=root, Path=Maximum}"
                 Value="{Binding ElementName=root, Path=CurrentValue}"
-                IsMoveToPointEnabled="True"
+                Background="Transparent"
+                AutomationProperties.Name="{local:UiTextExtension 'Playhead'}"
                 />
         <Slider x:Name="EndSlider"
                 Minimum="{Binding ElementName=root, Path=Minimum}"

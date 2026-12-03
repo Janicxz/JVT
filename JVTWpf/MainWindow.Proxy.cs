@@ -59,6 +59,7 @@ namespace JVTWpf
 
         private void ResetProxySource(string path)
         {
+            CancelSourceScrub();
             proxySourceRevision++;
             CancelCurrentProxy();
             proxyMonitor.Stop();
@@ -227,6 +228,7 @@ namespace JVTWpf
                 activeOriginalWrite = original.LastWriteTimeUtc;
                 ProxyCache.Pin(proxy);
             }
+            CancelSourceScrub();
             proxySwitching = moving;
             mediaReadyToPlay = false;
             ReportProxy("Switching preview…");

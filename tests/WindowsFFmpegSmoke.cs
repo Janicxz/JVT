@@ -3236,7 +3236,8 @@ internal static class WindowsFFmpegSmoke
         ClipsManager manager = null;
         try
         {
-            ShowFixtureSource(main, unified ? "unified shortcut workspace" : "legacy shortcut workspace");
+            var player = ShowFixtureSource(main, unified ? "unified shortcut workspace" : "legacy shortcut workspace");
+            TestSourceScrubbing(main, player, unified);
             main.Activate();
             add.Focus();
             RaiseShortcut(add, Key.F7);
@@ -3259,6 +3260,60 @@ internal static class WindowsFFmpegSmoke
             if (manager != null) manager.Close();
             CloseFixtureSource(main);
         }
+    }
+
+    private static void TestSourceScrubbing(MainWindow main, MediaElement player, bool unified)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var begin = typeof(MainWindow).GetMethod("BeginSourceScrub", members);
+        var move = typeof(MainWindow).GetMethod("MoveSourceScrub", members);
+        var session = typeof(MainWindow).GetField("sourceScrub", members);
+        var sliderHost = (UserControl)main.FindName("playerTimeSliderCustom");
+        var slider = (Slider)sliderHost.FindName("CurrentSlider");
+        var start = (Slider)sliderHost.FindName("StartSlider");
+        var end = (Slider)sliderHost.FindName("EndSlider");
+        var inMark = start.Value;
+        var outMark = end.Value;
+        Func<double, bool> near = seconds => !player.IsSeeking &&
+            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - seconds) < 0.15;
+        Action<string> waitForScrub = description =>
+            WaitForDispatcher(() => session.GetValue(main) == null, description);
+
+        // Exercise the gesture controller wired to the slider and the real decoder.
+        begin.Invoke(main, new object[] { TimeSpan.FromSeconds(0.7) });
+        WaitForDispatcher(() => player.IsPaused && near(0.7), "pause and seek during scrub");
+        move.Invoke(main, new object[] { TimeSpan.FromSeconds(1.2), true });
+        move.Invoke(main, new object[] { TimeSpan.FromSeconds(1.5), false });
+        waitForScrub("final seek and resume");
+        if (!player.IsPlaying || player.Position.TotalSeconds < 1.35)
+            throw new Exception("Scrubbing interrupted playback or ignored the final target.");
+
+        main.Activate();
+        slider.Focus();
+        RaiseShortcut(slider, Key.Space);
+        WaitForDispatcher(() => player.IsPaused, "Space pauses the preview");
+        var protectedSpace = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(slider),
+            Environment.TickCount, Key.Space) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        ((Button)main.FindName("buttonClipAdd")).RaiseEvent(protectedSpace);
+        if (protectedSpace.Handled || !player.IsPaused)
+            throw new Exception("The workspace stole Space from a button.");
+
+        begin.Invoke(main, new object[] { TimeSpan.FromSeconds(0.9) });
+        move.Invoke(main, new object[] { TimeSpan.FromSeconds(0.9), false });
+        waitForScrub("paused track click");
+        if (!player.IsPaused || !near(0.9)) throw new Exception("A paused track click did not stay paused at its target.");
+
+        begin.Invoke(main, new object[] { TimeSpan.FromSeconds(0.3) });
+        move.Invoke(main, new object[] { TimeSpan.FromSeconds(3.9), false });
+        begin.Invoke(main, new object[] { TimeSpan.FromSeconds(2.1) });
+        move.Invoke(main, new object[] { TimeSpan.FromSeconds(2.1), false });
+        waitForScrub("rapid scrub replacement");
+        if (!player.IsPaused || !near(2.1) || start.Value != inMark || end.Value != outMark)
+            throw new Exception("Rapid scrubbing lost the newest target, pause state, or clip markers.");
+        if (unified) CapturePresetWindow(main, "jvt-issue-72.png");
+        RaiseShortcut(slider, Key.Space);
+        WaitForDispatcher(() => player.IsPlaying, "Space resumes the preview");
+        Console.WriteLine("Scrub and Space verified through the " + (unified ? "unified" : "legacy") + " preview.");
     }
 
     private static void RaiseShortcut(FrameworkElement source, Key key)
