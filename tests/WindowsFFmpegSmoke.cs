@@ -34,6 +34,7 @@ internal static class WindowsFFmpegSmoke
 
             TestLocalizedWorkspace(sample);
             TestUnifiedWorkspace(sample, dir);
+            TestClipRangeEdits(sample, dir);
             var window = LegacyMainWindow();
             var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
             var frame = new DispatcherFrame();
@@ -1311,6 +1312,147 @@ internal static class WindowsFFmpegSmoke
             load.Invoke(null, new object[] { language });
         }
         Console.WriteLine("Localization verified: saved English/Finnish preferences, English fallback, actual Finnish WPF controls, modern styles and clip creation.");
+    }
+
+    private static void TestClipRangeEdits(string sample, string dir)
+    {
+        const BindingFlags internals = BindingFlags.Instance | BindingFlags.NonPublic;
+        var mainType = typeof(MainWindow);
+        var fixture = Path.Combine(Environment.CurrentDirectory, "range-edit-fixture");
+        Directory.CreateDirectory(fixture);
+        var window = LayoutWindow(Path.Combine(fixture, "workspace.txt"));
+        mainType.GetProperty("InitialRecording", internals).SetValue(window, sample, null);
+        var sourceBytes = File.ReadAllBytes(sample);
+        window.Show();
+        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.08, "range-edit source rendering");
+        ClickHistoryButton(window, "buttonPauseToggle");
+        WaitForDispatcher(() => player.IsPaused, "paused range fixture");
+        var manager = (ClipsManager)mainType.GetField("managerWindow", internals).GetValue(window);
+        var grid = (DataGrid)manager.FindName("dataGridClips");
+        var queue = (IList)mainType.GetField("videoClips", internals).GetValue(window);
+        var original = FastClip(sample, "range-fixture.mp4", 0, 3, true);
+        var effectsProperty = typeof(VideoClip).GetProperty("Effects", internals);
+        var effectsType = effectsProperty.PropertyType;
+        var effects = Activator.CreateInstance(effectsType, true);
+        effectsType.GetProperty("Speed").SetValue(effects, 2.0, null);
+        effectsType.GetProperty("Text").SetValue(effects, "Late overlay", null);
+        effectsType.GetProperty("TextStart").SetValue(effects, 0.35, null);
+        effectsType.GetProperty("TextEnd").SetValue(effects, 1.4, null);
+        effectsType.GetProperty("VideoIn").SetValue(effects, 0.4, null);
+        effectsType.GetProperty("VideoOut").SetValue(effects, 0.4, null);
+        effectsProperty.SetValue(original, effects, null);
+        queue.Add(original);
+        grid.SelectedItem = original;
+
+        var editing = typeof(VideoClip).Assembly.GetType("JVTWpf.ClipRangeEditing", true);
+        var canSplit = editing.GetMethod("CanSplit", BindingFlags.Static | BindingFlags.NonPublic);
+        if ((bool)canSplit.Invoke(null, new object[] { original, TimeSpan.Zero }) ||
+            (bool)canSplit.Invoke(null, new object[] { original, TimeSpan.FromSeconds(3) }))
+            throw new Exception("Invalid endpoint splits were accepted.");
+
+        var seek = player.Seek(TimeSpan.FromSeconds(1.5));
+        WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && !player.IsSeeking &&
+            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.5) <= 0.15, "interior source playhead");
+        var splitMenu = (MenuItem)manager.FindName("splitClipMenu");
+        splitMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (queue.Count != 2) throw new Exception("Queue context menu did not split at the source playhead.");
+        var left = (VideoClip)queue[0];
+        var right = (VideoClip)queue[1];
+        var leftFx = effectsProperty.GetValue(left, null);
+        var rightFx = effectsProperty.GetValue(right, null);
+        if (left.Start != original.Start || right.End != original.End || left.End != right.Start ||
+            left.filePath != sample || right.filePath != sample || left.OutputName == right.OutputName ||
+            object.ReferenceEquals(leftFx, rightFx) || object.ReferenceEquals(rightFx, effects))
+            throw new Exception("Split did not create ordered, independently editable clips.");
+        if ((double)effectsType.GetProperty("Speed").GetValue(rightFx, null) != 2.0 ||
+            Math.Abs((double)effectsType.GetProperty("TextStart").GetValue(rightFx, null)) > 0.001 ||
+            Math.Abs((double)effectsType.GetProperty("TextEnd").GetValue(leftFx, null) - left.Length.TotalSeconds / 2) > 0.001 ||
+            (double)effectsType.GetProperty("VideoIn").GetValue(rightFx, null) != 0 ||
+            (double)effectsType.GetProperty("VideoOut").GetValue(leftFx, null) != 0)
+            throw new Exception("Clip speed, overlay timing, or edge fades did not survive split.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        if (queue.Count != 1 || !object.ReferenceEquals(queue[0], original)) throw new Exception("Split was not one reversible edit.");
+        ClickHistoryButton(manager, "redoQueueButton");
+        if (queue.Count != 2 || !object.ReferenceEquals(queue[1], right)) throw new Exception("Split redo did not restore original fragments.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        grid.SelectedItem = original;
+
+        ((System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle")).IsChecked = true;
+        EditClipRangeDialog(window, "timelineEditClip", "0.8", "2.1", true);
+        if (queue.Count != 2 || ((VideoClip)queue[0]).End != TimeSpan.FromSeconds(0.8) ||
+            ((VideoClip)queue[1]).Start != TimeSpan.FromSeconds(2.1))
+            throw new Exception("Removing the marked interior did not retain both edges in sequence order.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        grid.SelectedItem = original;
+
+        EditClipRangeDialog(manager, "editSelectedRange", "0", "0.6", false);
+        if (queue.Count != 1 || ((VideoClip)queue[0]).Start != TimeSpan.FromSeconds(0.6))
+            throw new Exception("Range deletion at the start did not retain the right edge.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        grid.SelectedItem = original;
+        EditClipRangeDialog(manager, "editSelectedRange", "0", "3", false);
+        if (queue.Count != 0) throw new Exception("Deleting a full range did not remove the queue item.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        grid.SelectedItem = original;
+
+        var switchLayout = mainType.GetMethod("RequestWorkspaceLayout", internals);
+        if (!(bool)switchLayout.Invoke(window, new object[] { false, false })) throw new Exception("Legacy layout unavailable.");
+        string folder = Path.Combine(dir, "videos");
+        Directory.CreateDirectory(folder);
+        string collision = Path.Combine(folder, "range-fixture-01.mp4");
+        File.WriteAllBytes(collision, new byte[] { 1 });
+        ((MenuItem)manager.FindName("duplicateClipMenu")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (queue.Count != 2 || ((VideoClip)queue[1]).OutputName != "range-fixture-02.mp4")
+            throw new Exception("Legacy duplicate did not give an unused output name.");
+        var duplicate = (VideoClip)queue[1];
+        if (object.ReferenceEquals(effectsProperty.GetValue(duplicate, null), effects) || duplicate.Length != original.Length)
+            throw new Exception("Duplicate shared mutable effect settings or lost the range.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        if (queue.Count != 1) throw new Exception("Duplicate was not one reversible edit.");
+        ClickHistoryButton(manager, "redoQueueButton");
+        if (!(bool)switchLayout.Invoke(window, new object[] { true, false })) throw new Exception("Cannot return to unified layout.");
+        string session = Path.Combine(fixture, "clip-range.jvt.json");
+        mainType.GetMethod("SaveSessionTo", internals).Invoke(window, new object[] { session });
+        mainType.GetMethod("OpenSessionFrom", internals).Invoke(window, new object[] { session });
+        queue = (IList)mainType.GetField("videoClips", internals).GetValue(window);
+        if (queue.Count != 2 || ((VideoClip)queue[1]).OutputName != duplicate.OutputName ||
+            effectsProperty.GetValue(queue[1], null) == null)
+            throw new Exception("Duplicate/range settings did not survive session restore.");
+        if (!System.Linq.Enumerable.SequenceEqual(sourceBytes, File.ReadAllBytes(sample)) ||
+            File.ReadAllBytes(collision)[0] != 1)
+            throw new Exception("An edit modified a recording or existing export.");
+        File.Delete(collision);
+        window.Close();
+        Console.WriteLine("Range editing verified: split, remove interior/edge/full, speed/fades/timing, duplicate, collision checks, undo/redo and session restore in both layouts.");
+    }
+
+    private static void EditClipRangeDialog(Window route, string button, string from, string to, bool screenshot)
+    {
+        Exception failure = null;
+        bool handled = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (sender, args) =>
+        {
+            var dialog = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Quick clip editing");
+            if (dialog == null) return;
+            timer.Stop();
+            try
+            {
+                ((TextBox)dialog.FindName("removeFrom")).Text = from;
+                ((TextBox)dialog.FindName("removeTo")).Text = to;
+                if (screenshot) CapturePresetWindow(dialog, "jvt-issue-44.png");
+                ClickHistoryButton(dialog, "removeMarkedRange");
+                handled = true;
+            }
+            catch (Exception ex) { failure = ex; dialog.Close(); }
+        };
+        timer.Start();
+        try { ClickHistoryButton(route, button); }
+        finally { timer.Stop(); }
+        if (failure != null) throw failure;
+        if (!handled) throw new Exception("Range editor did not open.");
     }
 
     private static MainWindow LayoutWindow(string path)

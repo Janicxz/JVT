@@ -114,6 +114,7 @@
                     <Button x:Name="timelineZoomIn" Content="+" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="{local:UiTextExtension 'Zoom in'}"/>
                     <Button x:Name="timelineZoomOut" Content="−" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="{local:UiTextExtension 'Zoom out'}"/>
                     <Button x:Name="timelineFit" Content="{local:UiTextExtension 'Fit'}" Padding="7,0" Margin="0,0,10,0" DockPanel.Dock="Left"/>
+                    <Button x:Name="timelineEditClip" Content="{local:UiTextExtension 'Edit clip…'}" Padding="7,0" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                     <TextBlock x:Name="timelineVisibleRange" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
                     <TextBlock x:Name="timelineStatus" Text="{local:UiTextExtension 'Open a recording to see thumbnails and its waveform.'}" Foreground="{DynamicResource UiMuted}"

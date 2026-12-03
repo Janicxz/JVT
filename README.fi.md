@@ -28,3 +28,10 @@ FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillist�
 - `ffmpeg/encoder/`: erilliset `ffmpeg.exe` ja `ffprobe.exe` samasta staattisesta Windows-paketista. Valitse esimerkiksi [FFmpegin lataussivulla](https://ffmpeg.org/download.html#build-windows) listattu paketti, joka sisältää `libx264`:n. 64-bittinen vientiohjelma käy 64-bittisessä Windowsissa.
 
 [Muut toiminnot ja tarkemmat ohjeet englanniksi](README.md).
+
+
+## Leikkeen jakaminen, alueen poistaminen ja monistaminen
+
+Valitse leike jonosta ja avaa **Muokkaa leikettä…** jonon yläpuolelta, aikajanalta tai leikkeen pikavalikosta. **Jaa toistokohdasta** jakaa leikkeen, kun lähteen toistokohta on leikkeen rajojen välissä. **Poista alue ja sulje väli** poistaa lähdeaikoina annetun alueen jonosta: keskeltä poistettaessa molemmat reunat jäävät peräkkäin, ja koko alueen poisto poistaa leikkeen jonosta. **Monista leike** tekee erikseen muokattavan kopion. Uusille leikkeille valitaan vapaat MP4-nimet.
+
+Toiminnot eivät muuta alkuperäistä tallennetta ja ne voi kumota yksi kerrallaan. Rajaus, äänimiksaus ja nopeus säilyvät. Ajoitettu teksti sovitetaan uuteen aikaväliin. Häivytyksistä säilyvät vain jäljelle jäävät osat, jotka alkavat tai päättyvät nollaan uudessa reunassa.

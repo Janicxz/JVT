@@ -119,6 +119,20 @@ namespace JVTWpf
             History.Record("Replace clip", () => Replace(index, previous), () => Replace(index, clip));
         }
 
+        internal void EditClip(int index, int removeCount, VideoClip[] insert, string action)
+        {
+            var removed = this.Skip(index).Take(removeCount).ToArray();
+            ApplyRange(index, removed.Length, insert);
+            History.Record(action, () => ApplyRange(index, insert.Length, removed),
+                () => ApplyRange(index, removed.Length, insert));
+        }
+
+        private void ApplyRange(int index, int removeCount, VideoClip[] insert)
+        {
+            for (int i = 0; i < removeCount; i++) RemoveClip(index);
+            for (int i = 0; i < insert.Length; i++) InsertClip(index + i, insert[i]);
+        }
+
         private void Replace(int index, VideoClip clip)
         {
             this[index].History = null;

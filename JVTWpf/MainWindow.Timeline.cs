@@ -20,6 +20,15 @@ namespace JVTWpf
         {
             visualTimelineToggle.Checked += (s, e) => ToggleVisualTimeline(true);
             visualTimelineToggle.Unchecked += (s, e) => ToggleVisualTimeline(false);
+            timelineEditClip.Click += (s, e) =>
+            {
+                if (managerWindow == null || managerWindow.dataGridClips.SelectedItem == null)
+                {
+                    timelineStatus.Text = UiText.Get("Select a clip in the queue.");
+                    return;
+                }
+                managerWindow.ShowRangeEditor();
+            };
             timelineZoomIn.Click += (s, e) => ZoomTimeline(0.5);
             timelineZoomOut.Click += (s, e) => ZoomTimeline(2);
             timelineBack.Click += (s, e) => PanTimeline(-1);

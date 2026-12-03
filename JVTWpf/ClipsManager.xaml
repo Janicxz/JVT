@@ -20,6 +20,7 @@
                 <Button x:Name="moveClipUpButton" Content="{local:UiTextExtension 'Move up'}" Padding="8,4" Margin="0,0,6,0"/>
                 <Button x:Name="moveClipDownButton" Content="{local:UiTextExtension 'Move down'}" Padding="8,4" Margin="0,0,10,0"/>
                 <Button x:Name="removeWorkspaceClip" Content="{local:UiTextExtension 'Remove'}" Visibility="Collapsed" Padding="8,4" Margin="0,0,8,0"/>
+                <Button x:Name="editSelectedRange" Content="{local:UiTextExtension 'Edit clip…'}" Padding="8,4" Margin="0,0,8,0"/>
                 <TextBlock x:Name="workspaceQueueTitle" DockPanel.Dock="Right" FontWeight="Bold" Visibility="Collapsed" Margin="8,0" VerticalAlignment="Center"/>
                 <TextBlock x:Name="queueHistoryStatus" Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"/>
@@ -28,6 +29,10 @@
                 <DataGrid.ContextMenu>
                     <ContextMenu>
                         <MenuItem x:Name="dataGridContextDelete" Header="{local:UiTextExtension 'Remove clip'}"> </MenuItem>
+                        <Separator/>
+                        <MenuItem x:Name="openRangeEditMenu" Header="{local:UiTextExtension 'Edit clip…'}"/>
+                        <MenuItem x:Name="splitClipMenu" Header="{local:UiTextExtension 'Split at playhead'}"/>
+                        <MenuItem x:Name="duplicateClipMenu" Header="{local:UiTextExtension 'Duplicate clip'}"/>
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>

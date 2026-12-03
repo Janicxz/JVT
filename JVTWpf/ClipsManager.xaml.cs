@@ -51,6 +51,7 @@ namespace JVTWpf
         private SequencePreviewWindow sequenceWindow;
         private readonly System.Threading.CancellationTokenSource mixerLifetime = new System.Threading.CancellationTokenSource();
         internal Action PauseForMixer { get; set; }
+        internal Func<VideoClip, TimeSpan?> SourcePlayhead { get; set; }
         private ExportPreset sessionPreset;
         internal bool IsExporting { get { return ownedJobs.Count != 0; } }
         internal ExportPreset SessionPreset() { return ReadCurrentPreset(); }
@@ -115,6 +116,16 @@ namespace JVTWpf
             Closed += (sender, args) => videoClips.CollectionChanged -= SequenceQueueChanged;
             SequenceQueueChanged(null, null);
             dataGridContextDelete.Click += DataGridContextDelete_Click;
+            editSelectedRange.Click += (sender, args) => ShowRangeEditor();
+            openRangeEditMenu.Click += (sender, args) => ShowRangeEditor();
+            splitClipMenu.Click += (sender, args) => ApplyRangeOperation("split");
+            duplicateClipMenu.Click += (sender, args) => ApplyRangeOperation("duplicate");
+            dataGridClips.ContextMenu.Opened += (sender, args) =>
+            {
+                var clip = dataGridClips.SelectedItem as VideoClip;
+                openRangeEditMenu.IsEnabled = duplicateClipMenu.IsEnabled = editHistory != null && clip != null;
+                splitClipMenu.IsEnabled = editHistory != null && clip != null && ClipRangeEditing.CanSplit(clip, SourcePlayhead?.Invoke(clip));
+            };
             buttonClearClips.Click += ButtonClearClips_Click;
             removeWorkspaceClip.Click += DataGridContextDelete_Click;
             dataGridClips.SelectionChanged += (sender, args) => removeWorkspaceClip.IsEnabled = dataGridClips.SelectedItem != null;
@@ -123,7 +134,10 @@ namespace JVTWpf
             exportSettingsToggle.Unchecked += (sender, args) => exportOptions.Visibility = Visibility.Collapsed;
             GongSolutions.Wpf.DragDrop.DragDrop.SetDropHandler(dataGridClips, new QueueDropHandler(this));
             if (editHistory == null)
+            {
                 historyBar.Visibility = Visibility.Collapsed;
+                editSelectedRange.IsEnabled = false;
+            }
             else
             {
                 undoQueueButton.Click += (sender, args) => ReplayHistory(true);
@@ -598,6 +612,66 @@ namespace JVTWpf
             var index = videoClips.IndexOf(dataGridClips.SelectedItem as VideoClip);
             moveClipUpButton.IsEnabled = index > 0;
             moveClipDownButton.IsEnabled = index >= 0 && index < videoClips.Count - 1;
+            editSelectedRange.IsEnabled = index >= 0;
+        }
+
+        internal void ShowRangeEditor()
+        {
+            var clip = dataGridClips.SelectedItem as VideoClip;
+            if (!(videoClips is EditingQueue) || clip == null || !CommitClipEdit())
+            {
+                presetStatus.Text = UiText.Get("Select a clip in the queue.");
+                return;
+            }
+            PauseForMixer?.Invoke();
+            var at = SourcePlayhead?.Invoke(clip);
+            var editor = new ClipRangeWindow(clip, at) { Owner = DialogOwner };
+            if (editor.ShowDialog() == true)
+                ApplyRangeOperation(editor.Operation, editor.From, editor.To, at);
+        }
+
+        private void ApplyRangeOperation(string operation, TimeSpan from = default(TimeSpan), TimeSpan to = default(TimeSpan),
+            TimeSpan? capturedAt = null)
+        {
+            var queue = videoClips as EditingQueue;
+            var clip = dataGridClips.SelectedItem as VideoClip;
+            if (queue == null || clip == null || !CommitClipEdit()) return;
+            int index = queue.IndexOf(clip);
+            if (index < 0) return;
+            var at = capturedAt ?? SourcePlayhead?.Invoke(clip);
+            if (operation == "split" && !ClipRangeEditing.CanSplit(clip, at))
+            {
+                presetStatus.Text = UiText.Get("Move the source playhead inside the selected clip to split.");
+                return;
+            }
+            if (operation == "remove" && !ClipRangeEditing.CanRemove(clip, from, to)) return;
+
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in queue)
+            {
+                names.Add(item.OutputName ?? "");
+                if (!string.IsNullOrEmpty(item.filePath)) names.Add(Path.GetFileName(item.filePath));
+            }
+            try
+            {
+                if (Directory.Exists(ExportPlan.OutputFolder))
+                    names.UnionWith(Directory.EnumerateFileSystemEntries(ExportPlan.OutputFolder).Select(Path.GetFileName));
+                names.UnionWith(ExportQueue.Shared.Reservations.Select(Path.GetFileName));
+
+                var fragments = operation == "duplicate" ? new[] { ClipRangeEditing.Duplicate(clip, names) }
+                    : operation == "split" ? ClipRangeEditing.Split(clip, at.Value, names)
+                    : ClipRangeEditing.Remove(clip, from, to, names);
+                int insertIndex = operation == "duplicate" ? index + 1 : index;
+                string action = operation == "duplicate" ? "Duplicate clip" : operation == "split" ? "Split clip" : "Remove marked range";
+                queue.EditClip(insertIndex, operation == "duplicate" ? 0 : 1, fragments, action);
+                dataGridClips.SelectedItem = fragments.FirstOrDefault();
+                if (fragments.Length > 0) dataGridClips.ScrollIntoView(fragments[0]);
+                presetStatus.Text = UiText.Get(action);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+            {
+                presetStatus.Text = UiText.Format("Could not edit this clip: {0}", ex.Message);
+            }
         }
 
         private void MoveSelectedClip(int offset)
