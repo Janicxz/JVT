@@ -24,3 +24,4 @@ Windows CI also exercises capped and unlimited exports, exact byte limits, retri
 ## Research prototypes
 
 - [Hybrid H.264 trimming study](research/HYBRID-RENDER.md): fixture-only investigation; not part of the app.
+- [Playback backend and WPF modernization study](research/PLAYBACK-BACKEND.md): prototype and migration gates; the production backend is unchanged.
