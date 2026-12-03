@@ -4,11 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using Unosquare.FFME.Common;
 
 namespace JVTWpf
 {
@@ -16,10 +14,7 @@ namespace JVTWpf
     {
         private readonly Func<double, double, bool, RenderedPreview> prepare;
         private readonly Func<bool, string> sourceName;
-        private readonly Unosquare.FFME.MediaElement player = new Unosquare.FFME.MediaElement
-        {
-            LoadedBehavior = MediaPlaybackState.Pause, UnloadedBehavior = MediaPlaybackState.Manual
-        };
+        private readonly IEditorPlayback player = EditorPlayback.Create(true);
         private readonly TextBox start = new TextBox { Text = "0", Width = 48 };
         private readonly TextBox length = new TextBox { Text = "6", Width = 48 };
         private readonly ComboBox mode = new ComboBox { Width = 146 };
@@ -66,8 +61,8 @@ namespace JVTWpf
             toolbar.Children.Add(cancel = ButtonFor("Cancel", () => request?.Cancel()));
             toolbar.Children.Add(play = ButtonFor("Play / pause", () =>
             {
-                if (player.IsPlaying) player.Pause();
-                else if (player.IsOpen) player.Play();
+                if (player.IsPlaying) _ = player.PauseAsync();
+                else if (player.IsOpen) _ = player.PlayAsync();
             }));
             cancel.IsEnabled = play.IsEnabled = false;
             controls.Children.Add(toolbar);
@@ -77,7 +72,7 @@ namespace JVTWpf
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
             DockPanel.SetDock(controls, Dock.Bottom); root.Children.Add(controls);
 
-            var video = new Border { CornerRadius = new CornerRadius(5), ClipToBounds = true, Child = player };
+            var video = new Border { CornerRadius = new CornerRadius(5), ClipToBounds = true, Child = player.View };
             video.SetResourceReference(Border.BackgroundProperty, "UiVideo");
             root.Children.Add(video);
             Content = root;
@@ -88,7 +83,7 @@ namespace JVTWpf
             RegisterName("renderedPreviewMode", mode);
             RegisterName("renderedPreviewRender", render);
             RegisterName("renderedPreviewStatus", status);
-            RegisterName("renderedPreviewPlayer", player);
+            RegisterName("renderedPreviewPlayer", player.View);
 
             monitor = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             monitor.Tick += (s, e) => CheckCurrent();
@@ -109,9 +104,12 @@ namespace JVTWpf
                 catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is InvalidOperationException || ex is OperationCanceledException) { }
                 if (!Dispatcher.HasShutdownStarted)
                 {
-                    try { await NativeCommand(() => player.Close()).ConfigureAwait(false); }
+                    try
+                    {
+                        var release = await Dispatcher.InvokeAsync(() => player.ReleaseAsync()).Task.ConfigureAwait(false);
+                        await release.ConfigureAwait(false);
+                    }
                     catch (InvalidOperationException) { }
-                    await Dispatcher.InvokeAsync(() => player.Dispose()).Task.ConfigureAwait(false);
                 }
                 RenderedPreview.Clean(currentFolder);
             };
@@ -151,29 +149,6 @@ namespace JVTWpf
             }
         }
 
-        private async Task<bool> NativeCommand(Func<ConfiguredTaskAwaitable<bool>> command)
-        {
-            var operation = await Dispatcher.InvokeAsync(command).Task.ConfigureAwait(false);
-            return await operation;
-        }
-
-        private async Task<bool> OpenReady(string path, CancellationToken token)
-        {
-            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            EventHandler handler = (s, e) => ready.TrySetResult(true);
-            await Dispatcher.InvokeAsync(() => player.MediaReady += handler).Task.ConfigureAwait(false);
-            try
-            {
-                if (!await NativeCommand(() => player.Open(new Uri(path, UriKind.Absolute))).ConfigureAwait(false)) return false;
-                return await Task.WhenAny(ready.Task, Task.Delay(6000, token)).ConfigureAwait(false) == ready.Task;
-            }
-            finally
-            {
-                if (!Dispatcher.HasShutdownStarted)
-                    await Dispatcher.InvokeAsync(() => player.MediaReady -= handler).Task.ConfigureAwait(false);
-            }
-        }
-
         private async Task StartRender()
         {
             RenderedPreview snapshot;
@@ -189,7 +164,7 @@ namespace JVTWpf
             string message = null;
             try
             {
-                if (player.IsOpen) await NativeCommand(() => player.Close()).ConfigureAwait(false);
+                if (player.IsOpen) await player.CloseAsync().ConfigureAwait(false);
                 RenderedPreview.Clean(currentFolder);
                 currentFolder = null;
                 folder = RenderedPreview.CreateFolder();
@@ -198,7 +173,8 @@ namespace JVTWpf
                     if (!closing && request == own) progress.Value = Math.Max(0, Math.Min(1, value));
                 }))), own.Token).ConfigureAwait(false);
                 own.Token.ThrowIfCancellationRequested();
-                bool opened = await OpenReady(path, own.Token).ConfigureAwait(false);
+                own.Token.ThrowIfCancellationRequested();
+                bool opened = await player.OpenReadyAsync(path).ConfigureAwait(false);
                 // Keep the staging folder while the player owns an open file handle even if MediaReady times out.
                 currentFolder = folder; folder = null;
                 own.Token.ThrowIfCancellationRequested();

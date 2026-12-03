@@ -3,7 +3,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:ffme="clr-namespace:Unosquare.FFME;assembly=ffme.win"
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
         Loaded="LoadWatchRules" Title="JVT WPF" Height="565" Width="900" Background="{DynamicResource UiCanvas}" MinWidth="752" MinHeight="176"
@@ -113,7 +112,7 @@
                 </Grid.RowDefinitions>
         <DockPanel x:Name="dockPanelPlayerContainer" Grid.Row="3" LastChildFill="True" Margin="10,4,10,4" Background="{DynamicResource UiVideo}">
             <Grid>
-                <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="{DynamicResource UiVideo}" Stretch="Uniform"/>
+                <Border x:Name="sourceVideoSurface" Background="{DynamicResource UiVideo}"/>
                 <Border x:Name="emptyDropSurface" Visibility="Collapsed" Background="{DynamicResource UiVideo}">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14">
                         <TextBlock Text="{local:UiTextExtension 'Drop a recording here'}" Foreground="White"

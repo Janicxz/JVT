@@ -96,7 +96,9 @@ namespace JVTWpf
         internal SequencePreviewWindow(ObservableCollection<VideoClip> queue)
         {
             InitializeComponent();
-            playback = new FfmeEditorPlayback(sequencePlayer);
+            playback = EditorPlayback.Create(true);
+            sequenceVideoSurface.Child = playback.View;
+            RegisterName("sequencePlayer", playback.View);
             this.queue = queue;
             history = (queue as EditingQueue)?.History;
             sequenceMergeOnly.IsChecked = queue.Any(item => item.Merge);

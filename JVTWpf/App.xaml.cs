@@ -5,7 +5,9 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+#if !JVT_FLYLEAF_EVALUATION
 using Unosquare.FFME;
+#endif
 
 namespace JVTWpf
 {
@@ -15,6 +17,9 @@ namespace JVTWpf
         {
             base.OnStartup(e);
             bool checkOnly = e.Args.Length == 1 && e.Args[0] == "--check-ffmpeg";
+#if JVT_FLYLEAF_EVALUATION
+            bool flyleafSmoke = e.Args.Length == 3 && e.Args[0] == "--smoke-flyleaf";
+#endif
 #if JVT_X64_EVALUATION
             if (e.Args.Length == 1 && e.Args[0] == "--check-evaluation-host")
             {
@@ -24,6 +29,9 @@ namespace JVTWpf
             // Never opt into this host by double-clicking or registering it in Explorer.
             // Evaluation can read an exported session, but cannot use production settings/output.
             bool allowed = checkOnly || e.Args.Length > 0 && e.Args[0] == "--evaluate-playback";
+#if JVT_FLYLEAF_EVALUATION
+            allowed |= flyleafSmoke;
+#endif
             if (!allowed)
             {
                 MessageBox.Show(UiText.Get("This is an isolated playback evaluation. Use --evaluate-playback."),
@@ -32,6 +40,9 @@ namespace JVTWpf
                 return;
             }
             var recordingArgs = checkOnly ? e.Args : Array.FindAll(e.Args, value => value != "--evaluate-playback");
+#if JVT_FLYLEAF_EVALUATION
+            if (flyleafSmoke) recordingArgs = new[] { e.Args[1] };
+#endif
 #else
             var recordingArgs = e.Args;
 #endif
@@ -49,14 +60,22 @@ namespace JVTWpf
             }
             try
             {
+#if JVT_FLYLEAF_EVALUATION
+                FlyleafEvaluationRuntime.Initialize();
+#else
                 Library.FFmpegDirectory = FFmpegRuntime.GetPlaybackDirectory();
                 Library.LoadFFmpeg();
+#endif
                 if (checkOnly) Task.Run((Action)FFmpegRuntime.CheckEncoder).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
                 string details = UiText.Get("JVT could not initialize FFmpeg.\n\n") + ex.Message;
-                if (!checkOnly)
+                if (!checkOnly
+#if JVT_FLYLEAF_EVALUATION
+                    && !flyleafSmoke
+#endif
+                    )
                 {
                     if (AppPaths.IsX64Evaluation) new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot, details).ShowDialog();
                     else new RecordingSetupWizard(details).ShowDialog();
@@ -121,6 +140,9 @@ namespace JVTWpf
             }
             var window = new MainWindow(null, mode) { InitialRecording = initialRecording, EncoderWarning = encoderWarning, StartupRecoveryEnabled = !AppPaths.IsX64Evaluation };
             MainWindow = window;
+#if JVT_FLYLEAF_EVALUATION
+            if (flyleafSmoke) window.AttachFlyleafSmoke(e.Args[2]);
+#endif
             window.Show();
             if (encoderWarning != null && !setupShown && FFmpegSetupWindow.TakeEncoderSetupHint())
             {
