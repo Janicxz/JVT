@@ -131,6 +131,8 @@
     <Compile Include="VideoCrop.cs" />
     <Compile Include="CropWindow.xaml.cs"><DependentUpon>CropWindow.xaml</DependentUpon></Compile>
     <Compile Include="VideoEffects.cs" />
+    <Compile Include="FrameCapture.cs" />
+    <Compile Include="FrameCaptureWindow.cs" />
     <Compile Include="EffectsWindow.xaml.cs"><DependentUpon>EffectsWindow.xaml</DependentUpon></Compile>
     <Compile Include="AnimationOptions.cs" />
     <Compile Include="AnimationWindow.xaml.cs"><DependentUpon>AnimationWindow.xaml</DependentUpon></Compile>

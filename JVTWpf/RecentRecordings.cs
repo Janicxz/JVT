@@ -215,12 +215,13 @@ namespace JVTWpf
             return result;
         }
 
-        internal static byte[] Run(string program, string args, int limit, CancellationToken token)
+        internal static byte[] Run(string program, string args, int limit, CancellationToken token, string workingDirectory = null, int timeoutMilliseconds = 6000)
         {
             token.ThrowIfCancellationRequested();
             using (var process = Process.Start(new ProcessStartInfo
             {
                 FileName = program, Arguments = args, CreateNoWindow = true, UseShellExecute = false,
+                WorkingDirectory = workingDirectory ?? "",
                 RedirectStandardOutput = true, RedirectStandardError = true
             }))
             using (var output = new MemoryStream())
@@ -229,7 +230,7 @@ namespace JVTWpf
                 var error = process.StandardError.ReadToEndAsync();
                 using (token.Register(() => { try { process.Kill(); } catch (Exception ex) when (ex is InvalidOperationException || ex is Win32Exception) { } }))
                 {
-                    if (!process.WaitForExit(6000))
+                    if (!process.WaitForExit(timeoutMilliseconds))
                     {
                         try { process.Kill(); } catch (InvalidOperationException) { }
                         return new byte[0];

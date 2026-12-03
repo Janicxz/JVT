@@ -68,6 +68,8 @@
                     <Button x:Name="buttonClipStart" Content="{local:UiTextExtension 'Mark in (I)'}" Padding="9,4" Margin="0,0,6,0"/>
                     <Button x:Name="buttonClipEnd" Content="{local:UiTextExtension 'Mark out (O)'}" Padding="9,4" Margin="0,0,6,0"/>
                     <Button x:Name="buttonClipAdd" Style="{StaticResource UiPrimaryButton}" Content="{local:UiTextExtension 'Add clip (X)'}" Padding="9,4" Margin="0,0,14,0"/>
+                    <Button x:Name="captureFrameButton" Content="{local:UiTextExtension 'Frame…'}" Padding="9,4" Margin="0,0,6,0"
+                            ToolTip="{local:UiTextExtension 'Capture the paused video frame as a PNG or clipboard image.'}"/>
                     <Button x:Name="buttonEncode" Content="{local:UiTextExtension 'Encode'}" Padding="9,4"/>
                 </WrapPanel>
                 <WrapPanel Orientation="Horizontal" Margin="0,6,0,2">
