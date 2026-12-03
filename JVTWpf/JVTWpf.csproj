@@ -120,6 +120,8 @@
     <Compile Include="SequencePreviewWindow.xaml.cs"><DependentUpon>SequencePreviewWindow.xaml</DependentUpon></Compile>
     <Compile Include="VisualTimeline.cs" />
     <Compile Include="MainWindow.Timeline.cs" />
+    <Compile Include="MainWindow.Precision.cs" />
+    <Compile Include="KeyframeIndex.cs" />
     <Compile Include="UiText.cs" />
     <Compile Include="UiText.Core.cs" />
     <Compile Include="UiText.Dialogs.cs" />

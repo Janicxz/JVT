@@ -92,6 +92,12 @@ Drag a row or use **Move up** / **Move down** to reorder. Select a row to remove
 
 Missing and unreadable recordings are skipped. Cutting between different files can pause briefly while JVT loads the next recording. Preview uses the source video and audio, not the export preset or custom audio mix; it does not change recordings or create an output file.
 
+## Loop and keyframes
+
+Turn on **Loop range** to review the marked in/out while playing. Pause to inspect any frame, including outside the marked range. **Previous key** and **Next key** go to indexed keyframes; the visual timeline shows them as purple diamonds. **Snap to keyframes** is off by default. When on, the in/out controls show the requested and applied point. An unavailable index does not prevent accurate cutting.
+
+**Check Fast** uses the actual Fast clip checks and the active preset's encoding constraints. A compatible source and in-point are not a guarantee: output validation and any stream compatibility for merging still happen at export. Accurate exports use the current marked points as shown.
+
 ## Multi-track audio
 
 In Clip Manager, select a clip and choose **Audio mixer…**. JVT lists the recording's audio streams and their layouts. Mute or solo tracks and set their gain from −24 to +12 dB. **Limit peaks** reduces clipping, and **Preview audio** plays up to eight seconds starting at the clip's in-point.

@@ -20,6 +20,12 @@ Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shi
 
 Pääikkunassa ovat tallenteen ja leikejonon esikatselu, leikejono, valitun leikkeen asetukset ja vienti. Voit muuttaa paneelien kokoa vetämällä jakajia. Näytä-valikosta voit myös palata erillisiin ikkunoihin. JVT muistaa kielen ja työtilan valinnan eri käynnistyskerroilla.
 
+## Toistoväli ja avainruudut
+
+**Toista merkitty väli** toistaa lähde-esikatselussa leikkeen alku- ja loppumerkin välin. Tauolla voit tarkastella myös välin ulkopuolisia ruutuja. **Edellinen avainruutu** ja **Seuraava avainruutu** siirtävät toistokohtaa. Aikajanalla varmennetut avainruudut näkyvät violetteina vinoneliöinä.
+
+**Kohdista avainruutuihin** on oletuksena pois päältä. Kun se on käytössä, JVT näyttää alku- tai loppumerkille sekä pyydetyn että käytetyn kohdan. Jos avainruutuja ei voitu tarkistaa, tarkat leikkaukset toimivat silti. **Tarkista pikavienti** tarkistaa lähteen ja aloituskohdan. JVT tarkistaa tuloksen ja yhdistettävien leikkeiden yhteensopivuuden vielä viennin aikana.
+
 ## FFmpeg
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:

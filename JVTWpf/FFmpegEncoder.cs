@@ -218,13 +218,8 @@ namespace JVTWpf
                 string fallback = null;
                 if (fast != null)
                 {
-                    if (effects != null) fallback = "clip effects require encoding";
-                    else if (clip.Crop != null) fallback = "crop requires encoding";
-                    else if (graph != null) fallback = "audio mixer requires encoding";
-                    else if (clipSizeLimit > 0) fallback = "size cap requires encoding";
-                    else if (clip.MergeAudioTracks || (clip.HasAudio && clip.Volume != 100))
-                        fallback = "audio edits require encoding";
-                    else
+                    fallback = FastStreamCopy.EncodingReason(clip, clipSizeLimit);
+                    if (fallback == null)
                     {
                         try
                         {

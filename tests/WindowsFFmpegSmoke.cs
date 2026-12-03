@@ -52,6 +52,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("The JVT window opened the test clip and reached MediaReady.");
             TestHighlightUi(window, player, dir);
             TestVisualTimeline(window, player, dir, sample);
+            TestPrecision(window, player, dir, sample);
             TestEditingSessions(window, player, sample);
             TestClipEditingHistory(window, player, sample);
             window.Close();
@@ -1150,6 +1151,103 @@ internal static class WindowsFFmpegSmoke
         window.Close();
         manager.Close();
         Console.WriteLine("Background queue verified: single worker, machine-readable progress, pending and running cancellation, snapshots, failure, retry and output protection.");
+    }
+
+    private static void TestPrecision(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)
+    {
+        const BindingFlags own = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags shared = BindingFlags.Static | BindingFlags.NonPublic;
+        var index = typeof(VideoClip).Assembly.GetType("JVTWpf.KeyframeIndex", true);
+        var load = index.GetMethod("Load", shared);
+        var adjacent = index.GetMethod("Adjacent", shared);
+        var nearest = index.GetMethod("Nearest", shared);
+        var shouldLoop = typeof(MainWindow).GetMethod("ShouldLoop", shared);
+        string probe = Path.Combine(dir, "ffmpeg", "encoder", "ffprobe.exe");
+        var token = System.Threading.CancellationToken.None;
+        var known = (long[])load.Invoke(null, new object[] { sample, probe, token });
+        if (known.Length != 3 || Math.Abs(known[1] - TimeSpan.TicksPerSecond) > TimeSpan.TicksPerMillisecond ||
+            adjacent.Invoke(null, new object[] { known, 0L, false }) != null ||
+            adjacent.Invoke(null, new object[] { known, known[2], true }) != null ||
+            (long)nearest.Invoke(null, new object[] { known, 15000000L, 0L, 30000000L }) != known[1] ||
+            (long)nearest.Invoke(null, new object[] { known, 15000000L, 10000001L, 30000000L }) != known[2])
+            throw new Exception("Verified keyframe positions, navigation boundaries, or nearest legal key were wrong.");
+        if (!(bool)shouldLoop.Invoke(null, new object[] { true, true, 20L, 10L, 20L }) ||
+            (bool)shouldLoop.Invoke(null, new object[] { true, false, 20L, 10L, 20L }) ||
+            (bool)shouldLoop.Invoke(null, new object[] { true, true, 20L, 20L, 20L }))
+            throw new Exception("Loop boundary, pause, or empty-range behavior is wrong.");
+        try
+        {
+            load.Invoke(null, new object[] { sample, probe + ".missing", token });
+            throw new Exception("An unavailable ffprobe should not produce a verified index.");
+        }
+        catch (TargetInvocationException ex) { if (!(ex.InnerException is FileNotFoundException)) throw; }
+        using (var cancelled = new System.Threading.CancellationTokenSource())
+        {
+            cancelled.Cancel();
+            try
+            {
+                load.Invoke(null, new object[] { sample, probe, cancelled.Token });
+                throw new Exception("A cancelled index must not return cached data.");
+            }
+            catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+        }
+
+        string ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        string vfr = Path.Combine(Environment.CurrentDirectory, "precision-vfr.mp4");
+        RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=96x64:r=10 -t 125 -vf \"select='not(mod(n,3))+not(mod(n,7))'\" " +
+            "-fps_mode vfr -c:v libx264 -preset ultrafast -g 200 -keyint_min 1 -sc_threshold 0 -force_key_frames \"expr:gte(t,n_forced*17.3)\" \"" + vfr + "\"");
+        var vfrKeys = (long[])load.Invoke(null, new object[] { vfr, probe, token });
+        if (vfrKeys.Length < 7 || vfrKeys[vfrKeys.Length - 1] < TimeSpan.FromSeconds(110).Ticks ||
+            !object.ReferenceEquals(vfrKeys, load.Invoke(null, new object[] { vfr, probe, token })))
+            throw new Exception("Long VFR keyframes were truncated or not reused from cache.");
+
+        var clip = (VideoClip)typeof(MainWindow).GetField("currentClip", own).GetValue(window);
+        var toggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle");
+        var snap = (CheckBox)window.FindName("snapKeys");
+        var loop = (CheckBox)window.FindName("loopRange");
+        var status = (TextBlock)window.FindName("fastStatus");
+        toggle.IsChecked = true;
+        WaitForDispatcher(() => snap.IsEnabled, "keyframe indexing in the source timeline");
+        var raw = player.Seek(TimeSpan.FromSeconds(1.34));
+        WaitForDispatcher(() => raw.GetAwaiter().IsCompleted && Math.Abs(player.Position.TotalSeconds - 1.34) < 0.13,
+            "an off-keyframe seek before precision marking");
+        snap.IsChecked = false;
+        ClickHistoryButton(window, "buttonClipStart");
+        if (Math.Abs(clip.Start.TotalSeconds - 1.34) > 0.13)
+            throw new Exception("An accurate cut was moved without opting into snapping.");
+        WaitForDispatcher(() => status.Text.Contains("Accurate preserves"), "Fast fallback at an off-keyframe in-point");
+        snap.IsChecked = true;
+        ClickHistoryButton(window, "buttonClipStart");
+        if (Math.Abs(clip.Start.TotalSeconds - 1) > 0.001 ||
+            !((TextBlock)window.FindName("precisionCut")).Text.Contains("keyframe"))
+            throw new Exception("The opted-in cut was not snapped and explained.");
+        WaitForDispatcher(() => status.Text.Contains("Fast start verified"), "the shared Fast source and in-point check");
+        ClickHistoryButton(window, "nextKey");
+        WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - 2) < 0.13, "Next Key navigation");
+        ClickHistoryButton(window, "buttonClipEnd");
+        if (Math.Abs(clip.End.TotalSeconds - 2) > 0.001) throw new Exception("The out point was not snapped.");
+        loop.IsChecked = true;
+        CheckPausedLoop(player);
+        ClickHistoryButton(window, "previousKey");
+        WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - 1) < 0.13, "Previous Key navigation");
+        var play = player.Play();
+        WaitForDispatcher(() => play.GetAwaiter().IsCompleted && player.IsPlaying && player.Position.TotalSeconds > 1.65,
+            "playback moving toward the loop endpoint");
+        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds >= 0.94 && player.Position.TotalSeconds < 1.4,
+            "real playback returning to the loop in-point");
+        var pause = player.Pause();
+        WaitForDispatcher(() => pause.GetAwaiter().IsCompleted && player.IsPaused, "pause after verifying the loop");
+        CapturePresetWindow(window, "jvt-issue-45.png");
+        loop.IsChecked = snap.IsChecked = toggle.IsChecked = false;
+        Console.WriteLine("Precision controls: long VFR index/cache, missing probe, cancellation, exact vs snapped cuts, Fast fallback, and playback loop passed.");
+    }
+
+    private static void CheckPausedLoop(Unosquare.FFME.MediaElement player)
+    {
+        var clock = Stopwatch.StartNew();
+        WaitForDispatcher(() => clock.ElapsedMilliseconds >= 180, "idle time with loop enabled while paused");
+        if (!player.IsPaused || Math.Abs(player.Position.TotalSeconds - 2) > 0.13)
+            throw new Exception("Loop altered a paused playhead.");
     }
 
     private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)

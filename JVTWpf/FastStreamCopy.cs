@@ -35,6 +35,29 @@ namespace JVTWpf
 
         internal ExportResult Clip(VideoClip clip, string destination, bool overwrite)
         {
+            var streams = CheckClip(clip);
+            double start = clip.Start.TotalSeconds;
+            double duration = (clip.End - clip.Start).TotalSeconds;
+            return VerifiedExport.WriteWithAudioTracks(destination, overwrite, 0, duration, 1, 0, 1, (temporary, video, audio) =>
+            {
+                ffmpeg("-xerror -ss " + Time(start) + " -i " + Quote(clip.filePath) + " -t " + Time(duration) +
+                    " -map 0:v:0 -map 0:a? -c copy -avoid_negative_ts make_zero -y " + Quote(temporary));
+                Validate(temporary, streams.Length, duration);
+            }, cancellation).WithMode("Fast · stream copy");
+        }
+
+        internal static string EncodingReason(VideoClip clip, long maxBytes)
+        {
+            if (clip.Effects != null) return "clip effects require encoding";
+            if (clip.Crop != null) return "crop requires encoding";
+            if (clip.CustomAudio != null) return "audio mixer requires encoding";
+            if (maxBytes > 0) return "size cap requires encoding";
+            if (clip.MergeAudioTracks || (clip.HasAudio && clip.Volume != 100)) return "audio edits require encoding";
+            return null;
+        }
+
+        internal string[] CheckClip(VideoClip clip)
+        {
             var streams = Signature(clip.filePath);
             double start = clip.Start.TotalSeconds;
             double duration = (clip.End - clip.Start).TotalSeconds;
@@ -49,12 +72,7 @@ namespace JVTWpf
                 "-show_entries frame=best_effort_timestamp_time -of compact=p=0:nk=1", clip.filePath));
             if (!keys.Any(key => WithinKeyframe(key, requested)))
                 throw new InvalidOperationException("Clip Start is not on a verified keyframe.");
-            return VerifiedExport.WriteWithAudioTracks(destination, overwrite, 0, duration, 1, 0, 1, (temporary, video, audio) =>
-            {
-                ffmpeg("-xerror -ss " + Time(start) + " -i " + Quote(clip.filePath) + " -t " + Time(duration) +
-                    " -map 0:v:0 -map 0:a? -c copy -avoid_negative_ts make_zero -y " + Quote(temporary));
-                Validate(temporary, streams.Length, duration);
-            }, cancellation).WithMode("Fast · stream copy");
+            return streams;
         }
 
         internal ExportResult Merge(IList<string> paths, string destination, bool overwrite)
