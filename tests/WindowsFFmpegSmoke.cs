@@ -2026,7 +2026,11 @@ internal static class WindowsFFmpegSmoke
             System.Threading.SynchronizationContext.SetSynchronizationContext(null);
             try { queue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
             finally { System.Threading.SynchronizationContext.SetSynchronizationContext(context); }
-            WaitForDispatcher(() => queued == moved, "queue full clip from the library");
+            var libraryStatus = (TextBlock)uiType.GetField("status", hidden).GetValue(window);
+            WaitForDispatcher(() => queued != null || libraryStatus.Text.Contains("still being written") ||
+                libraryStatus.Text.Contains("could not be opened"), "queue full clip from the library");
+            if (queued != moved) throw new Exception("Library did not queue the selected moved clip: " +
+                (queued ?? libraryStatus.Text));
             search.Text = "library-smoke";
             favorites.SelectedIndex = 0;
             lengths.SelectedIndex = 0;
