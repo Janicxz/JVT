@@ -98,3 +98,7 @@ Valitse **Asetukset → Pikanäppäimet…**. Etsi komento, valitse se ja anna u
 ## Laatuperusteinen koodaus
 
 Vientiasetuksissa voit valita **Laatuperusteinen koodaus** kiinteän bittinopeuden sijaan. Pienempi arvo tuottaa yleensä tarkemman ja suuremman tiedoston. Asteikko riippuu valitusta koodaimesta: CRF (libx264/libx265), CQ (NVENC), QP (AMF) tai ICQ (Quick Sync). Jos käytössä on kokoraja, se ohittaa laatutavoitteen ja JVT tarkistaa valmiin tiedoston koon. Nopea virtakopiointi säilyttää lähteen laadun.
+
+## HEVC- ja AV1-vienti
+
+H.264 säilyy oletusvalintana jakamista varten. HEVC- ja AV1-viennissä voi käyttää testattua NVIDIA-, AMD- tai Intel-laitteistokoodainta tai ohjelmistokoodausta. Jos laitteistokoodaus epäonnistuu, sallittu varakoodaus käyttää samaa koodekkia. Tulostiedosto on MP4, ja kokoraja tarkistetaan viennin jälkeen. Vanhemmat soittimet ja nykyinen JVT:n esikatselu eivät välttämättä toista kaikkia HEVC- tai AV1-tallenteita.

@@ -98,6 +98,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
+            TestModernCodecExport(dir, sample);
             TestQualityRateControl(dir, sample);
             TestBulkAttributes(sample);
             TestOutputNaming(dir, sample);
@@ -503,6 +504,44 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Quality rate control: codec-specific flags, cap precedence, preset persistence and real CRF H.264 encode passed.");
     }
 
+    private static void TestModernCodecExport(string dir, string sample)
+    {
+        string ffmpeg = Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe");
+        string input = Path.Combine(Environment.CurrentDirectory, "10-bit AV1 input fixture.mkv");
+        RunFfmpeg(ffmpeg, "-y -i \"" + sample + "\" -t 1 -pix_fmt yuv420p10le -c:v libx265 -preset ultrafast -c:a aac \"" + input + "\"");
+        string name = "av1-software-smoke.mp4";
+        string output = Path.Combine(dir, "videos", name);
+        if (File.Exists(output)) File.Delete(output);
+        var clips = new ObservableCollection<VideoClip> { FastClip(input, name, 0, 0.8, false) };
+        clips[0].Length = TimeSpan.FromSeconds(0.8);
+        var path = Path.Combine(Environment.CurrentDirectory, "av1-export-test", "export-presets.json");
+        var manager = OpenPresetManager(clips, path);
+        manager.Height = 650;
+        manager.Show();
+        ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+        ((ComboBox)manager.FindName("comboBoxFileSizeMax")).Text = "1";
+        ((ComboBox)manager.FindName("codecPicker")).SelectedIndex = 2;
+        var probe = (TextBlock)manager.FindName("hardwareStatus");
+        WaitForDispatcher(() => !probe.Text.StartsWith("Checking", StringComparison.Ordinal), "codec availability probes");
+        var options = (ComboBox)manager.FindName("h264EncoderPicker");
+        if (ReadId(options.SelectedItem) != "libaom-av1" || !ReadReady(options.SelectedItem) ||
+            ((CheckBox)manager.FindName("checkBoxFastExport")).IsEnabled)
+            throw new Exception("AV1 software availability or Fast eligibility was not reflected: " + (options.SelectedItem == null ? "no encoder" : ReadId(options.SelectedItem) + " / " + ReadReady(options.SelectedItem) + " / " + options.SelectedItem.GetType().GetProperty("Detail").GetValue(options.SelectedItem, null)) + " / Fast enabled: " + ((CheckBox)manager.FindName("checkBoxFastExport")).IsEnabled);
+        if (!((TextBlock)manager.FindName("effectiveSettings")).Text.Contains("may not decode this codec"))
+            throw new Exception("AV1 compatibility warning was not visible.");
+        CapturePresetWindow(manager, "jvt-issue-60.png");
+        var state = (TextBlock)manager.FindName("presetStatus");
+        RunQuickCommand(manager, (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command,
+            () => File.Exists(output) && state.Text.Contains("output(s) saved"));
+        if (new FileInfo(output).Length > 1048576L) throw new Exception("AV1 export exceeded the cap.");
+        RunFfmpeg(ffmpeg, "-c:v libaom-av1 -i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
+        manager.Close();
+        Console.WriteLine("AV1 capability probe, 10-bit HEVC input, capped MP4 export and real A/V decode passed.");
+    }
+
     private static void TestPresetUi(string dir, string sample)
     {
         string path = Path.Combine(Environment.CurrentDirectory, "test-config", "export-presets.json");
@@ -544,6 +583,8 @@ internal static class WindowsFFmpegSmoke
             ((ComboBox)manager.FindName("comboBoxFileSizeMax")).Text != "1" ||
             ((ComboBox)manager.FindName("codecPicker")).SelectedIndex != 1)
             throw new Exception("Active preset and edits did not persist.");
+        WaitForDispatcher(() => !((TextBlock)manager.FindName("hardwareStatus")).Text.StartsWith("Checking", StringComparison.Ordinal),
+            "HEVC software encoding probe");
         if (ShortcutCommand(Key.Enter, ModifierKeys.Control, null) != "QuickExport")
             throw new Exception("Ctrl+Enter is not bound to quick export.");
         var command = (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command;
@@ -2792,14 +2833,12 @@ internal static class WindowsFFmpegSmoke
             File.WriteAllLines(config, new[] { "JVT-workspace-1", "separate", "visible", "visible", "250", "155" });
         var main = LayoutWindow(config);
         typeof(MainWindow).GetProperty("InitialRecording", members).SetValue(main, sample, null);
-        var player = (Unosquare.FFME.MediaElement)main.FindName("ffmePlayer");
         var queue = (IList)typeof(MainWindow).GetField("videoClips", members).GetValue(main);
         var add = (Button)main.FindName("buttonClipAdd");
         ClipsManager manager = null;
-        main.Show();
         try
         {
-            WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "shortcut workspace playback");
+            ShowFixtureSource(main, unified ? "unified shortcut workspace" : "legacy shortcut workspace");
             main.Activate();
             add.Focus();
             RaiseShortcut(add, Key.F7);
@@ -2820,7 +2859,7 @@ internal static class WindowsFFmpegSmoke
         finally
         {
             if (manager != null) manager.Close();
-            main.Close();
+            CloseFixtureSource(main);
         }
     }
 

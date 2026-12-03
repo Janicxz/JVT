@@ -245,3 +245,7 @@ Duplicate, reserved, and unsupported bindings are flagged before saving. Text fi
 In export settings, enable **Quality-based encoding** instead of targeting a fixed bitrate. Lower values usually preserve more detail and produce larger files. The number means CRF for libx264/libx265, CQ for NVENC, QP for AMF, or ICQ for Quick Sync. These scales are not equivalent, and CPU retries use the value as CRF. JVT tests hardware quality mode before using it.
 
 A nonzero maximum size takes priority: JVT switches to its bounded bitrate retries and verifies the actual output size. Compatible Fast stream copies retain source quality; the chosen rate control only applies if encoding is required.
+
+### HEVC and AV1 exports
+
+H.264 remains the default for broad playback compatibility. In export settings, HEVC and AV1 can now use a validated NVIDIA, AMD or Intel encoder when available, or their software encoder. JVT performs short MP4 test encodes; a listed encoder may still fail with a particular source or resolution. **Retry on CPU if hardware fails** retries with the same codec, not H.264. The verified size limit applies to all supported codecs. Current outputs are MP4; H.264 is the only Fast stream-copy option. Older players, including the current JVT preview runtime, may be unable to play some HEVC and AV1 recordings.

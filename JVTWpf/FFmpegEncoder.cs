@@ -352,16 +352,16 @@ namespace JVTWpf
         private ExportResult WithEncoder(bool hardware, string reason, Func<string, ExportResult> export)
         {
             string mode = reason == null ? "Accurate" : "Accurate · " + reason;
-            string cpu = "-c:v " + SoftwareCodec + " -preset medium ";
+            string cpu = "-c:v " + SoftwareCodec + " " + H264EncoderProbe.EncoderOptions(SoftwareCodec);
             if (!hardware)
                 return export(cpu).WithMode(mode + " · " + (EncoderNotice ??
-                    (SoftwareCodec == "libx265" ? "Software (libx265)" : H264EncoderProbe.Label(H264EncoderProbe.Cpu))));
-            if (!H264EncoderProbe.IsKnown(HardwareCodec) || HardwareCodec == H264EncoderProbe.Cpu)
+                    H264EncoderProbe.Label(SoftwareCodec)));
+            if (!H264EncoderProbe.IsHardware(HardwareCodec))
                 throw new InvalidOperationException("The selected hardware encoder is not supported.");
             string label = H264EncoderProbe.Label(HardwareCodec);
             try
             {
-                return export("-c:v " + HardwareCodec + " -pix_fmt " + H264EncoderProbe.PixelFormat(HardwareCodec) + " ")
+                return export("-c:v " + HardwareCodec + " " + H264EncoderProbe.EncoderOptions(HardwareCodec))
                     .WithMode(mode + " · " + label);
             }
             catch (FfmpegProcessException ex)
@@ -392,7 +392,8 @@ namespace JVTWpf
             switch (codec)
             {
                 case "libx264":
-                case "libx265": return "-crf " + q;
+                case "libx265":
+                case "libaom-av1": return "-crf " + q;
                 case "h264_nvenc": return "-rc vbr -cq " + q + " -b:v 0";
                 case "h264_amf": return "-rc cqp -qp_i " + q + " -qp_p " + q + " -qp_b " + q;
                 case "h264_qsv": return "-global_quality " + q;

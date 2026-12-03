@@ -265,7 +265,7 @@ namespace JVTWpf
         {
             var preset = ReadCurrentPreset();
             string notice;
-            string hardware = ResolveH264(preset, out notice);
+            string hardware = ResolveEncoder(preset, out notice);
             return new RenderedPreview(PreviewSelection(cut), preset, hardware, cpuReady && retryH264OnCpu.IsChecked == true,
                 notice, from, length, cut);
         }

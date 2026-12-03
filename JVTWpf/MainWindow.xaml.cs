@@ -132,6 +132,10 @@ namespace JVTWpf
 */
             ffmePlayer.MediaOpening += FfmePlayer_MediaOpening;
             ffmePlayer.MediaReady += FfmePlayer_MediaReady;
+            ffmePlayer.MediaFailed += (source, failure) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!closing) recordingStatus.Text = UiText.Get("Preview could not open this recording. The older playback runtime may not support its codec.");
+            }));
             ffmePlayer.PositionChanged += FfmePlayer_PositionChanged;
             buttonPauseToggle.Click += ButtonPauseToggle_Click;
             this.Drop += MainWindow_Drop;

@@ -84,7 +84,7 @@ namespace JVTWpf
             var plan = ExportPlan.Create(clips, null, folder, DateTime.Now, null, true);
             var encoder = new FFmpegEncoder(clips)
             {
-                SoftwareCodec = preset.Codec == "HEVC" ? "libx265" : "libx264",
+                SoftwareCodec = H264EncoderProbe.Software(preset.Codec),
                 Quality = preset.LimitMiB == 0 ? preset.Quality : null,
                 HardwareCodec = hardware,
                 RetryOnCpu = retryOnCpu,
