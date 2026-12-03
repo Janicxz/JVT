@@ -7,14 +7,16 @@
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
         Title="Clip Manager" Height="510" Width="880" MinWidth="740" MinHeight="395">
-    <Grid Margin="12">
+    <Grid x:Name="managerRoot" Margin="12">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <DockPanel Background="#F3F4F6" LastChildFill="True">
+        <DockPanel x:Name="queuePanel" Background="#F3F4F6" LastChildFill="True">
             <DockPanel x:Name="historyBar" DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
                 <Button x:Name="undoQueueButton" Content="Undo" Padding="10,4" Margin="0,0,6,0"/>
                 <Button x:Name="redoQueueButton" Content="Redo" Padding="10,4" Margin="0,0,12,0"/>
                 <Button x:Name="moveClipUpButton" Content="Move up" Padding="8,4" Margin="0,0,6,0"/>
                 <Button x:Name="moveClipDownButton" Content="Move down" Padding="8,4" Margin="0,0,10,0"/>
+                <Button x:Name="removeWorkspaceClip" Content="Remove" Visibility="Collapsed" Padding="8,4" Margin="0,0,8,0"/>
+                <TextBlock x:Name="workspaceQueueTitle" DockPanel.Dock="Right" FontWeight="SemiBold" Visibility="Collapsed" Margin="8,0" VerticalAlignment="Center"/>
                 <TextBlock x:Name="queueHistoryStatus" Foreground="#475569" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"/>
             </DockPanel>
@@ -37,9 +39,9 @@
                     <DataGridCheckBoxColumn x:Name="Encode" Binding="{Binding Encode}" Header="Encode"/>
                     <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume, ValidatesOnExceptions=True}" Header="Volume (0-250)"/>
                     <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="Legacy combine"/>
-                    <DataGridTextColumn Header="Effects" Binding="{Binding EffectsSummary}" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Crop" Binding="{Binding CropSummary}" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Audio mix" Binding="{Binding AudioMixSummary}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="EffectsColumn" Header="Effects" Binding="{Binding EffectsSummary}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="CropColumn" Header="Crop" Binding="{Binding CropSummary}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="AudioMixColumn" Header="Audio mix" Binding="{Binding AudioMixSummary}" IsReadOnly="True"/>
                     <DataGridCheckBoxColumn x:Name="MergeClips" Binding="{Binding Merge}" Header="Merge to single file"/>
                     <DataGridTextColumn x:Name="Filename" Binding="{Binding OutputName}" Header="Filename"/>
                     <DataGridTextColumn x:Name="ClipLength" Binding="{Binding Length}" Header="Length" IsReadOnly="True"/>
@@ -49,22 +51,26 @@
                 </DataGrid.Columns>
             </DataGrid>
         </DockPanel>
-        <Border Grid.Row="1" Background="#F3F5F8" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Margin="0,10,0,0" Padding="12">
+        <Border x:Name="exportPanel" Grid.Row="1" Background="#F3F5F8" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Margin="0,10,0,0" Padding="12">
             <StackPanel>
-                <WrapPanel Orientation="Horizontal">
+                <WrapPanel x:Name="exportToolbar" Orientation="Horizontal">
                     <TextBlock Text="Export preset" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <ComboBox x:Name="presetPicker" Width="170" Margin="0,0,8,0"/>
                     <Button x:Name="savePresetButton" Content="Save preset" Padding="10,3" Margin="0,0,12,0"/>
+                    <ToggleButton x:Name="exportSettingsToggle" Content="Settings…" Visibility="Collapsed" Padding="10,3" Margin="0,0,8,0"/>
+                    <WrapPanel x:Name="clipTools">
                     <Button x:Name="audioMixerButton" Content="Audio mixer…" Padding="10,3" Margin="0,0,8,0"
                             IsEnabled="False" ToolTip="Mix the selected clip's audio tracks."/>
                     <Button x:Name="cropClipButton" Content="Crop…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     <Button x:Name="effectsClipButton" Content="Effects…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     <Button x:Name="animationClipButton" Content="GIF / WebP…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
+                    </WrapPanel>
                     <Button x:Name="sequencePreviewButton" Content="Sequence preview…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="outputNamingButton" Content="Output names…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="exportQueueButton" Content="Export queue…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="buttonClearClips" Content="Clear clips" Padding="10,3"/>
                 </WrapPanel>
+                <StackPanel x:Name="exportOptions">
                 <WrapPanel Margin="0,9,0,0">
                     <StackPanel Margin="0,0,9,0"><TextBlock Text="Resolution"/><ComboBox x:Name="comboBoxResolution" Width="100" IsEditable="True"><ComboBoxItem Content="1920x1080"/><ComboBoxItem Content="1280x720"/></ComboBox></StackPanel>
                     <StackPanel Margin="0,0,9,0"><TextBlock Text="FPS"/><ComboBox x:Name="comboBoxFPS" Width="50" IsEditable="True"><ComboBoxItem Content="60"/><ComboBoxItem Content="30"/></ComboBox></StackPanel>
@@ -83,6 +89,7 @@
                     <TextBlock x:Name="hardwareStatus" Text="Checking available encoders…" TextWrapping="Wrap"
                                VerticalAlignment="Center" Foreground="#475569"/>
                 </DockPanel>
+                </StackPanel>
                 <TextBlock x:Name="effectiveSettings" Margin="0,9,0,0" TextWrapping="Wrap" Foreground="#334155"/>
                 <DockPanel Margin="0,10,0,0" LastChildFill="True">
                     <Button x:Name="buttonEncode" Content="Export…" DockPanel.Dock="Right" Padding="12,4" Margin="8,0,0,0"/>

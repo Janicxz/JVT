@@ -1,0 +1,334 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+
+namespace JVTWpf
+{
+    internal sealed class WorkspaceLayout
+    {
+        internal bool Unified = true;
+        internal bool InspectorVisible = true;
+        internal bool QueueVisible = true;
+        internal bool DetailedQueue;
+        internal double InspectorWidth = 250;
+        internal double QueueHeight = 155;
+
+        internal static WorkspaceLayout Load(string path)
+        {
+            var result = new WorkspaceLayout();
+            try
+            {
+                var lines = File.ReadAllLines(path);
+                if ((lines.Length != 6 && lines.Length != 7) || lines[0] != "JVT-workspace-1") return result;
+                result.Unified = lines[1] != "separate";
+                result.InspectorVisible = lines[2] != "hidden";
+                result.QueueVisible = lines[3] != "hidden";
+                result.InspectorWidth = ReadSize(lines[4], 250, 190, 400);
+                result.QueueHeight = ReadSize(lines[5], 155, 94, 420);
+                result.DetailedQueue = lines.Length == 7 && lines[6] == "detailed";
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            return result;
+        }
+
+        private static double ReadSize(string value, double fallback, double min, double max)
+        {
+            double size;
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out size)
+                || double.IsNaN(size) || double.IsInfinity(size)) return fallback;
+            return Math.Max(min, Math.Min(max, size));
+        }
+
+        internal void Save(string path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllLines(temporary, new[] { "JVT-workspace-1", Unified ? "unified" : "separate",
+                    InspectorVisible ? "visible" : "hidden", QueueVisible ? "visible" : "hidden",
+                    InspectorWidth.ToString(CultureInfo.InvariantCulture), QueueHeight.ToString(CultureInfo.InvariantCulture), DetailedQueue ? "detailed" : "compact" });
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
+        }
+    }
+
+    public partial class MainWindow
+    {
+        private WorkspaceLayout workspaceLayout;
+        private string workspaceSettingsPath;
+        private SequencePreviewWindow dockedSequence;
+        private StackPanel workspaceClipTools;
+        private Border workspaceInspector;
+        private double? separateWidth, separateHeight, unifiedWidth, unifiedHeight;
+        private bool switchingPreview;
+        private Task sequenceRelease = Task.CompletedTask;
+
+        private void InitializeWorkspace(string settingsPath)
+        {
+            workspaceSettingsPath = settingsPath ?? Path.Combine(AppPaths.Settings, "workspace.txt");
+            workspaceLayout = WorkspaceLayout.Load(workspaceSettingsPath);
+            separateWidth = Width;
+            separateHeight = Height;
+            unifiedWidth = 1200;
+            unifiedHeight = 740;
+
+            workspaceClipTools = new StackPanel();
+            var inspector = new StackPanel { Margin = new Thickness(12, 9, 12, 8) };
+            inspector.Children.Add(new TextBlock { Text = "Clip inspector", FontSize = 17, FontWeight = FontWeights.SemiBold });
+            var selection = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 8) };
+            selection.SetBinding(TextBlock.TextProperty, new Binding("OutputName")
+            { TargetNullValue = "Select a clip in the queue.", FallbackValue = "Select a clip in the queue." });
+            inspector.Children.Add(selection);
+            foreach (var field in new[] { new[] { "In", "Start" }, new[] { "Out", "End" }, new[] { "Duration", "Length" },
+                new[] { "Crop", "CropSummary" }, new[] { "Effects", "EffectsSummary" }, new[] { "Audio", "AudioMixSummary" } })
+            {
+                var line = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) };
+                line.SetBinding(TextBlock.TextProperty, new Binding(field[1]) { StringFormat = field[0] + "  {0}", FallbackValue = "" });
+                inspector.Children.Add(line);
+            }
+            workspaceClipTools.Margin = new Thickness(0, 10, 0, 0);
+            inspector.Children.Add(workspaceClipTools);
+            workspaceInspector = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(243, 245, 248)),
+                Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = inspector }
+            };
+            inspectorHost.Content = workspaceInspector;
+
+            openRecordingMenu.Click += (s, e) =>
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog { Title = "Open recording",
+                    Filter = "Video files|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.m4v;*.wmv;*.flv;*.ts|All files|*.*" };
+                if (picker.ShowDialog(this) == true) { ShowSourcePreview(); loadVideo(picker.FileName); }
+            };
+            unifiedLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(true, true);
+            separateLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(false, true);
+            sourceTab.Checked += (s, e) => ShowSourcePreview();
+            sequenceTab.Checked += (s, e) => ShowDockedSequence();
+            toggleInspectorMenu.Click += (s, e) =>
+            {
+                workspaceLayout.InspectorVisible = toggleInspectorMenu.IsChecked;
+                ApplyWorkspaceGeometry();
+                SaveWorkspaceLayout();
+            };
+            toggleQueueMenu.Click += (s, e) =>
+            {
+                workspaceLayout.QueueVisible = toggleQueueMenu.IsChecked;
+                ApplyWorkspaceGeometry();
+                SaveWorkspaceLayout();
+            };
+            detailedQueueMenu.Click += (s, e) =>
+            {
+                if (!CommitQueueEdit())
+                {
+                    UpdateWorkspaceMenu();
+                    return;
+                }
+                workspaceLayout.DetailedQueue = detailedQueueMenu.IsChecked;
+                managerWindow?.SetCompactColumns(!workspaceLayout.DetailedQueue);
+                SaveWorkspaceLayout();
+            };
+            resetWorkspaceMenu.Click += (s, e) =>
+            {
+                workspaceLayout.InspectorWidth = 250;
+                workspaceLayout.QueueHeight = 155;
+                workspaceLayout.InspectorVisible = workspaceLayout.QueueVisible = true;
+                ApplyWorkspaceGeometry();
+                SaveWorkspaceLayout();
+            };
+            inspectorSplitter.DragCompleted += (s, e) =>
+            {
+                workspaceLayout.InspectorWidth = Math.Max(190, Math.Min(400, inspectorColumn.ActualWidth));
+                SaveWorkspaceLayout();
+            };
+            queueSplitter.DragCompleted += (s, e) =>
+            {
+                workspaceLayout.QueueHeight = Math.Max(94, Math.Min(420, queueRow.ActualHeight));
+                SaveWorkspaceLayout();
+            };
+
+            // Instantiate only the wanted host. The source FFME control never moves.
+            if (workspaceLayout.Unified)
+            {
+                ResizeWorkspaceWindow(true);
+                EnsureWorkspaceManager();
+            }
+            ApplyWorkspaceGeometry();
+        }
+
+        private void EnsureWorkspaceManager()
+        {
+            if (managerWindow == null) CreateWorkspaceManager();
+            managerWindow.DockIn(this, queueHost, exportHost, workspaceClipTools);
+            managerWindow.ShowDockedSequence = ShowDockedSequence;
+            managerWindow.SetCompactColumns(!workspaceLayout.DetailedQueue);
+            workspaceInspector.SetBinding(FrameworkElement.DataContextProperty,
+                new Binding("SelectedItem") { Source = managerWindow.dataGridClips });
+        }
+
+        private bool RequestWorkspaceLayout(bool unified, bool persist)
+        {
+            if (workspaceLayout.Unified == unified)
+            {
+                UpdateWorkspaceMenu();
+                return true;
+            }
+            if (ExportQueue.Shared.HasWork || (managerWindow != null &&
+                (managerWindow.IsExporting || !managerWindow.CanChangeHost)) || dockedSequence != null || !sequenceRelease.IsCompleted)
+            {
+                const string message = "Finish exports or return from the open clip tool or sequence preview, then switch layouts.";
+                workspaceStatus.Text = message;
+                sessionStatus.Text = message;
+                if (persist) MessageBox.Show(this, message, "Workspace layout", MessageBoxButton.OK, MessageBoxImage.Information);
+                UpdateWorkspaceMenu();
+                return false;
+            }
+            if (!CommitQueueEdit())
+            {
+                UpdateWorkspaceMenu();
+                return false;
+            }
+
+            ResizeWorkspaceWindow(unified);
+            workspaceLayout.Unified = unified;
+            if (unified) EnsureWorkspaceManager();
+            else if (managerWindow != null)
+            {
+                BindingOperations.ClearBinding(workspaceInspector, FrameworkElement.DataContextProperty);
+                managerWindow.ReleaseDock();
+                managerWindow.Show();
+                Activate();
+            }
+            ApplyWorkspaceGeometry();
+            workspaceStatus.Text = "";
+            if (persist) SaveWorkspaceLayout();
+            return true;
+        }
+
+        private void ResizeWorkspaceWindow(bool unified)
+        {
+            if (unified) { separateWidth = Width; separateHeight = Height; }
+            else { unifiedWidth = Width; unifiedHeight = Height; }
+            var work = SystemParameters.WorkArea;
+            MinHeight = unified ? Math.Min(590, work.Height) : 250;
+            Width = Math.Min(work.Width, (unified ? unifiedWidth : separateWidth) ?? 900);
+            Height = Math.Min(work.Height, (unified ? unifiedHeight : separateHeight) ?? 565);
+        }
+
+        private void UpdateWorkspaceMinimums()
+        {
+            if (workspaceLayout == null) return;
+            MinHeight = workspaceLayout.Unified ? Math.Min(SystemParameters.WorkArea.Height, visualTimelineToggle.IsChecked == true ? 650 : 590)
+                : visualTimelineToggle.IsChecked == true ? 430 : 250;
+        }
+
+        private void ApplyWorkspaceGeometry()
+        {
+            bool unified = workspaceLayout.Unified;
+            bool inspector = unified && workspaceLayout.InspectorVisible;
+            bool queue = unified && workspaceLayout.QueueVisible;
+            previewTabs.Visibility = unified ? Visibility.Visible : Visibility.Collapsed;
+            inspectorHost.Visibility = inspectorSplitter.Visibility = inspector ? Visibility.Visible : Visibility.Collapsed;
+            queueHost.Visibility = queueSplitter.Visibility = queue ? Visibility.Visible : Visibility.Collapsed;
+            exportHost.Visibility = unified ? Visibility.Visible : Visibility.Collapsed;
+            inspectorColumn.MinWidth = inspector ? 190 : 0;
+            inspectorColumn.MaxWidth = inspector ? 400 : double.PositiveInfinity;
+            inspectorColumn.Width = new GridLength(inspector ? workspaceLayout.InspectorWidth : 0);
+            inspectorDividerColumn.Width = new GridLength(inspector ? 6 : 0);
+            previewRow.MinHeight = unified ? 262 : 0;
+            queueRow.MinHeight = queue ? 94 : 0;
+            queueRow.MaxHeight = queue ? Math.Min(420, Math.Max(110, SystemParameters.WorkArea.Height * 0.39)) : double.PositiveInfinity;
+            queueRow.Height = new GridLength(queue ? workspaceLayout.QueueHeight : 0);
+            queueDividerRow.Height = new GridLength(queue ? 6 : 0);
+            buttonEncode.Content = unified ? "Queue" : "Encode";
+            UpdateWorkspaceMinimums();
+            UpdateWorkspaceMenu();
+        }
+
+        private void UpdateWorkspaceMenu()
+        {
+            unifiedLayoutMenu.IsChecked = workspaceLayout.Unified;
+            separateLayoutMenu.IsChecked = !workspaceLayout.Unified;
+            resetWorkspaceMenu.IsEnabled = toggleInspectorMenu.IsEnabled = toggleQueueMenu.IsEnabled = workspaceLayout.Unified;
+            toggleInspectorMenu.IsChecked = workspaceLayout.InspectorVisible;
+            toggleQueueMenu.IsChecked = workspaceLayout.QueueVisible;
+            detailedQueueMenu.IsEnabled = workspaceLayout.Unified;
+            detailedQueueMenu.IsChecked = workspaceLayout.DetailedQueue;
+        }
+
+        private void SaveWorkspaceLayout()
+        {
+            try { workspaceLayout.Save(workspaceSettingsPath); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                workspaceStatus.Text = sessionStatus.Text = "Couldn't save the workspace layout: " + ex.Message;
+            }
+        }
+
+        private void ShowDockedSequence()
+        {
+            if (switchingPreview || dockedSequence != null || !workspaceLayout.Unified) return;
+            if (!sequenceRelease.IsCompleted)
+            {
+                sourceTab.IsChecked = true;
+                workspaceStatus.Text = "Finishing the previous preview. Try Sequence preview again in a moment.";
+                return;
+            }
+            if (videoClips.Count == 0 || !CommitQueueEdit())
+            {
+                sourceTab.IsChecked = true;
+                workspaceStatus.Text = "Add a clip to preview a sequence.";
+                return;
+            }
+            if (ffmePlayer.IsOpen) ffmePlayer.Pause();
+            dockedSequence = new SequencePreviewWindow(videoClips);
+            sequenceHost.Content = dockedSequence.TakeContentForDock();
+            sourcePanel.Visibility = Visibility.Hidden;
+            sequenceHost.Visibility = Visibility.Visible;
+            sequenceTab.IsChecked = true;
+            workspaceStatus.Text = "";
+        }
+
+        private void ShowSourcePreview()
+        {
+            if (switchingPreview || dockedSequence == null) return;
+            switchingPreview = true;
+            try
+            {
+                // Keep the sequence surface attached until the native player has stopped.
+                var sequence = dockedSequence;
+                dockedSequence = null;
+                sequenceRelease = ReleaseSequenceAsync(sequence);
+                sequenceHost.Visibility = Visibility.Collapsed;
+                sourcePanel.Visibility = Visibility.Visible;
+                sourceTab.IsChecked = true;
+            }
+            finally { switchingPreview = false; }
+        }
+
+        private async Task ReleaseSequenceAsync(SequencePreviewWindow sequence)
+        {
+            try { await sequence.StopPlayback().ConfigureAwait(false); }
+            finally
+            {
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        sequence.Close();
+                        sequenceHost.Content = null;
+                    }).Task.ConfigureAwait(false);
+            }
+        }
+    }
+}

@@ -101,6 +101,16 @@ namespace JVTWpf
             Rebuild();
         }
 
+        // A live FFME surface stays in its original host. Dock this content before
+        // the Window has ever been shown, and close its playback before removing it.
+        internal FrameworkElement TakeContentForDock()
+        {
+            var root = (FrameworkElement)Content;
+            Content = null;
+            root.PreviewKeyDown += OnPreviewKeyDown;
+            return root;
+        }
+
         internal static string Clock(TimeSpan time)
         {
             return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00}.{2:00}", (long)time.TotalMinutes,
@@ -505,7 +515,19 @@ namespace JVTWpf
             }).Task;
         }
 
+        private Task closingPlayback;
+
+        internal Task StopPlayback()
+        {
+            return closingPlayback ?? (closingPlayback = StopPlaybackCore());
+        }
+
         private async void OnClosed(object sender, EventArgs e)
+        {
+            await StopPlayback();
+        }
+
+        private async Task StopPlaybackCore()
         {
             closing = true;
             playbackTimer.Stop();

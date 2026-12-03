@@ -6,12 +6,18 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 1. Download the Windows ZIP from [Releases](https://github.com/Janicxz/JVT/releases) and extract it to a writable folder.
 2. Follow the [FFmpeg setup](#ffmpeg-setup) below, then open `JVTWpf.exe`.
-3. Drag a local video onto the player. Scrub or play to the first frame you want and select **Clip Start** (`I`). Select **Clip End** (`O`) at the end, then **Add clip** (`X`). Repeat for each clip.
-4. Select **Encode**, review the clip list and check the merge option on clips to include in a single video. Choose the output settings and select **Export…** or **Quick export**. The results window shows the actual sizes. Select a result to **Copy output path** or **Open output folder**.
+3. Drag a local video onto the player. Scrub or play to the first frame you want and select **Mark in** (`I`). Select **Mark out** (`O`) at the end, then **Add clip** (`X`). Repeat for each clip.
+4. Review the **Clip queue** and check **Merge** on the clips to include in a single video. If you use separate windows, select **Encode** to open the Clip Manager first. Choose a preset or open **Settings…**, then select **Export…** or **Quick export**. The results window shows the actual sizes. Select a result to **Copy output path** or **Open output folder**.
 
 **Max size (MiB)** applies to each output, including the merged video. Use `0` for no cap. If an export is too large, JVT retries at a lower bitrate. If it still cannot fit, JVT reports the failure and leaves any existing copy of that output intact.
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
+
+## Workspace layout
+
+JVT now opens in a single workspace. Switch between **Source preview** and **Sequence preview** above the player. Select a row in the **Clip queue** to inspect it, and use the sidebar for the audio mixer, crop, effects, and animation. The export footer keeps your preset, status, and **Quick export** visible; open **Settings…** for details.
+
+Drag the dividers to resize the queue and inspector. **View** can hide either panel, reveal the detailed queue columns, or reset the sizes. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
 
 ## Undo and redo
 
@@ -122,7 +128,7 @@ A size cap, audio edit, non-keyframe start, or incompatible streams can switch a
 
 ## Portable folder and Explorer
 
-Download **JVT-Windows-Portable.zip** from the Windows workflow artifacts or a release that includes it, then extract the entire folder somewhere writable. Keep the application files together. The included **JVT.portable** marker keeps preferences and recovery files in the local **settings** folder. Without that marker, existing installations continue to use Local AppData. Exports go to **videos** beside the executable, regardless of how JVT was started.
+Download **JVT-Windows-Portable.zip** from [Releases](https://github.com/Janicxz/JVT/releases/latest) or the Windows workflow artifacts, then extract the entire folder somewhere writable. Keep the application files together. The included **JVT.portable** marker keeps preferences and recovery files in the local **settings** folder. Without that marker, existing installations continue to use Local AppData. Exports go to **videos** beside the executable, regardless of how JVT was started.
 
 For optional per-user integration, open **Explorer…** in JVT and choose **Add / update**. On Windows 11 the video command may be under **Show more options**. It does not change the default player and requires no administrator access. Use **Remove** before deleting the folder, or **Add / update** after moving it. You can also launch a recording with \`JVTWpf.exe --open "C:\Recordings\match clip.mp4"\`.
 

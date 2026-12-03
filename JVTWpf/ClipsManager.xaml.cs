@@ -14,7 +14,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
-using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -36,6 +35,17 @@ namespace JVTWpf
         public event EventHandler OnEncodingBegin = delegate { };
         private readonly string presetPath;
         private readonly ExportPresets presets;
+        private Window dockOwner;
+        private ContentControl dockQueue;
+        private ContentControl dockExport;
+        private Panel dockTools;
+        private int clipToolsIndex;
+        private int originalFilenameIndex;
+        private bool closed;
+        internal Action ShowDockedSequence { get; set; }
+        internal bool CanChangeHost { get { return !loadingMixer && sequenceWindow == null; } }
+        private Window DialogOwner { get { return dockOwner ?? this; } }
+        private bool HostVisible { get { return dockOwner == null ? IsLoaded && IsVisible : dockOwner.IsVisible; } }
         private bool applyingPreset;
         private bool loadingMixer;
         private SequencePreviewWindow sequenceWindow;
@@ -72,7 +82,7 @@ namespace JVTWpf
             this.sessionPreset = sessionPreset;
             if (sessionPreset != null) presets.Active = sessionPreset.Name;
             TaskbarItemInfo = new System.Windows.Shell.TaskbarItemInfo();
-            Loaded += ClipsManager_Loaded;
+            managerRoot.Loaded += ClipsManager_Loaded;
             Closing += (sender, args) =>
             {
                 if (!IsExporting) return;
@@ -87,7 +97,13 @@ namespace JVTWpf
             effectsClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(true);
             audioMixerButton.Click += async (sender, args) => await ShowAudioMixerAsync();
             dataGridClips.SelectionChanged += (sender, args) => RefreshAudioMixerButton();
-            Closed += (sender, args) => { mixerLifetime.Cancel(); mixerLifetime.Dispose(); };
+            Closed += (sender, args) =>
+            {
+                closed = true;
+                ReleaseDock();
+                mixerLifetime.Cancel();
+                mixerLifetime.Dispose();
+            };
             RefreshAudioMixerButton();
             dataGridClips.AllowDrop = true;
             dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDragOverEvent, new System.Windows.DragEventHandler(RecordingDragOver), true);
@@ -100,6 +116,11 @@ namespace JVTWpf
             SequenceQueueChanged(null, null);
             dataGridContextDelete.Click += DataGridContextDelete_Click;
             buttonClearClips.Click += ButtonClearClips_Click;
+            removeWorkspaceClip.Click += DataGridContextDelete_Click;
+            dataGridClips.SelectionChanged += (sender, args) => removeWorkspaceClip.IsEnabled = dataGridClips.SelectedItem != null;
+            removeWorkspaceClip.IsEnabled = false;
+            exportSettingsToggle.Checked += (sender, args) => exportOptions.Visibility = Visibility.Visible;
+            exportSettingsToggle.Unchecked += (sender, args) => exportOptions.Visibility = Visibility.Collapsed;
             GongSolutions.Wpf.DragDrop.DragDrop.SetDropHandler(dataGridClips, new QueueDropHandler(this));
             if (editHistory == null)
                 historyBar.Visibility = Visibility.Collapsed;
@@ -155,12 +176,74 @@ namespace JVTWpf
             retryH264OnCpu.Checked += (sender, args) => SaveRetryPreference();
             retryH264OnCpu.Unchecked += (sender, args) => SaveRetryPreference();
 
-            CommandBindings.Add(new CommandBinding(QuickExportCommand,
+            var quickBinding = new CommandBinding(QuickExportCommand,
                 (sender, args) => RequestQuickExport(),
                 (sender, args) =>
-                { args.CanExecute = !loadingMixer && !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
+                { args.CanExecute = !loadingMixer && !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; });
+            // Keep the command reachable from the window and from the docked footer.
+            CommandBindings.Add(quickBinding);
+            if (exportPanel.CommandBindings.Count == 0)
+                exportPanel.CommandBindings.Add(new CommandBinding(QuickExportCommand,
+                    (sender, args) => RequestQuickExport(),
+                    (sender, args) => { args.CanExecute = !loadingMixer; args.Handled = true; }));
             InputBindings.Add(new KeyBinding(QuickExportCommand, Key.Enter, ModifierKeys.Control));
             quickExportButton.Command = QuickExportCommand;
+        }
+
+        internal void DockIn(Window owner, ContentControl queue, ContentControl footer, Panel tools)
+        {
+            if (dockOwner != null) return;
+            if (IsVisible) Hide();
+            dockOwner = owner;
+            dockQueue = queue;
+            dockExport = footer;
+            dockTools = tools;
+            Content = null;
+            managerRoot.Children.Remove(exportPanel);
+            clipToolsIndex = exportToolbar.Children.IndexOf(clipTools);
+            exportToolbar.Children.Remove(clipTools);
+            tools.Children.Add(clipTools);
+            originalFilenameIndex = Filename.DisplayIndex >= 0 ? Filename.DisplayIndex : dataGridClips.Columns.IndexOf(Filename);
+            managerRoot.Margin = new Thickness(10, 4, 10, 4);
+            exportPanel.Margin = new Thickness(10, 0, 10, 8);
+            exportPanel.Padding = new Thickness(8, 5, 8, 5);
+            exportSettingsToggle.IsChecked = false;
+            exportSettingsToggle.Visibility = Visibility.Visible;
+            exportOptions.Visibility = Visibility.Collapsed;
+            workspaceQueueTitle.Visibility = removeWorkspaceClip.Visibility = Visibility.Visible;
+            historyBar.Visibility = Visibility.Visible;
+            queue.Content = managerRoot;
+            footer.Content = exportPanel;
+        }
+
+        internal void SetCompactColumns(bool compact)
+        {
+            Visibility details = compact ? Visibility.Collapsed : Visibility.Visible;
+            Volume.Visibility = MergeAudio.Visibility = EffectsColumn.Visibility = CropColumn.Visibility = AudioMixColumn.Visibility = details;
+            Filename.Width = compact ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto;
+            MergeClips.Header = compact ? "Merge" : "Merge to single file";
+            Filename.DisplayIndex = compact ? 1 : originalFilenameIndex;
+        }
+
+        internal void ReleaseDock()
+        {
+            if (dockOwner == null) return;
+            dockQueue.Content = null;
+            dockExport.Content = null;
+            dockTools.Children.Remove(clipTools);
+            exportToolbar.Children.Insert(clipToolsIndex, clipTools);
+            managerRoot.Children.Add(exportPanel);
+            SetCompactColumns(false);
+            if (!closed) Content = managerRoot;
+            managerRoot.Margin = new Thickness(12);
+            exportPanel.Margin = new Thickness(0, 10, 0, 0);
+            exportPanel.Padding = new Thickness(12);
+            exportSettingsToggle.Visibility = workspaceQueueTitle.Visibility = removeWorkspaceClip.Visibility = Visibility.Collapsed;
+            exportOptions.Visibility = Visibility.Visible;
+            dockOwner = null;
+            dockQueue = dockExport = null;
+            dockTools = null;
+            ShowDockedSequence = null;
         }
 
         private void ApplyPreset()
@@ -214,14 +297,16 @@ namespace JVTWpf
         private void SequenceQueueChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
         {
             sequencePreviewButton.IsEnabled = videoClips.Count != 0;
+            workspaceQueueTitle.Text = "Clip queue · " + videoClips.Count;
         }
 
         private void ShowSequence()
         {
             if (!CommitClipEdit()) return;
+            if (ShowDockedSequence != null) { ShowDockedSequence(); return; }
             if (sequenceWindow != null) { sequenceWindow.Activate(); return; }
             PauseForMixer?.Invoke();
-            sequenceWindow = new SequencePreviewWindow(videoClips) { Owner = this };
+            sequenceWindow = new SequencePreviewWindow(videoClips) { Owner = DialogOwner };
             sequenceWindow.Closed += (sender, args) => sequenceWindow = null;
             sequenceWindow.Show();
         }
@@ -249,7 +334,7 @@ namespace JVTWpf
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (token.IsCancellationRequested) return;
-                    var dialog = new AnimationWindow(snapshot, webp) { Owner = this };
+                    var dialog = new AnimationWindow(snapshot, webp) { Owner = DialogOwner };
                     if (dialog.ShowDialog() != true) return;
                     var queue = ExportQueue.Shared;
                     var batch = new ExportSnapshot(snapshot, index, dialog.Result, presets.Naming);
@@ -302,14 +387,14 @@ namespace JVTWpf
                     presetStatus.Text = "";
                     if (effects)
                     {
-                        var dialog = new EffectsWindow(media, preset, snapshot) { Owner = this };
+                        var dialog = new EffectsWindow(media, preset, snapshot) { Owner = DialogOwner };
                         if (dialog.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                         clip.Effects = dialog.Result;
                         presetStatus.Text = clip.Effects == null ? "Effects removed." : "Effects applied to the selected clip.";
                     }
                     else
                     {
-                        var dialog = new CropWindow(media, preset, snapshot) { Owner = this };
+                        var dialog = new CropWindow(media, preset, snapshot) { Owner = DialogOwner };
                         if (dialog.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                         clip.Crop = dialog.Result;
                         presetStatus.Text = clip.Crop == null ? "Crop removed." : "Output crop applied to the selected clip.";
@@ -356,7 +441,7 @@ namespace JVTWpf
                     if (token.IsCancellationRequested || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                     PauseForMixer?.Invoke();
                     presetStatus.Text = "";
-                    var mixer = new AudioMixerWindow(snapshot, streams) { Owner = this };
+                    var mixer = new AudioMixerWindow(snapshot, streams) { Owner = DialogOwner };
                     if (mixer.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                     clip.CustomAudio = mixer.Result;
                     presetStatus.Text = clip.CustomAudio == null ? "Legacy audio settings restored." : "Audio mix applied to the selected clip.";
@@ -386,7 +471,7 @@ namespace JVTWpf
         private void ShowOutputNaming()
         {
             if (!CommitClipEdit()) return;
-            var dialog = new ExportNamingWindow(presets.Naming, videoClips, ExportPlan.OutputFolder) { Owner = this };
+            var dialog = new ExportNamingWindow(presets.Naming, videoClips, ExportPlan.OutputFolder) { Owner = DialogOwner };
             if (dialog.ShowDialog() != true) return;
             presets.Naming = dialog.Options;
             Persist("Output naming saved.");
@@ -615,21 +700,26 @@ namespace JVTWpf
         private void ShowExportQueue()
         {
             if (exportQueueWindow != null) { exportQueueWindow.Activate(); return; }
-            exportQueueWindow = new ExportQueueWindow(ExportQueue.Shared) { Owner = this };
+            exportQueueWindow = new ExportQueueWindow(ExportQueue.Shared) { Owner = DialogOwner };
             exportQueueWindow.Closed += (sender, args) => exportQueueWindow = null;
             exportQueueWindow.Show();
         }
 
-        private async void StartExport(bool quick)
+        internal void ExportHighlight(VideoClip clip)
+        {
+            StartExport(true, new[] { clip });
+        }
+
+        private async void StartExport(bool quick, IEnumerable<VideoClip> clips = null)
         {
             if (loadingMixer || !CommitClipEdit()) return;
             try
             {
-                var results = await ExportCurrentAsync(quick).ConfigureAwait(false);
+                var results = await ExportClipsAsync(quick, clips ?? videoClips).ConfigureAwait(false);
                 if (results.Count > 0)
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (IsLoaded && IsVisible) new ExportResultsWindow(results) { Owner = this }.Show();
+                        if (HostVisible) new ExportResultsWindow(results) { Owner = DialogOwner }.Show();
                     }).Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
@@ -639,10 +729,15 @@ namespace JVTWpf
             }
         }
 
-        internal async Task<List<ExportResult>> ExportCurrentAsync(bool quick)
+        internal Task<List<ExportResult>> ExportCurrentAsync(bool quick)
+        {
+            return ExportClipsAsync(quick, videoClips);
+        }
+
+        private async Task<List<ExportResult>> ExportClipsAsync(bool quick, IEnumerable<VideoClip> clips)
         {
             var preset = ReadCurrentPreset();
-            var exportClips = new ObservableCollection<VideoClip>(videoClips.Select(clip => clip.CopyForEditingOrExport()));
+            var exportClips = new ObservableCollection<VideoClip>(clips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
             if (enabled.Count == 0) throw new InvalidDataException("Add a clip and select it for export or merge.");
             var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));
@@ -658,7 +753,7 @@ namespace JVTWpf
             if (existing.Count > 0 && quick)
                 throw new IOException("Quick export stopped: " + Path.GetFileName(existing[0]) +
                     " already exists. Rename the clip or use Export… to approve replacement.");
-            if (existing.Count > 0 && System.Windows.MessageBox.Show(this, "Replace " + existing.Count +
+            if (existing.Count > 0 && System.Windows.MessageBox.Show(DialogOwner, "Replace " + existing.Count +
                 " existing output file(s)?", "Confirm replacement", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 throw new OperationCanceledException();
 
@@ -699,10 +794,11 @@ namespace JVTWpf
         private void OwnedJobChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
             var active = ownedJobs.FirstOrDefault(job => job.State == "Running" || job.State == "Cancelling");
-            TaskbarItemInfo.ProgressState = active != null ? System.Windows.Shell.TaskbarItemProgressState.Normal
+            var taskbar = DialogOwner.TaskbarItemInfo ?? (DialogOwner.TaskbarItemInfo = new System.Windows.Shell.TaskbarItemInfo());
+            taskbar.ProgressState = active != null ? System.Windows.Shell.TaskbarItemProgressState.Normal
                 : ownedJobs.Any(job => job.State == "Pending") ? System.Windows.Shell.TaskbarItemProgressState.Indeterminate
                 : System.Windows.Shell.TaskbarItemProgressState.None;
-            encodingProgressBar.Value = TaskbarItemInfo.ProgressValue = active?.Fraction ?? 0;
+            encodingProgressBar.Value = taskbar.ProgressValue = active?.Fraction ?? 0;
             if (active != null || ownedJobs.Any(job => job.State == "Pending"))
                 presetStatus.Text = active == null ? "Export queued." : active.State + " · " + active.Percent +
                     " · " + active.Speed + " · ETA " + active.Remaining;
@@ -710,7 +806,7 @@ namespace JVTWpf
 
         private async void ClipsManager_Loaded(object sender, RoutedEventArgs e)
         {
-            Loaded -= ClipsManager_Loaded;
+            managerRoot.Loaded -= ClipsManager_Loaded;
             RefreshDatagrid();
             string problem = null;
             try
@@ -718,7 +814,7 @@ namespace JVTWpf
                 detected = await H264EncoderProbe.DetectAsync(FFmpegRuntime.GetEncoderPath()).ConfigureAwait(false);
             }
             catch (Exception ex) { problem = ex.Message; }
-            await Dispatcher.InvokeAsync(() => ApplyDetectedEncoders(problem)).Task.ConfigureAwait(false);
+            await Dispatcher.InvokeAsync(() => { if (!closed) ApplyDetectedEncoders(problem); }).Task.ConfigureAwait(false);
         }
 
         private void ApplyDetectedEncoders(string problem)
@@ -750,7 +846,7 @@ namespace JVTWpf
             if (quickAfterProbe)
             {
                 quickAfterProbe = false;
-                if (IsLoaded && IsVisible) RequestQuickExport();
+                if (HostVisible) RequestQuickExport();
             }
         }
     }
