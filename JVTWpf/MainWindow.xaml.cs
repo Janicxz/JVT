@@ -179,8 +179,31 @@ namespace JVTWpf
                 await QueueRecordingAsync(path).ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(() => ButtonEncode_Click(null, null)).Task.ConfigureAwait(false);
             }) { Owner = this };
+            recordingBrowser.EnableBatchExport(BatchRecentRecordingsAsync);
             recordingBrowser.Closed += (sender, args) => recordingBrowser = null;
             recordingBrowser.Show();
+        }
+
+        private async Task BatchRecentRecordingsAsync(string[] paths)
+        {
+            if (paths.Length > 32) throw new InvalidOperationException(UiText.Get("Select at most 32 recordings per batch."));
+            var origin = recordingBrowser;
+            var clips = new List<VideoClip>();
+            foreach (string path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!RecentRecordings.Ready(path))
+                    throw new InvalidOperationException(UiText.Get("The recording is still being written or is no longer available."));
+                var details = await RecentRecordings.DetailsAsync(path, true, CancellationToken.None).ConfigureAwait(false);
+                if (!RecentRecordings.Ready(path))
+                    throw new InvalidOperationException(UiText.Get("The recording is still being written or is no longer available."));
+                clips.Add(RecentRecordings.BuildClip(path, details, clips.Select(item => item.OutputName)));
+            }
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (closing || recordingBrowser != origin) return Task.CompletedTask;
+                ButtonEncode_Click(null, null);
+                return managerWindow.ShowBatchAsync(clips.ToArray(), origin);
+            }).Task.Unwrap().ConfigureAwait(false);
         }
 
         private async void LoadNewestRecording(bool interactive)

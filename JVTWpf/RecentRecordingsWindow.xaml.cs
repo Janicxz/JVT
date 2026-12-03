@@ -18,6 +18,7 @@ namespace JVTWpf
         private readonly RecordingFolders settings;
         private readonly Action<string> open;
         private readonly Func<string, Task> queue;
+        private Func<string[], Task> batchExport;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private readonly List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
         private readonly DispatcherTimer debounce;
@@ -50,6 +51,23 @@ namespace JVTWpf
                 periodic.Stop();
                 DisposeWatchers();
             };
+        }
+
+        internal void EnableBatchExport(Func<string[], Task> batch)
+        {
+            batchExport = batch;
+            batchExportButton.Visibility = Visibility.Visible;
+        }
+
+        private async void BatchSelected(object sender, RoutedEventArgs e)
+        {
+            if (batchExport == null) return;
+            var selected = recordingList.SelectedItems.OfType<RecordingItem>().Select(item => item.Path).ToArray();
+            if (selected.Length == 0) return;
+            batchExportButton.IsEnabled = false;
+            try { await batchExport(selected); }
+            catch (Exception ex) { if (!closed) status.Text = UiText.Get(ex.Message); }
+            finally { if (!closed) batchExportButton.IsEnabled = true; }
         }
 
         private void UpdateFolderPicker()
@@ -180,7 +198,7 @@ namespace JVTWpf
         private void ApplyFiles(List<RecordingItem> files)
         {
             if (closed) return;
-            var selected = recordingList.SelectedItem as RecordingItem;
+            var selected = new HashSet<string>(recordingList.SelectedItems.OfType<RecordingItem>().Select(item => item.Path), StringComparer.OrdinalIgnoreCase);
             var cache = items.ToDictionary(item => item.Path, StringComparer.OrdinalIgnoreCase);
             files = files.Select(item =>
             {
@@ -192,8 +210,8 @@ namespace JVTWpf
             {
                 items = files;
                 recordingList.ItemsSource = items;
-                recordingList.SelectedItem = selected == null ? items.FirstOrDefault()
-                    : items.FirstOrDefault(item => item.Path == selected.Path) ?? items.FirstOrDefault();
+                foreach (var item in items.Where(item => selected.Contains(item.Path))) recordingList.SelectedItems.Add(item);
+                if (recordingList.SelectedItems.Count == 0) recordingList.SelectedItem = items.FirstOrDefault();
             }
             status.Text = settings.Paths.Count == 0 ? UiText.Get("Add a recording folder to get started.")
                 : items.Count == 0 ? UiText.Get("No finished recordings found. Files still being written are hidden.")

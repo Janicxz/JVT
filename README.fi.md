@@ -102,3 +102,7 @@ Vientiasetuksissa voit valita **Laatuperusteinen koodaus** kiinteän bittinopeud
 ## HEVC- ja AV1-vienti
 
 H.264 säilyy oletusvalintana jakamista varten. HEVC- ja AV1-viennissä voi käyttää testattua NVIDIA-, AMD- tai Intel-laitteistokoodainta tai ohjelmistokoodausta. Jos laitteistokoodaus epäonnistuu, sallittu varakoodaus käyttää samaa koodekkia. Tulostiedosto on MP4, ja kokoraja tarkistetaan viennin jälkeen. Vanhemmat soittimet ja nykyinen JVT:n esikatselu eivät välttämättä toista kaikkia HEVC- tai AV1-tallenteita.
+
+## Erävienti
+
+Valitse tallenteet viimeisimpien tallenteiden luettelosta ja avaa **Erävienti…**. Leikejonosta voit viedä valitun leikkeen useassa muodossa valitsemalla **Useita tiedostomuotoja…**. MP4 käyttää valittua vientiesiasetusta, ja GIF- ja WebP-animaatioilla on omat asetuksensa. Tiedostot nimetään yksilöllisesti, eikä aiempia vientejä korvata.
