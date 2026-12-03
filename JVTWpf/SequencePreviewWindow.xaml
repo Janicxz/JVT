@@ -16,7 +16,7 @@
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
             <Border Background="#101720" CornerRadius="4" Margin="0,0,12,0">
-                <ffme:MediaElement x:Name="sequencePlayer" LoadedBehavior="Manual" UnloadedBehavior="Manual" Stretch="Uniform"/>
+                <ffme:MediaElement x:Name="sequencePlayer" LoadedBehavior="Pause" UnloadedBehavior="Manual" Stretch="Uniform"/>
             </Border>
             <DockPanel Grid.Column="1">
                 <TextBlock DockPanel.Dock="Top" Text="TIMELINE · DRAG TO REORDER" FontWeight="SemiBold" Foreground="#475569" Margin="0,0,0,7"/>

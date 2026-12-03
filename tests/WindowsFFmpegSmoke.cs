@@ -703,7 +703,7 @@ internal static class WindowsFFmpegSmoke
         ClickHistoryButton(preview, "sequenceJump");
         WaitForDispatcher(() => active.Text.Contains("ranked opener"), "the first real sequence recording (" + status.Text + ")");
         WaitForDispatcher(() => player.NaturalVideoWidth == 320 && !player.IsSeeking &&
-            Math.Abs(player.Position.TotalSeconds - 0.25) <= 0.15, "the first sequence frame at the source in-point");
+            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 0.25) <= 0.15, "the first sequence frame at the source in-point");
         CapturePresetWindow(preview, "jvt-sequence-preview.png");
 
         ClickHistoryButton(preview, "sequencePlay");
@@ -715,7 +715,7 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => !player.IsPlaying, "sequence pause");
         seek.Value = 1.8;
         WaitForDispatcher(() => active.Text.Contains("second angle") && !player.IsSeeking &&
-            Math.Abs(player.Position.TotalSeconds - 1.0) < 0.15, "combined timeline seek into the second source");
+            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.0) < 0.15, "combined timeline seek into the second source");
 
         rows.SelectedIndex = 2;
         ClickHistoryButton(preview, "sequenceUp");
