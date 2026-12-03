@@ -154,6 +154,9 @@ namespace JVTWpf
             target["Bottom right"] = "Alaoikea";
             target["Cancel job"] = "Peruuta vienti";
             target["Cancel"] = "Peruuta";
+            target["Back"] = "Takaisin";
+            target["Next"] = "Seuraava";
+            target["Finish"] = "Valmis";
             target["Cancelled"] = "Peruutettu";
             target["Cancelling"] = "Peruutetaan";
             target["Cap (MiB)"] = "Kokoraja (MiB)";

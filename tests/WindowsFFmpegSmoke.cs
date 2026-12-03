@@ -3064,6 +3064,9 @@ internal static class WindowsFFmpegSmoke
         var selected = tour.GetType().GetProperty("HighlightedControl", hidden);
         var counter = (TextBlock)tour.FindName("tourCounter");
         if (!counter.Text.Contains("1")) throw new Exception("Tour did not start at the setup step.");
+        if (language == "fi" && (!object.Equals(((Button)tour.FindName("tourBack")).Content, "Takaisin") ||
+            !object.Equals(((Button)tour.FindName("tourNext")).Content, "Seuraava")))
+            throw new Exception("Tour navigation did not localize.");
         ClickHistoryButton(tour, "tourNext");
         ClickHistoryButton(tour, "tourNext");
         WaitForDispatcher(() => object.ReferenceEquals(selected.GetValue(tour, null), main.FindName("buttonClipStart")),
