@@ -20,3 +20,7 @@ The solution configuration is named `AnyCPU`, but the editor is intentionally co
 - Replace the playback folder with only newer shared DLLs. The app should show the setup error instead of opening with a broken player. Then put the original DLLs back, keep the newer standalone encoder, and retest.
 
 Windows CI also exercises capped and unlimited exports, exact byte limits, retries, preservation of an existing output, and copying the selected output path.
+
+## Research prototypes
+
+- [Hybrid H.264 trimming study](research/HYBRID-RENDER.md): fixture-only investigation; not part of the app.
