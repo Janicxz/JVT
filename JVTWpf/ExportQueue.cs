@@ -22,6 +22,9 @@ namespace JVTWpf
         private readonly string hardware;
         private readonly bool retryOnCpu;
         private readonly string notice;
+        internal string WatchFolder { get; set; }
+        internal bool WatchRemux { get; set; }
+        internal WatchEntry WatchSource { get; set; }
         private readonly DateTime queuedAt = DateTime.Now;
 
         internal ExportSnapshot(ObservableCollection<VideoClip> snapshot, ExportPreset preset,
@@ -57,6 +60,7 @@ namespace JVTWpf
         }
         internal ExportPlan Plan(IEnumerable<string> reserved, bool retry)
         {
+            if (WatchFolder != null) return WatchRules.Plan(clips.Single(), WatchFolder, reserved ?? Enumerable.Empty<string>());
             return animation != null ? ExportPlan.CreateAnimation(clips[0], clipIndex, naming,
                 ExportPlan.OutputFolder, queuedAt, reserved, animation.Extension)
                 : ExportPlan.Create(clips, naming, ExportPlan.OutputFolder, queuedAt, reserved, retry);
@@ -71,6 +75,26 @@ namespace JVTWpf
                 ApprovedOverwrites = approved, OutputPlan = plan, Cancellation = token, OutputPublished = published
             };
             encoder.OnEncodingProgress += (s, e) => progress(e);
+            if (WatchFolder != null)
+            {
+                if (!WatchRules.SafeAncestors(WatchFolder)) throw new IOException(UiText.Get("The output folder is unavailable or uses a link."));
+                Directory.CreateDirectory(WatchFolder);
+                var clip = clips.Single();
+                using (var locked = new FileStream(clip.filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (WatchSource != null && (locked.Length != WatchSource.Bytes ||
+                        File.GetLastWriteTimeUtc(clip.filePath).Ticks != WatchSource.ChangedTicks))
+                        throw new IOException(UiText.Get("The recording changed before automation could process it."));
+                    if (WatchRemux)
+                    {
+                        var result = encoder.RemuxWatchedClip(clip, plan.Clips[clip]);
+                        published(result);
+                        return new List<ExportResult> { result };
+                    }
+                    return encoder.Encode(preset.Width, preset.Height, preset.Bitrate, preset.Fps, false,
+                        preset.LimitMiB * 1048576L, false);
+                }
+            }
             if (animation != null) return encoder.EncodeAnimation(clips[0], animation, plan.Clips[clips[0]]);
             return encoder.Encode(preset.Width, preset.Height, preset.Bitrate, preset.Fps,
                 hardware != null, preset.LimitMiB * 1048576L, preset.Fast);

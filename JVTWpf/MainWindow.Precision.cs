@@ -44,8 +44,9 @@ namespace JVTWpf
             var position = ffmePlayer.ActualPosition ?? ffmePlayer.Position;
             var ended = loopWasPlaying && ffmePlayer.HasMediaEnded;
             loopWasPlaying = ffmePlayer.IsPlaying;
+            long duration = ffmePlayer.MediaInfo?.Duration.Ticks ?? 0;
             if (!ShouldLoop(loopRange.IsChecked == true, loopWasPlaying || ended, position.Ticks,
-                clip.Start.Ticks, Math.Min(clip.End.Ticks, ffmePlayer.MediaInfo.Duration.Ticks))) return;
+                clip.Start.Ticks, Math.Min(clip.End.Ticks, duration))) return;
             movingLoop = true;
             try
             {
@@ -90,7 +91,8 @@ namespace JVTWpf
         {
             ResetPrecision();
             var path = currentClip?.filePath;
-            if (closing || string.IsNullOrEmpty(path) || !mediaReadyToPlay) return;
+            long sourceDuration = ffmePlayer.MediaInfo?.Duration.Ticks ?? 0;
+            if (closing || string.IsNullOrEmpty(path) || !mediaReadyToPlay || sourceDuration <= 0) return;
             var request = new CancellationTokenSource();
             keyRequest = request;
             var token = request.Token;
@@ -104,9 +106,12 @@ namespace JVTWpf
                 }, token).ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (closing || !ReferenceEquals(keyRequest, request) || token.IsCancellationRequested) return;
-                    long duration = ffmePlayer.MediaInfo.Duration.Ticks;
-                    verifiedKeys = indexed.Where(ticks => ticks < duration).ToArray();
+                    // FFME can clear MediaInfo before the WPF window's Closing event runs.
+                    // Publish only while the same source remains open; use its captured duration.
+                    if (closing || !ffmePlayer.IsOpen || ffmePlayer.MediaInfo == null ||
+                        !string.Equals(path, currentClip?.filePath, StringComparison.OrdinalIgnoreCase) ||
+                        !ReferenceEquals(keyRequest, request) || token.IsCancellationRequested) return;
+                    verifiedKeys = indexed.Where(ticks => ticks < sourceDuration).ToArray();
                     timelineSurface.KeyTicks = verifiedKeys;
                     timelineSurface.InvalidateVisual();
                     previousKey.IsEnabled = nextKey.IsEnabled = snapKeys.IsEnabled = checkFast.IsEnabled = verifiedKeys.Length > 0;

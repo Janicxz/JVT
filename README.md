@@ -180,6 +180,14 @@ Same-size files are only candidates. **Verify duplicates** compares full SHA-256
 
 The local cache keeps up to 1,000 clips from at most 16 chosen folders plus known exports. Refresh to detect file changes. Removing a folder or hiding an index entry never deletes files. No media or library metadata leaves the computer.
 
+## Watch-folder automation
+
+Open **Automation → Watch rules…**. Choose a local input folder, enter a filename pattern such as `replay_*.mkv`, and select **Queue full recording**, **Remux to MP4**, or **Convert with preset**. Export actions require a separate output folder. Try **Dry-run preview** before enabling the rule, save it, and select **Start watching**. Watching is off by default and respects the last global setting when JVT restarts.
+
+Rules check the selected folder itself, not its subfolders. A recording must be old enough, unlocked, and unchanged on two polls. The first matching enabled rule wins; JVT skips its output folders and never overwrites existing files. Remux verifies H.264/AAC stream copying and fails rather than converting incompatible sources. Conversion uses the chosen preset and the shared export queue.
+
+**Pause watching** stops new work. **Stop and cancel automatic exports** also cancels this automation's running or queued exports without cancelling manual work. Retries are explicit in the watch log. JVT remembers source path, size and modification time to prevent repeats across restarts and pauses when the 3,000-entry protection limit is reached. Interrupted jobs are not retried automatically.
+
 ## Automatic output filenames
 
 In Clip Manager, select **Output names…** to preview both individual and merged filenames. Enable a template to use `{source}` (recording name), `{index}` (position in the queue), `{date}` (YYYY-MM-DD), `{time}` (local HHmmss), and an optional `{label}`. For example, `{source}-{label}-{index}` with the label `ranked` gives `capture-ranked-01.mp4`.
