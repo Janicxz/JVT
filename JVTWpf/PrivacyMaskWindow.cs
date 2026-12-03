@@ -30,7 +30,7 @@ namespace JVTWpf
         private bool resize;
         internal PrivacyMask[] Result { get; private set; }
 
-        internal PrivacyMaskWindow(BitmapSource bitmap, int width, int height, double duration, PrivacyMask[] previous)
+        internal PrivacyMaskWindow(BitmapSource bitmap, int width, int height, double duration, PrivacyMask[] previous, ClipTransform framing = null)
         {
             this.width = width; this.height = height; this.duration = duration;
             masks = previous.ToList();
@@ -85,7 +85,18 @@ namespace JVTWpf
             DockPanel.SetDock(scroller, Dock.Right); root.Children.Add(scroller);
 
             var picture = new Grid { Width = width, Height = height, Background = Brushes.Black, ClipToBounds = true };
-            picture.Children.Add(new Image { Source = bitmap, Stretch = Stretch.Uniform });
+            var preview = new Image { Source = bitmap, Stretch = Stretch.Uniform };
+            picture.Children.Add(preview);
+            void UpdateFraming()
+            {
+                if (framing == null || framing.IsIdentity) return;
+                var state = framing.Evaluate(time.Value);
+                double w = Math.Ceiling(width * state.Zoom / 2) * 2, h = Math.Ceiling(height * state.Zoom / 2) * 2;
+                double left = Math.Floor(Math.Max(0, Math.Min(w - width, w * state.X - width / 2d)));
+                double top = Math.Floor(Math.Max(0, Math.Min(h - height, h * state.Y - height / 2d)));
+                preview.RenderTransform = new MatrixTransform(w / width, 0, 0, h / height, -left, -top);
+            }
+            UpdateFraming();
             canvas = new Canvas { Background = Brushes.Transparent, ClipToBounds = true };
             picture.Children.Add(canvas);
             root.Children.Add(new Viewbox { Child = picture, Stretch = Stretch.Uniform });
@@ -98,7 +109,7 @@ namespace JVTWpf
             list.SelectionChanged += (s, e) => LoadSelection();
             foreach (var field in fields) field.TextChanged += (s, e) => CommitFields();
             mode.SelectionChanged += (s, e) => CommitFields();
-            time.ValueChanged += (s, e) => Draw();
+            time.ValueChanged += (s, e) => { UpdateFraming(); Draw(); };
             canvas.MouseLeftButtonDown += StartDrag;
             canvas.MouseMove += MoveDrag;
             canvas.MouseLeftButtonUp += (s, e) => EndDrag();

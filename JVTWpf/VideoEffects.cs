@@ -32,7 +32,8 @@ namespace JVTWpf
         }
 
         internal bool HasText { get { return !string.IsNullOrWhiteSpace(Text); } }
-        internal bool IsIdentity { get { return Speed == 1 && VideoIn == 0 && VideoOut == 0 && AudioIn == 0 && AudioOut == 0 && !HasText && (masks == null || masks.Length == 0); } }
+        internal bool IsIdentity { get { return Speed == 1 && VideoIn == 0 && VideoOut == 0 && AudioIn == 0 && AudioOut == 0 && !HasText && (masks == null || masks.Length == 0) && (Transform == null || Transform.IsIdentity); } }
+        [DataMember(EmitDefaultValue = false)] public ClipTransform Transform { get; set; }
 
         internal void Validate()
         {
@@ -44,6 +45,7 @@ namespace JVTWpf
                     throw new InvalidDataException(UiText.Get("Use at most eight privacy masks per clip."));
                 foreach (var mask in masks) mask.Validate();
             }
+            Transform?.Validate();
             if (!HasText) return;
             if (Text.Length > 160 || Text.Any(c => char.IsControl(c) && c != '\n') || !Positions.Contains(Position) ||
                 SizePercent < 3 || SizePercent > 20 || !(TextStart >= 0 && TextEnd > TextStart) || double.IsInfinity(TextEnd))
@@ -61,7 +63,13 @@ namespace JVTWpf
 
         internal string VideoGraph(double sourceSeconds, string geometry, int outputHeight, string titleFile)
         {
+            return VideoGraphWithCanvas(sourceSeconds, geometry, 0, outputHeight, titleFile);
+        }
+
+        internal string VideoGraphWithCanvas(double sourceSeconds, string geometry, int outputWidth, int outputHeight, string titleFile)
+        {
             var filters = new List<string> { "trim=duration=" + N(sourceSeconds), "setpts=(PTS-STARTPTS)/" + N(Speed), geometry };
+            if (Transform != null && !Transform.IsIdentity) filters.Add(Transform.Filter(outputWidth, outputHeight));
             double duration = sourceSeconds / Speed, fadeIn = VideoIn, fadeOut = VideoOut;
             FitFades(ref fadeIn, ref fadeOut, duration);
             if (fadeIn > 0) filters.Add("fade=t=in:st=0:d=" + N(fadeIn));

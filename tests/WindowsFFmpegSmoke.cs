@@ -101,6 +101,7 @@ internal static class WindowsFFmpegSmoke
             TestExportHistory(dir, sample);
             TestVideoCrop(dir, sample);
             TestPrivacyMaskOutput(dir);
+            TestClipTransformOutput(dir);
             TestClipEffects(dir);
             TestAnimatedExports(dir, sample);
             TestSequencePreview(dir, sample);
@@ -945,6 +946,105 @@ internal static class WindowsFFmpegSmoke
         if (!passed) throw new Exception("Privacy mask settings did not open.");
     }
 
+    private static void TestClipTransformOutput(string dir)
+    {
+        const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        var assembly = typeof(VideoClip).Assembly;
+        var keyType = assembly.GetType("JVTWpf.TransformKeyframe", true);
+        var transformType = assembly.GetType("JVTWpf.ClipTransform", true);
+        var fxType = assembly.GetType("JVTWpf.VideoEffects", true);
+        var keys = Array.CreateInstance(keyType, 2);
+        keys.SetValue(Activator.CreateInstance(keyType, all, null, new object[] { 0d, 2d, 0d, .5d }, null), 0);
+        keys.SetValue(Activator.CreateInstance(keyType, all, null, new object[] { 1d, 2.5d, 1d, .5d }, null), 1);
+        var transform = Activator.CreateInstance(transformType, all, null, new object[] { keys, true }, null);
+        var quarter = transformType.GetMethod("Evaluate", all).Invoke(transform, new object[] { .25d });
+        if (Math.Abs((double)keyType.GetProperty("X", all).GetValue(quarter, null) - .15625) > .00001)
+            throw new Exception("Zoom framing ease interpolation did not match the preview.");
+        var fx = Activator.CreateInstance(fxType, true);
+        fxType.GetProperty("Transform", all).SetValue(fx, transform, null);
+        if ((bool)fxType.GetProperty("IsIdentity", all).GetValue(fx, null))
+            throw new Exception("Zoom framing did not require accurate encoding.");
+        fxType.GetProperty("Speed", all).SetValue(fx, 2d, null);
+
+        string temp = Path.Combine(Path.GetTempPath(), "JVT framing " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var clip = new VideoClip { filePath = Path.Combine(temp, "recording.mp4"), OutputName = "zoom.mp4",
+                Start = TimeSpan.Zero, End = TimeSpan.FromSeconds(4), Encode = true };
+            typeof(VideoClip).GetProperty("Effects", all).SetValue(clip, fx, null);
+            var presets = assembly.GetType("JVTWpf.ExportPresets", true);
+            var defaults = presets.GetMethod("Defaults", all).Invoke(null, new object[0]);
+            var preset = ((IList)presets.GetProperty("Items", all).GetValue(defaults, null))[0];
+            var sessions = assembly.GetType("JVTWpf.EditingSession", true);
+            string settings = Path.Combine(temp, "zoom.jvt.json");
+            var editing = sessions.GetMethod("Capture", all).Invoke(null, new object[] { new[] { clip }, clip, TimeSpan.Zero, preset });
+            sessions.GetMethod("Save", all).Invoke(editing, new object[] { settings });
+            var loaded = sessions.GetMethod("Load", all).Invoke(null, new object[] { settings });
+            var savedClips = (IList)sessions.GetProperty("Clips", all).GetValue(loaded, null);
+            var reopened = (VideoClip)savedClips[0].GetType().GetMethod("ToClip", all).Invoke(savedClips[0], new object[0]);
+            var restored = typeof(VideoClip).GetProperty("Effects", all).GetValue(reopened, null);
+            var rt = fxType.GetProperty("Transform", all).GetValue(restored, null);
+            if (((Array)transformType.GetProperty("Keyframes", all).GetValue(rt, null)).Length != 2)
+                throw new Exception("Framing keyframes did not survive a saved session.");
+
+            string graph = (string)fxType.GetMethod("VideoGraphWithCanvas", all).Invoke(restored,
+                new object[] { 4d, "scale=96:160", 96, 160, null });
+            string rgb = Path.Combine(temp, "zoom.rgb");
+            RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
+                "-y -f lavfi -i color=red:s=96x160:r=20:d=4 -vf \"drawbox=x=48:y=0:w=48:h=160:color=blue:t=fill," +
+                graph + ",fps=10\" -an -c:v rawvideo -threads:v 1 -pix_fmt rgb24 -f rawvideo \"" + rgb + "\"");
+            byte[] data = File.ReadAllBytes(rgb);
+            int bytesPerFrame = 96 * 160 * 3, center = (80 * 96 + 48) * 3;
+            if (data.Length != 20 * bytesPerFrame || data[center] < 180 || data[12 * bytesPerFrame + center + 2] < 180 ||
+                data[12 * bytesPerFrame + center] > 45)
+                throw new Exception("Framing export changed output dimensions or did not pan from red to blue after speed adjustment.");
+            Console.WriteLine("Framing verified through FFmpeg: fixed portrait canvas, bounded dynamic zoom/pan, speed-adjusted timing and session reload.");
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    private static void CaptureTransformEditor(Window effects)
+    {
+        Exception error = null;
+        bool passed = false;
+        int visits = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (s, e) =>
+        {
+            Window dialog = null;
+            foreach (Window entry in Application.Current.Windows)
+                if (entry.Title == "Zoom and pan") { dialog = entry; break; }
+            visits++;
+            if (dialog == null)
+            {
+                if (visits > 80) timer.Stop();
+                return;
+            }
+            timer.Stop();
+            try
+            {
+                ((TextBox)dialog.FindName("zoomValue")).Text = "150";
+                var preview = (Slider)dialog.FindName("zoomPreviewTime");
+                preview.Value = preview.Maximum / 2;
+                ClickHistoryButton(dialog, "addTransformKey");
+                ((TextBox)dialog.FindName("zoomValue")).Text = "200";
+                if (((ListBox)dialog.FindName("transformKeys")).Items.Count != 2 ||
+                    !((Button)dialog.FindName("applyTransform")).IsEnabled)
+                    throw new Exception("Framing editor could not add a timed keyframe.");
+                CapturePresetWindow(dialog, "jvt-issue-50.png");
+                dialog.Close();
+                passed = true;
+            }
+            catch (Exception ex) { error = ex; dialog.Close(); }
+        };
+        timer.Start();
+        try { ClickHistoryButton(effects, "fxFraming"); }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+        if (!passed) throw new Exception("Framing dialog did not open.");
+    }
+
     private static void TestClipEffects(string dir)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -995,6 +1095,7 @@ internal static class WindowsFFmpegSmoke
                     Math.Abs(slider.Maximum - 1) > 0.01)
                     throw new Exception("Overlay preview or speed-adjusted timing was wrong.");
                 CapturePresetWindow(dialog, "jvt-clip-effects.png");
+                CaptureTransformEditor(dialog);
                 CapturePrivacyMaskEditor(dialog);
                 ClickHistoryButton(dialog, "fxApply");
                 if (dialog.IsVisible) throw new Exception("The effects dialog did not save its settings.");

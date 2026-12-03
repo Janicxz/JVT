@@ -27,6 +27,12 @@ Open **Effects… → Privacy masks…**. Add up to eight masks, drag each recta
 
 Masks are placed on the final clip canvas after crop, scale, padding, fades and text. The still editor shows the same rectangle geometry; blur and pixelation are schematic. Review the full exported interval, especially if the area moves. Weak blur or pixelation does not guarantee anonymization. Use **Solid** when details must be covered. Masks are saved with the session, are undoable as one effect edit and require re-encoding. An encoder missing a required filter fails instead of producing an unmasked export.
 
+## Zoom and pan a clip
+
+Open **Effects… → Zoom and pan…**. One keyframe gives fixed framing. Move the preview-time slider and use **Add at preview time** for animation. Change zoom or drag to pan on the selected keyframe; the editable center percentages refer to the picture after crop and padding. Use linear interpolation or a softer ease in/out. The first and last keyframes hold outside their time range.
+
+Keyframe times follow the output clip after the speed change. The still preview shows the framing rather than the live recording. Export keeps the canvas dimensions unchanged and applies framing before fades, text, and any privacy masks. Frame transformations are non-destructive and require re-encoding. If very high resolution and zoom exceed the render limit, reduce one of them.
+
 ## Interface language
 
 Choose **View → Language → English** or **Suomi**. JVT saves the setting and applies it the next time it opens. English is the default. Changing the interface language does not rename presets, clips, source files, or outputs.

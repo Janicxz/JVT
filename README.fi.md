@@ -34,6 +34,10 @@ Pysäytä tallenne ja valitse **Ruutu…**. Valitse alkuperäinen tai käsitelty
 
 Avaa **Tehosteet… → Tietosuojamaskit…**. Lisää ja siirrä maski, muuta sen kokoa ja valitse alku- ja loppuaika nopeuden muutoksen jälkeen. Maski kohdistuu rajauksen ja reunusten jälkeen näkyvään kuvaan. Peittävä maski sopii piilotettaville yksityiskohdille; sumennus tai pikselöinti ei takaa anonymiteettiä. Tarkista koko vientitiedosto ennen jakamista.
 
+## Zoomaus ja panorointi
+
+Avaa **Tehosteet… → Zoomaus ja panorointi…**. Yksi avainruutu säilyttää rajauksen, useammalla saat aikaan liikkeen. Avainruutujen ajat lasketaan nopeuden muutoksen jälkeen. JVT ei muuta alkuperäistä tallennetta.
+
 ## FFmpeg
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:

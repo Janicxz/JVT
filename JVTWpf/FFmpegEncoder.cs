@@ -132,7 +132,7 @@ namespace JVTWpf
                             geometry = string.Format(CultureInfo.InvariantCulture, "crop={0}:{1}:{2}:{3}:exact=1,setsar=1,",
                                 crop.Width, crop.Height, crop.X, crop.Y) + geometry;
                         string graph = (effects == null ? "trim=duration=" + VideoEffects.N(sourceSeconds) + ",setpts=PTS-STARTPTS," + geometry
-                            : effects.VideoGraph(sourceSeconds, geometry, height, title)) + ",fps=" +
+                            : effects.VideoGraphWithCanvas(sourceSeconds, geometry, width, height, title)) + ",fps=" +
                             options.Fps.ToString(CultureInfo.InvariantCulture);
                         string input = "-ss " + VideoEffects.N(clip.Start.TotalSeconds) + " -i \"" + clip.filePath + "\" ";
                         ffmpegCommandExecute(input + options.OutputCommand(graph, temporary, quality), directory);
@@ -214,7 +214,7 @@ namespace JVTWpf
                 string titleFile = effects?.HasText == true
                     ? VideoEffects.CreateTextAsset(staging, stageIndex, effects.Text) : null;
                 string videoFilter = effects == null ? "-vf " + geometry + " "
-                    : "-vf \"" + effects.VideoGraph(sourceSeconds, geometry, clip.Crop?.OutputHeight ?? videoHeight, titleFile) + "\" ";
+                    : "-vf \"" + effects.VideoGraphWithCanvas(sourceSeconds, geometry, clip.Crop?.OutputWidth ?? videoWidth, clip.Crop?.OutputHeight ?? videoHeight, titleFile) + "\" ";
 
                 string fallback = null;
                 if (fast != null)
