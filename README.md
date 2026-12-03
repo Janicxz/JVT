@@ -112,6 +112,12 @@ Use **Mix into one stereo track** for sharing and merged videos. **Keep as separ
 
 Mixer settings save with editing sessions. To inspect tracks and generate previews, put `ffprobe.exe` beside the standalone `ffmpeg.exe`.
 
+## Match clip loudness
+
+In the clip inspector or Audio mixer, choose **Analyze loudness…**. Use **Analyze queue loudness…** to measure all clips marked for export or merge. Set a target from −30 to −10 LUFS and a true-peak ceiling from −9 to −1 dBTP. Review the measured loudness, true peak, and proposed gain before applying. In the mixer, use **Apply to clip** to save both the mix and its gain. You can cancel measurement, undo applied gain, or clear it in the analyzer.
+
+JVT measures the clip range after the selected mix, audio fades, and speed effects, then applies constant gain to each output track. It leaves 1.5 dB of AAC headroom and checks the decoded clip before publishing. Quiet or peaky clips may fall short of the target instead of receiving compression. Silent or gated tracks and clips below 0.4 seconds may not yield usable measurements; separate exports support up to 16 measured tracks and merges still require a single audio output per clip. The adjustment requires re-encoding, leaves source files alone, and is saved in editing sessions. Re-analyze or clear the setting if the source, clip range, or mix changes.
+
 ## Animated GIF and WebP
 
 Select a queued clip and choose **GIF / WebP…**. Pick the format, duration (up to 12 seconds), dimensions, frame rate, quality, and whether it loops. The animation uses the clip's in-point, crop and video effects, but has no audio. WebP is available when the standalone FFmpeg build includes `libwebp_anim`.

@@ -51,6 +51,8 @@ namespace JVTWpf
         private Stream previewStream;
         private bool closing;
         internal AudioMix Result { get; private set; }
+        internal bool LoudnessChanged { get; private set; }
+        internal ClipLoudness LoudnessResult { get; private set; }
 
         internal AudioMixerWindow(VideoClip clip, AudioStream[] streams)
         {
@@ -78,6 +80,23 @@ namespace JVTWpf
                 : settings != null && settings.Keys.Any(index => !rows.Any(row => row.Stream == index))
                 ? UiText.Get("Some saved tracks are missing. Review this list before applying.")
                 : UiText.Get("Solo overrides other enabled tracks. Preview plays the first 8 seconds of this clip.");
+            mixLoudness.IsEnabled = streams.Length != 0;
+            mixLoudness.Click += (sender, args) =>
+            {
+                var mix = ReadSettings();
+                if (mix == null) return;
+                StopPreview();
+                var input = clip.CopyForEditingOrExport();
+                input.CustomAudio = mix;
+                if (LoudnessChanged) input.SetLoudness(LoudnessResult);
+                var dialog = new LoudnessWindow(new[] { input }) { Owner = this };
+                if (dialog.ShowDialog() == true && dialog.Changes.TryGetValue(input, out var adjustment))
+                {
+                    LoudnessChanged = true;
+                    LoudnessResult = adjustment;
+                    mixStatus.Text = UiText.Get("Apply the mixer to save the mix and loudness adjustment together.");
+                }
+            };
             mixPreview.Click += async (sender, args) => await PreviewAsync();
             mixStop.Click += (sender, args) => StopPreview();
             mixApply.Click += (sender, args) =>
@@ -89,10 +108,31 @@ namespace JVTWpf
                     mixStatus.Text = UiText.Get("Merged videos need one audio track. Choose Mix or turn off Merge for this clip.");
                     return;
                 }
+                if (LoudnessChanged && LoudnessResult != null)
+                {
+                    var updated = clip.CopyForEditingOrExport();
+                    updated.CustomAudio = mix;
+                    try
+                    {
+                        if (LoudnessResult.SourceKey != ClipLoudness.Key(updated))
+                        {
+                            mixStatus.Text = UiText.Get("Audio or the clip range changed. Re-analyze loudness or clear its saved adjustment.");
+                            return;
+                        }
+                    }
+                    catch (IOException ex) { mixStatus.Text = ex.Message; return; }
+                    catch (UnauthorizedAccessException ex) { mixStatus.Text = ex.Message; return; }
+                }
                 Result = mix;
                 DialogResult = true;
             };
-            mixReset.Click += (sender, args) => { Result = null; DialogResult = true; };
+            mixReset.Click += (sender, args) =>
+            {
+                Result = null;
+                LoudnessChanged = clip.Loudness != null || LoudnessChanged;
+                LoudnessResult = null;
+                DialogResult = true;
+            };
             Closed += (sender, args) =>
             {
                 closing = true;

@@ -113,6 +113,32 @@ namespace JVTWpf
             return new AudioGraph(Filters + ";" + string.Join(";", stages), Outputs, "effectout");
         }
 
+        internal AudioGraph WithFilters(Func<int, string> filter)
+        {
+            if (Outputs == 0) return this;
+            var stages = Enumerable.Range(0, Outputs).Select(i =>
+                "[" + labels + i + "]" + filter(i) + "[loudout" + i + "]");
+            return new AudioGraph(Filters + ";" + string.Join(";", stages), Outputs, "loudout");
+        }
+
+        internal string AnalysisArguments(int track)
+        {
+            var stages = Enumerable.Range(0, Outputs).Select(i => "[" + labels + i + "]" +
+                (i == track ? "loudnorm=print_format=json[measure]" : "anullsink"));
+            return " -filter_complex \"" + Filters + ";" + string.Join(";", stages) + "\" -map \"[measure]\" ";
+        }
+
+        internal static AudioGraph Legacy(AudioStream[] streams, int volume, bool merge)
+        {
+            if (streams.Length == 0) return new AudioGraph("", 0);
+            string gain = VideoEffects.N(volume / 100.0);
+            if (merge && streams.Length > 1)
+                return new AudioGraph("[0:" + streams[0].Index + "]volume=" + gain +
+                    "[a1];[0:" + streams[1].Index + "][a1]amerge=inputs=2[mixout0]", 1);
+            var primary = streams.OrderByDescending(s => s.Channels).First();
+            return new AudioGraph("[0:" + primary.Index + "]volume=" + gain + "[mixout0]", 1);
+        }
+
         internal static AudioGraph Create(AudioTrackMix[] tracks, bool separate, bool limiter)
         {
             if (tracks.Length == 0) return new AudioGraph("", 0);

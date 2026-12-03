@@ -50,6 +50,7 @@ namespace JVTWpf
         {
             if (clip.Effects != null) return "clip effects require encoding";
             if (clip.Crop != null) return "crop requires encoding";
+            if (clip.Loudness != null) return UiText.Get("loudness normalization requires encoding");
             if (clip.CustomAudio != null) return "audio mixer requires encoding";
             if (maxBytes > 0) return "size cap requires encoding";
             if (clip.MergeAudioTracks || (clip.HasAudio && clip.Volume != 100)) return "audio edits require encoding";

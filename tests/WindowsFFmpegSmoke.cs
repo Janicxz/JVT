@@ -37,6 +37,7 @@ internal static class WindowsFFmpegSmoke
             TestLocalizedWorkspace(sample);
             TestUnifiedWorkspace(sample, dir);
             TestClipRangeEdits(sample, dir);
+            TestLoudness(dir);
             var window = LegacyMainWindow();
             typeof(MainWindow).GetProperty("InitialRecording", BindingFlags.Instance | BindingFlags.NonPublic)
                 .SetValue(window, sample, null);
@@ -2075,6 +2076,157 @@ internal static class WindowsFFmpegSmoke
         }
         finally { Directory.Delete(scratch, true); }
         Console.WriteLine("FFmpeg setup verified: missing/corrupt dependencies, local file-only inspection, cancellation, real installed tool checks and WPF checklist.");
+    }
+
+    private static void TestLoudness(string dir)
+    {
+        const BindingFlags internals = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags staticInternal = BindingFlags.Static | BindingFlags.NonPublic;
+        string ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        string source = Path.Combine(Environment.CurrentDirectory, "loudness-fixture.mkv");
+        RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=160x96:r=24 -f lavfi -i sine=frequency=700:sample_rate=48000 " +
+            "-f lavfi -i sine=frequency=1000:sample_rate=48000 -f lavfi -i anullsrc=r=48000:cl=mono " +
+            "-filter_complex \"[1:a]volume=0.25[quiet];[2:a]volume=7[hot]\" " +
+            "-map 0:v:0 -map \"[quiet]\" -map \"[hot]\" -map 3:a:0 -t 3 -c:v libx264 -c:a pcm_s16le \"" + source + "\"");
+        var assembly = typeof(VideoClip).Assembly;
+        var engine = assembly.GetType("JVTWpf.ClipLoudness", true);
+        var analyze = engine.GetMethod("Analyze", staticInternal);
+        var read = engine.GetMethod("TryMeasurement", staticInternal);
+        var meter = engine.GetMethod("MeasureOutput", staticInternal);
+        var setting = typeof(VideoClip).GetProperty("Loudness", internals);
+        var clip = FastClip(source, "loudness-verified.mp4", 0.15, 2.85, false);
+        var shortClip = FastClip(source, "loudness-short.mp4", 0, 0.2, false);
+        var silence = FastClip(source, "loudness-silent.mp4", 0, 2.7, false);
+        SetLoudnessTracks(silence, false, 3);
+        SetLoudnessTracks(clip, true, 1, 2);
+        var rowsType = typeof(List<>).MakeGenericType(engine.GetNestedType("Result", BindingFlags.NonPublic));
+        var token = System.Threading.CancellationToken.None;
+        if (analyze.Invoke(null, new object[] { shortClip, -16.0, -1.0, Activator.CreateInstance(rowsType), token }) != null ||
+            analyze.Invoke(null, new object[] { silence, -16.0, -1.0, Activator.CreateInstance(rowsType), token }) != null)
+            throw new Exception("Short or silent audio unexpectedly produced gain.");
+        using (var canceled = new System.Threading.CancellationTokenSource())
+        {
+            canceled.Cancel();
+            try
+            {
+                analyze.Invoke(null, new object[] { clip, -16.0, -1.0, Activator.CreateInstance(rowsType), canceled.Token });
+                throw new Exception("Canceled analysis executed.");
+            }
+            catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+        }
+
+        using (var canceled = new System.Threading.CancellationTokenSource())
+        {
+            canceled.CancelAfter(300);
+            try
+            {
+                meter.Invoke(null, new object[] { "-re -f lavfi -i sine=frequency=500:duration=30 -af loudnorm=print_format=json", canceled.Token });
+                throw new Exception("A cancellation did not stop the running FFmpeg analysis.");
+            }
+            catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+        }
+        var combined = FastClip(source, "loudness-mixed.mp4", 0.2, 2.8, false);
+        SetLoudnessTracks(combined, false, 1, 2);
+        var mixSettings = analyze.Invoke(null, new object[] { combined, -16.0, -6.0, Activator.CreateInstance(rowsType), token });
+        if (mixSettings == null || ((double[])engine.GetProperty("Gains").GetValue(mixSettings, null)).Length != 1)
+            throw new Exception("Mixed tracks were not measured as a single output.");
+        string fixture = Path.Combine(Environment.CurrentDirectory, "loudness-session");
+        Directory.CreateDirectory(fixture);
+        var main = LayoutWindow(Path.Combine(fixture, "workspace.txt"));
+        main.Show();
+        var queue = (IList)typeof(MainWindow).GetField("videoClips", internals).GetValue(main);
+        var manager = (ClipsManager)typeof(MainWindow).GetField("managerWindow", internals).GetValue(main);
+        queue.Add(clip);
+        queue.Add(shortClip);
+        Exception error = null;
+        bool applied = false, started = false;
+        int elapsed = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (sender, args) =>
+        {
+            var dialog = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Analyze loudness");
+            if (dialog == null) return;
+            try
+            {
+                if (!started)
+                {
+                    started = true;
+                    ((TextBox)dialog.FindName("loudnessTarget")).Text = "-16";
+                    ((TextBox)dialog.FindName("loudnessCeiling")).Text = "-6";
+                    ClickHistoryButton(dialog, "runLoudness");
+                    return;
+                }
+                if (!((Button)dialog.FindName("applyLoudness")).IsEnabled)
+                {
+                    if (++elapsed < 600) return;
+                    throw new Exception("No loudness proposal appeared.");
+                }
+                var rows = (DataGrid)dialog.FindName("loudnessRows");
+                if (rows.Items.Count != 3) throw new Exception("Batch analysis did not list both separate tracks and the short clip.");
+                CapturePresetWindow(dialog, "jvt-issue-48.png");
+                timer.Stop();
+                ClickHistoryButton(dialog, "applyLoudness");
+                applied = true;
+            }
+            catch (Exception ex) { error = ex; timer.Stop(); dialog.Close(); }
+        };
+        timer.Start();
+        try { ClickHistoryButton(manager, "loudnessQueueButton"); }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+        if (!applied || setting.GetValue(clip, null) == null || setting.GetValue(shortClip, null) != null)
+            throw new Exception("Analysis changed skipped clips or did not save its proposal.");
+        var gains = (double[])engine.GetProperty("Gains").GetValue(setting.GetValue(clip, null), null);
+        if (gains.Length != 2 || gains[0] < 10 || gains[1] > -2)
+            throw new Exception("Separate track gains did not match the known quiet/near-peak fixture.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        if (setting.GetValue(clip, null) != null) throw new Exception("Batch loudness could not be undone once.");
+        ClickHistoryButton(manager, "redoQueueButton");
+        if (setting.GetValue(clip, null) == null) throw new Exception("Loudness redo lost the proposal.");
+
+        var normalized = new ObservableCollection<VideoClip> { clip };
+        var encoderType = assembly.GetType("JVTWpf.FFmpegEncoder", true);
+        var encoder = Activator.CreateInstance(encoderType, new object[] { normalized });
+        var encode = encoderType.GetMethod("Encode");
+        var output = (IList)encode.Invoke(encoder, new object[] { 160, 96, 700, 24, false, 0L, true });
+        if (output.Count != 1 || !FastMode(output[0]).Contains("loudness normalization requires encoding"))
+            throw new Exception("Export silently copied a clip with loudness adjustment.");
+        var file = (string)output[0].GetType().GetProperty("Path").GetValue(output[0], null);
+        for (int i = 0; i < 2; i++)
+        {
+            var measured = (string)meter.Invoke(null, new object[] { "-i \"" + file + "\" -map 0:a:" + i + " -af loudnorm=print_format=json", token });
+            object[] values = { measured, 0.0, 0.0 };
+            if (!(bool)read.Invoke(null, values) || (double)values[2] > -6.0 ||
+                (i == 0 && Math.Abs((double)values[1] + 16) > 2.0))
+                throw new Exception("Decoded output missed the target or violated the peak ceiling.");
+        }
+        queue.Remove(shortClip);
+        string session = Path.Combine(fixture, "normalized.jvt.json");
+        typeof(MainWindow).GetMethod("SaveSessionTo", internals).Invoke(main, new object[] { session });
+        typeof(MainWindow).GetMethod("OpenSessionFrom", internals).Invoke(main, new object[] { session });
+        queue = (IList)typeof(MainWindow).GetField("videoClips", internals).GetValue(main);
+        if (setting.GetValue(queue[0], null) == null) throw new Exception("Session did not restore loudness gain.");
+        main.Close();
+        Console.WriteLine("Loudness verified: real separate FFmpeg tracks, ceiling and decoded output, short/silent/cancel, undo and session.");
+    }
+
+    private static void SetLoudnessTracks(VideoClip clip, bool separate, params int[] indices)
+    {
+        var property = typeof(VideoClip).GetProperty("CustomAudio", BindingFlags.Instance | BindingFlags.NonPublic);
+        var mixType = property.PropertyType;
+        var trackType = typeof(VideoClip).Assembly.GetType("JVTWpf.AudioTrackMix", true);
+        var tracks = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(trackType));
+        foreach (int i in indices)
+        {
+            object row = Activator.CreateInstance(trackType, true);
+            trackType.GetProperty("Stream").SetValue(row, i, null);
+            tracks.Add(row);
+        }
+        object mix = Activator.CreateInstance(mixType, true);
+        mixType.GetProperty("Tracks").SetValue(mix, tracks, null);
+        mixType.GetProperty("Separate").SetValue(mix, separate, null);
+        property.SetValue(clip, mix, null);
     }
 
     private static MainWindow LayoutWindow(string path)
