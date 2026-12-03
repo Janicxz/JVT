@@ -37,6 +37,7 @@
                     <DataGridCheckBoxColumn x:Name="Encode" Binding="{Binding Encode}" Header="Encode"/>
                     <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume, ValidatesOnExceptions=True}" Header="Volume (0-250)"/>
                     <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="Legacy combine"/>
+                    <DataGridTextColumn Header="Effects" Binding="{Binding EffectsSummary}" IsReadOnly="True"/>
                     <DataGridTextColumn Header="Crop" Binding="{Binding CropSummary}" IsReadOnly="True"/>
                     <DataGridTextColumn Header="Audio mix" Binding="{Binding AudioMixSummary}" IsReadOnly="True"/>
                     <DataGridCheckBoxColumn x:Name="MergeClips" Binding="{Binding Merge}" Header="Merge to single file"/>
@@ -57,6 +58,7 @@
                     <Button x:Name="audioMixerButton" Content="Audio mixer…" Padding="10,3" Margin="0,0,8,0"
                             IsEnabled="False" ToolTip="Mix the selected clip's audio tracks."/>
                     <Button x:Name="cropClipButton" Content="Crop…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
+                    <Button x:Name="effectsClipButton" Content="Effects…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     <Button x:Name="sequencePreviewButton" Content="Sequence preview…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="outputNamingButton" Content="Output names…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="exportQueueButton" Content="Export queue…" Padding="10,3" Margin="0,0,8,0"/>

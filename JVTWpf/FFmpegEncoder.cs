@@ -69,7 +69,7 @@ namespace JVTWpf
             string staging = null;
             try
             {
-                if (videoClips.Any(clip => clip.Merge && !clip.Encode))
+                if (videoClips.Any(clip => (clip.Merge && !clip.Encode) || ((clip.Merge || clip.Encode) && clip.Effects?.HasText == true)))
                 {
                     staging = Path.Combine(outputFolder, ".jvt-merge-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(staging);
@@ -124,7 +124,7 @@ namespace JVTWpf
             completedSeconds = 0;
             stageIndex = 0;
             string scale = string.Format(CultureInfo.InvariantCulture,
-                "-vf scale={0}:{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1 ",
+                "scale={0}:{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1",
                 videoWidth, videoHeight);
             foreach (var clip in videoClips.Where(item => item.Encode || item.Merge))
             {
@@ -139,10 +139,22 @@ namespace JVTWpf
                 AudioGraph graph;
                 graphs.TryGetValue(clip, out graph);
                 int audioTracks = graph?.Outputs ?? (clip.HasAudio ? 1 : 0);
+                var effects = clip.Effects;
+                effects?.Validate();
+                double sourceSeconds = (clip.End - clip.Start).TotalSeconds;
+                string effectAudio = effects?.AudioFilter(sourceSeconds);
+                if (graph != null && effectAudio != null) graph = graph.WithFilter(effectAudio);
+                string geometry = clip.Crop?.Geometry() ?? scale;
+                string titleFile = effects?.HasText == true
+                    ? VideoEffects.CreateTextAsset(staging, stageIndex, effects.Text) : null;
+                string videoFilter = effects == null ? "-vf " + geometry + " "
+                    : effects.VideoFilter(sourceSeconds, geometry, clip.Crop?.OutputHeight ?? videoHeight, titleFile);
+
                 string fallback = null;
                 if (fast != null)
                 {
-                    if (clip.Crop != null) fallback = "crop requires encoding";
+                    if (effects != null) fallback = "clip effects require encoding";
+                    else if (clip.Crop != null) fallback = "crop requires encoding";
                     else if (graph != null) fallback = "audio mixer requires encoding";
                     else if (clipSizeLimit > 0) fallback = "size cap requires encoding";
                     else if (clip.MergeAudioTracks || (clip.HasAudio && clip.Volume != 100))
@@ -165,20 +177,22 @@ namespace JVTWpf
                     input += "-map 0:v:0 " + graph.Arguments;
                 else if (clip.MergeAudioTracks && clip.HasAudio)
                     input += "-filter_complex \"[0:a:0]volume=" + volume +
-                        "[a1];[0:a:1][a1]amerge=inputs=2[a]\" -map 0:v:0 -map \"[a]\" ";
-                else if (clip.HasAudio && clip.Volume != 100)
-                    input += "-filter:a \"volume=" + volume + "\" ";
+                        "[a1];[0:a:1][a1]amerge=inputs=2" + (effectAudio == null ? "" : "," + effectAudio) +
+                        "[a]\" -map 0:v:0 -map \"[a]\" ";
+                else if (clip.HasAudio && (clip.Volume != 100 || effectAudio != null))
+                    input += "-filter:a \"volume=" + volume + (effectAudio == null ? "" : "," + effectAudio) + "\" ";
                 if (graph == null && fast != null && !clip.MergeAudioTracks && clip.HasAudio)
                     input += "-map 0:v:0 -map 0:a? ";
 
-                TimeSpan duration = clip.End - clip.Start;
+                TimeSpan duration = TimeSpan.FromSeconds(ClipSeconds(clip));
                 var rendered = WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(destination, overwrite, clipSizeLimit, duration.TotalSeconds,
                     videoBitrate, audioTracks == 0 ? 0 : graph == null ? 384 : 192, Math.Max(1, audioTracks), (temporary, video, audio) =>
                     {
                         string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
                             "{0}{1}{2}{3} -r {4} {5} -t {6:c} -y \"{7}\"",
-                            input, codec, clip.Crop?.Filter() ?? scale, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary));
+                            input, codec, videoFilter, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary),
+                            titleFile == null ? null : staging);
                     }, Cancellation));
                 if (clip.Encode) Publish(results, rendered);
                 FinishStage();
@@ -215,8 +229,8 @@ namespace JVTWpf
                 for (int i = 0; i < merge.Count; i++)
                 {
                     var clip = merge[i];
-                    var duration = clip.End - clip.Start;
-                    seconds += duration.TotalSeconds;
+                    double duration = ClipSeconds(clip);
+                    seconds += duration;
                     inputs.AppendFormat("-i \"{0}\" ", renderedPaths[clip]);
                     if (normalizeMerge)
                     {
@@ -243,7 +257,7 @@ namespace JVTWpf
                     {
                         silence.AppendFormat(CultureInfo.InvariantCulture,
                             "anullsrc=r=48000:cl=stereo,atrim=duration={0:0.000000}[silence{1}];",
-                            duration.TotalSeconds, i);
+                            duration, i);
                         streams.AppendFormat("[silence{0}]", i);
                     }
                 }
@@ -297,7 +311,7 @@ namespace JVTWpf
 
         private static double ClipSeconds(VideoClip clip)
         {
-            return Math.Max(0, (clip.End - clip.Start).TotalSeconds);
+            return Math.Max(0, (clip.End - clip.Start).TotalSeconds) / (clip.Effects?.Speed ?? 1);
         }
 
         private void Publish(List<ExportResult> results, ExportResult result)
@@ -361,7 +375,9 @@ namespace JVTWpf
             }
         }
 
-        private void ffmpegCommandExecute(string command)
+        private void ffmpegCommandExecute(string command) { ffmpegCommandExecute(command, null); }
+
+        private void ffmpegCommandExecute(string command, string directory)
         {
             Cancellation.ThrowIfCancellationRequested();
             string executable = FFmpegRuntime.GetEncoderPath();
@@ -369,7 +385,7 @@ namespace JVTWpf
             {
                 var error = new StringBuilder();
                 var progress = new FfmpegProgress();
-                process.StartInfo.WorkingDirectory = Path.GetDirectoryName(executable);
+                process.StartInfo.WorkingDirectory = directory ?? Path.GetDirectoryName(executable);
                 process.StartInfo.FileName = executable;
                 process.StartInfo.Arguments = "-nostdin -nostats -progress pipe:1 " + command;
                 process.StartInfo.UseShellExecute = false;

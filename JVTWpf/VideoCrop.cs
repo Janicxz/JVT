@@ -35,10 +35,10 @@ namespace JVTWpf
                 throw new InvalidDataException("The saved crop is outside this recording. Open Crop and adjust it.");
         }
 
-        internal string Filter()
+        internal string Geometry()
         {
             return string.Format(CultureInfo.InvariantCulture,
-                "-vf crop={0}:{1}:{2}:{3}:exact=1,setsar=1,scale={4}:{5}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={4}:{5}:(ow-iw)/2:(oh-ih)/2,setsar=1 ",
+                "crop={0}:{1}:{2}:{3}:exact=1,setsar=1,scale={4}:{5}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={4}:{5}:(ow-iw)/2:(oh-ih)/2,setsar=1",
                 Width, Height, X, Y, OutputWidth, OutputHeight);
         }
 
@@ -84,6 +84,18 @@ namespace JVTWpf
             if (width < 2 || height < 2 || width > 32768 || height > 32768)
                 throw new InvalidDataException("Couldn't read the source video dimensions.");
             return Math.Abs(rotation % 180) == 90 ? new CropMedia(height, width) : new CropMedia(width, height);
+        }
+
+        internal BitmapSource CropImage(VideoCrop crop)
+        {
+            if (crop == null) return Image;
+            crop.ValidateFor(Width, Height);
+            int imageWidth = Image.PixelWidth, imageHeight = Image.PixelHeight;
+            int x = Math.Min(imageWidth - 1, (int)((long)crop.X * imageWidth / Width));
+            int y = Math.Min(imageHeight - 1, (int)((long)crop.Y * imageHeight / Height));
+            int w = Math.Min(imageWidth - x, Math.Max(1, (int)((long)crop.Width * imageWidth / Width)));
+            int h = Math.Min(imageHeight - y, Math.Max(1, (int)((long)crop.Height * imageHeight / Height)));
+            return new CroppedBitmap(Image, new Int32Rect(x, y, w, h));
         }
 
         internal static CropMedia Load(string path, TimeSpan when, CancellationToken token)

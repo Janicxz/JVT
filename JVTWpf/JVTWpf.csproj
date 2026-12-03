@@ -78,6 +78,7 @@
     <Page Include="SequencePreviewWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Page Include="ExportQueueWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Page Include="CropWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Page Include="EffectsWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Page Include="ClipsManager.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -118,6 +119,8 @@
     <Compile Include="ExportQueueWindow.xaml.cs"><DependentUpon>ExportQueueWindow.xaml</DependentUpon></Compile>
     <Compile Include="VideoCrop.cs" />
     <Compile Include="CropWindow.xaml.cs"><DependentUpon>CropWindow.xaml</DependentUpon></Compile>
+    <Compile Include="VideoEffects.cs" />
+    <Compile Include="EffectsWindow.xaml.cs"><DependentUpon>EffectsWindow.xaml</DependentUpon></Compile>
     <Compile Include="VideoClip.cs" />
     <Compile Include="ClipsManager.xaml.cs">
       <DependentUpon>ClipsManager.xaml</DependentUpon>

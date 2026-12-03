@@ -82,7 +82,8 @@ namespace JVTWpf
             };
             dataGridClips.Unloaded += DataGridClips_Unloaded;
             dataGridClips.ItemsSource = videoClips;
-            cropClipButton.Click += async (sender, args) => await ShowCropAsync();
+            cropClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(false);
+            effectsClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(true);
             audioMixerButton.Click += async (sender, args) => await ShowAudioMixerAsync();
             dataGridClips.SelectionChanged += (sender, args) => RefreshAudioMixerButton();
             Closed += (sender, args) => { mixerLifetime.Cancel(); mixerLifetime.Dispose(); };
@@ -227,10 +228,10 @@ namespace JVTWpf
         private void RefreshAudioMixerButton()
         {
             audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItem is VideoClip;
-            cropClipButton.IsEnabled = audioMixerButton.IsEnabled;
+            cropClipButton.IsEnabled = effectsClipButton.IsEnabled = audioMixerButton.IsEnabled;
         }
 
-        private async Task ShowCropAsync()
+        private async Task ShowVideoAdjustmentsAsync(bool effects)
         {
             if (loadingMixer || !CommitClipEdit()) return;
             var clip = dataGridClips.SelectedItem as VideoClip;
@@ -242,7 +243,7 @@ namespace JVTWpf
             try
             {
                 var preset = ReadCurrentPreset();
-                presetStatus.Text = "Reading crop preview…";
+                presetStatus.Text = effects ? "Reading effects preview…" : "Reading crop preview…";
                 var media = await Task.Run(() => CropMedia.Load(snapshot.filePath, snapshot.Start, token), token)
                     .ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(() =>
@@ -250,10 +251,20 @@ namespace JVTWpf
                     if (token.IsCancellationRequested || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                     PauseForMixer?.Invoke();
                     presetStatus.Text = "";
-                    var dialog = new CropWindow(media, preset, snapshot) { Owner = this };
-                    if (dialog.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
-                    clip.Crop = dialog.Result;
-                    presetStatus.Text = clip.Crop == null ? "Crop removed." : "Output crop applied to the selected clip.";
+                    if (effects)
+                    {
+                        var dialog = new EffectsWindow(media, preset, snapshot) { Owner = this };
+                        if (dialog.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
+                        clip.Effects = dialog.Result;
+                        presetStatus.Text = clip.Effects == null ? "Effects removed." : "Effects applied to the selected clip.";
+                    }
+                    else
+                    {
+                        var dialog = new CropWindow(media, preset, snapshot) { Owner = this };
+                        if (dialog.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
+                        clip.Crop = dialog.Result;
+                        presetStatus.Text = clip.Crop == null ? "Crop removed." : "Output crop applied to the selected clip.";
+                    }
                 }).Task.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
