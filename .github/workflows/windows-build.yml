@@ -52,6 +52,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          function Invoke-JvtDependencyCheck($executable, $label) {
+            Write-Host "Checking dependencies: $label"
+            $process = Start-Process $executable -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -PassThru
+            if (!$process.WaitForExit(20000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "JVT dependency check timed out: $label."
+            }
+            return $process.ExitCode
+          }
           $bin = (Resolve-Path JVTWpf/bin/Release).Path
           $app = Join-Path $bin 'JVTWpf.exe'
           $playback = Join-Path $bin 'ffmpeg/playback'
@@ -60,21 +69,24 @@ jobs:
           # Marker with the newer ABI's actual filename. The full newer build was
           # exercised against the unpatched loader on the reproduction branch.
           New-Item -ItemType File -Path (Join-Path $playback 'avcodec-63.dll') | Out-Null
-          $bad = Start-Process $app -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
-          if ($bad.ExitCode -ne 2) { throw "Invalid DLL set should exit 2, got $($bad.ExitCode)" }
+          $bad = Invoke-JvtDependencyCheck $app 'reject an incompatible playback ABI'
+          if ($bad -ne 2) { throw "Invalid DLL set should exit 2, got $bad" }
           Remove-Item (Join-Path $playback 'avcodec-63.dll')
           git restore --source 985437c2fd821df6a5a0df2450cd3c71ec0d34ba -- JVTWpf/ffmpeg
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item 'JVTWpf/ffmpeg/*.dll' $playback
-          Invoke-WebRequest 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z' -OutFile modern.7z
+          Write-Host 'Downloading pinned FFmpeg test build'
+          & curl.exe --location --fail --silent --show-error --retry 2 --retry-max-time 85 --connect-timeout 10 --max-time 40 --output modern.7z 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z'
+          if ($LASTEXITCODE) { throw "Could not download the FFmpeg test build: curl exit $LASTEXITCODE" }
+          Write-Host 'Extracting FFmpeg test build'
           & 7z x modern.7z -omodern -y | Out-Null
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $ffmpeg = Get-ChildItem modern -Filter ffmpeg.exe -Recurse | Select-Object -First 1
           if (!$ffmpeg) { throw 'Standalone encoder missing' }
           Copy-Item $ffmpeg.FullName $encode
           Copy-Item (Join-Path $ffmpeg.DirectoryName 'ffprobe.exe') $encode
-          $good = Start-Process $app -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
-          if ($good.ExitCode -ne 0) { throw "Valid installation should exit 0, got $($good.ExitCode)" }
+          $good = Invoke-JvtDependencyCheck $app 'accept the matched playback and encoder tools'
+          if ($good -ne 0) { throw "Valid installation should exit 0, got $good" }
           $sample = Join-Path $env:RUNNER_TEMP 'jvt-sample.mp4'
           & (Join-Path $encode 'ffmpeg.exe') -hide_banner -loglevel error -f lavfi -i testsrc2=s=320x240:r=24 -f lavfi -i sine=frequency=400 -t 3 -c:v libx264 -pix_fmt yuv420p -g 24 -keyint_min 24 -sc_threshold 0 -bf 0 -c:a aac -y $sample
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -86,13 +98,14 @@ jobs:
           }
           Copy-Item (Join-Path $playback '*.dll') (Join-Path $portable 'ffmpeg/playback')
           Copy-Item (Join-Path $encode 'ffmpeg.exe') (Join-Path $portable 'ffmpeg/encoder')
-          $missingProbe = Start-Process $portableApp -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
-          if ($missingProbe.ExitCode -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }
+          $missingProbe = Invoke-JvtDependencyCheck $portableApp 'reject a missing ffprobe.exe'
+          if ($missingProbe -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }
           Copy-Item (Join-Path $encode 'ffprobe.exe') (Join-Path $portable 'ffmpeg/encoder')
-          $startup = Start-Process $portableApp -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
-          if ($startup.ExitCode -ne 0) { throw "Extracted portable dependency check failed: $($startup.ExitCode)" }
+          $startup = Invoke-JvtDependencyCheck $portableApp 'start the extracted portable runtime'
+          if ($startup -ne 0) { throw "Extracted portable dependency check failed: $startup" }
           $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
           Copy-Item $sample $spaced
+          Write-Host 'Launching extracted app on a spaced media path'
           $gui = Start-Process $portableApp -ArgumentList @('--open', ('"{0}"' -f $spaced)) -WorkingDirectory $env:RUNNER_TEMP -PassThru
           try {
             $deadline = (Get-Date).AddSeconds(30)
@@ -118,6 +131,7 @@ jobs:
           Push-Location $env:RUNNER_TEMP
           try {
             $env:JVT_PRESET_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "preset-screenshots"
+            Write-Host 'Running Windows WPF and encoding smoke suite'
             & $smoke $sample
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } finally {
