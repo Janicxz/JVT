@@ -38,6 +38,8 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 | Vaihda kieltä, esikatseluasettelua tai pikanäppäimiä | **Näytä** ja **Asetukset** |
 | Tarkista FFmpeg tai avaa pikaopas | **Ohje** |
 
+JVT tallentaa keskeneräiset muokkaukset oletuksena paikallisesti. Käynnistyksen jälkeen **Palauta muokkaus** avaa tallenteen, rajausmerkit, pysäytetyn toistokohdan, jonon ja leikkeiden asetukset. **Ei nyt** säilyttää kopion kohdassa **Tiedosto → Palauta** ja keskeyttää automaattitallennuksen. Jos et halua automaattista palautuskopiota, poista **Tallenna palautuskopio automaattisesti** käytöstä muokkaustyökaluissa. Alkuperäinen video ja erikseen tallennettu istunto säilyvät ennallaan.
+
 ## Valmiiden vientitiedostojen jakaminen
 
 Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shift-näppäimellä. **Kopioi videotiedosto** tai **Ctrl+C** tulosluettelossa kopioi leikepöydälle Windowsin tiedostoluettelon lataamatta videoita muistiin. Voit myös vetää valitut tiedostot toiseen sovellukseen. Liittäminen ja pudottaminen toimivat vain sovelluksissa, jotka tukevat Windowsin tiedostomuotoista leikepöytää tai pudotusta. **Kopioi tiedostopolku** kopioi polun tekstinä, ja **Avaa kohdekansio** avaa tiedostot Resurssienhallinnassa.

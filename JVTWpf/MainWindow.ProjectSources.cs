@@ -20,6 +20,7 @@ namespace JVTWpf
         private readonly ObservableCollection<ProjectSource> projectSources = new ObservableCollection<ProjectSource>();
         private bool updatingProjectPicker;
         private bool restoringProjectDraft;
+        private bool recoveryPlaybackPending;
 
         private readonly Dictionary<string, Tuple<VideoClip, TimeSpan>> sourceDrafts =
             new Dictionary<string, Tuple<VideoClip, TimeSpan>>(StringComparer.OrdinalIgnoreCase);
@@ -53,6 +54,7 @@ namespace JVTWpf
         private async void RestoreProjectDraftPlayback(VideoClip draft, TimeSpan position)
         {
             int request = recordingRequest;
+            recoveryPlaybackPending = true;
             Func<bool> current = () => !closing && mediaReadyToPlay && sourcePlayback.IsOpen && request == recordingRequest &&
                 sourceScrub == null && ReferenceEquals(currentClip, draft);
             try
@@ -67,9 +69,14 @@ namespace JVTWpf
                 var target = HighlightSelection.Clamp(position, SourceTimelineDuration);
                 if (target == SourceTimelineDuration && sourcePlayback.FrameRate > 0)
                     target = HighlightSelection.Clamp(target - TimeSpan.FromSeconds(1 / sourcePlayback.FrameRate), SourceTimelineDuration);
-                sourcePlayback.RequestSeek(target);
-                await WaitForScrubPositionAsync(target, current);
+                // The WPF Position property can still equal the previous source's
+                // position, suppressing its change notification even though the
+                // new decoder is at zero. Send an explicit guarded native seek.
+                var seek = sourcePlayback.SeekReadyAsync(target, current);
+                bool reached = await System.Threading.Tasks.Task.WhenAny(seek,
+                    System.Threading.Tasks.Task.Delay(3500)) == seek && await seek;
                 if (!current()) return;
+                if (!reached) Console.WriteLine("Restored preview did not confirm the requested position: " + target);
                 if (!sourcePlayback.IsPaused)
                     await AwaitScrubCommand(sourcePlayback.PauseAsync(current),
                         () => current() && sourcePlayback.IsPaused, "keep project draft paused");
@@ -77,6 +84,7 @@ namespace JVTWpf
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is OperationCanceledException)
             { if (!closing) Console.WriteLine("Project draft restore interrupted: " + ex.Message); }
+            finally { if (request == recordingRequest) recoveryPlaybackPending = false; }
         }
 
         private void RegisterProjectSource(string file)

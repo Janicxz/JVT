@@ -119,7 +119,7 @@ namespace JVTWpf
                     finally { ShutdownMode = previousShutdownMode; }
                 }
             }
-            var window = new MainWindow(null, mode) { InitialRecording = initialRecording, EncoderWarning = encoderWarning };
+            var window = new MainWindow(null, mode) { InitialRecording = initialRecording, EncoderWarning = encoderWarning, StartupRecoveryEnabled = !AppPaths.IsX64Evaluation };
             MainWindow = window;
             window.Show();
             if (encoderWarning != null && !setupShown && FFmpegSetupWindow.TakeEncoderSetupHint())

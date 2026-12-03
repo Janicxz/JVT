@@ -97,7 +97,7 @@ A new edit clears redo. Opening or recovering a session starts a fresh history. 
 
 Use **Save session…** to create a `.jvt.json` file with your queue, clip ranges and settings, current selection, and the active export preset. It stores references to local source recordings, not copies of the videos. Use **Open session…** to continue editing. If a recording moved, **Relink missing…** lets you point its clips to the new location without changing their cuts.
 
-Enable **Autosave recovery** to keep a separate local recovery copy every 30 seconds while JVT is open. **Recover** restores that copy; it never replaces a session file you saved yourself. Autosave is opt-in each time you launch JVT.
+JVT autosaves unfinished edits locally by default. After a crash or restart, **Restore edit** reopens the active recording, marks, paused playhead, queue and clip settings. **Not now** keeps the copy under **File → Recover** and pauses autosave so it cannot overwrite that copy. To turn autosave off, clear **Autosave recovery** under the editing tools; JVT remembers the choice. Autosave never replaces a named session or your source video.
 
 ## Highlight and playback shortcuts
 

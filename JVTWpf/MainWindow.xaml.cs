@@ -71,23 +71,14 @@ namespace JVTWpf
             relinkSessionButton.Click += (sender, args) => RelinkSessionDialog();
             recoverSessionButton.Click += (sender, args) =>
             {
-                if (ConfirmSessionChange()) TrySessionAction(() => OpenSessionFrom(EditingSession.RecoveryPath));
+                if (ConfirmSessionChange()) OfferRecovery();
             };
-            recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-            recoveryTimer.Tick += (sender, args) => WriteRecovery();
-            autoSaveSession.Checked += (sender, args) =>
-            {
-                if (File.Exists(EditingSession.RecoveryPath) && MessageBox.Show(this,
-                    UiText.Get("Replace the existing recovery copy when autosave runs? Choose No if you want to recover it first."),
-                    UiText.Get("JVT recovery"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                {
-                    autoSaveSession.IsChecked = false;
-                    return;
-                }
-                recoveryTimer.Start();
-                sessionStatus.Text = UiText.Get("Recovery autosave is on.");
-            };
-            autoSaveSession.Unchecked += (sender, args) => recoveryTimer.Stop();
+            recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            recoveryTimer.Tick += (sender, args) => AutosaveRecovery(false);
+            autoSaveSession.Checked += (sender, args) => SetRecoveryPreference(true);
+            autoSaveSession.Unchecked += (sender, args) => SetRecoveryPreference(false);
+            editHistory.Changed += () => recoveryNeedsWrite = recoveryHasEdits = true;
+            Closed += (sender, args) => recoveryLock?.Dispose();
             RefreshRecoveryButton();
             InitializeWorkspace(layoutSettingsPath, initialMode);
             keyboardShortcutsMenu.Click += (sender, args) =>
@@ -165,8 +156,13 @@ namespace JVTWpf
             Closed += (s, args) => DisposeRecordingWatchers();
             //playerTimeSlider.IsMoveToPointEnabled = true;
             sourcePlayback.EnableSourceLoop();
-            if (InitialRecording != null) loadVideo(InitialRecording);
-            else LoadNewestRecording(false);
+            if (StartupRecoveryEnabled && InitialRecording == null && File.Exists(EditingSession.RecoveryPath))
+            {
+                // Loaded can run before WPF has presented the owner. Defer the
+                // modal until its main window can be activated and found by UIA.
+                ContentRendered += RecoverOnFirstRender;
+            }
+            else InitializeInitialRecording();
             if (!string.IsNullOrEmpty(EncoderWarning))
             {
                 recordingStatus.Text = UiText.Get("Encoder setup needed. Preview still works.");
@@ -251,6 +247,19 @@ namespace JVTWpf
             }
         }
 
+        private void RecoverOnFirstRender(object sender, EventArgs e)
+        {
+            ContentRendered -= RecoverOnFirstRender;
+            InitializeInitialRecording();
+        }
+
+        private void InitializeInitialRecording()
+        {
+            InitializeRecovery();
+            if (InitialRecording != null) loadVideo(InitialRecording);
+            else if (!recoveryRestoredAtLaunch) LoadNewestRecording(false);
+        }
+
         private async Task QueueRecordingAsync(string path)
         {
             if (!RecentRecordings.Ready(path))
@@ -321,31 +330,31 @@ namespace JVTWpf
             VideoClip selection = restoredSelection ?? (currentClip != null && !string.IsNullOrEmpty(currentClip.filePath) &&
                 currentClip.End > currentClip.Start ? currentClip : null);
             var snapshot = EditingSession.Capture(videoClips, selection,
-                mediaReadyToPlay ? sourcePlayback.Position : restoredPlayhead, preset);
+                mediaReadyToPlay ? sourcePlayback.ActualPosition : restoredPlayhead, preset);
             snapshot.ProjectSources = projectSources.Select(source => source.Path).ToList();
             return snapshot;
         }
 
         internal void SaveSessionTo(string path)
         {
+            if (string.Equals(Path.GetFullPath(path), EditingSession.RecoveryPath, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(UiText.Get("Choose a different filename for a saved session."));
             SnapshotSession().Save(path);
             updateChangesUnsaved = false;
             currentSessionPath = path;
+            MarkRecoverySaved();
             sessionStatus.Text = UiText.Format("Saved {0}", Path.GetFileName(path));
-        }
-
-        private void WriteRecovery()
-        {
-            if (videoClips == null || (videoClips.Count == 0 && !mediaReadyToPlay)) return;
-            try { SnapshotSession().Save(EditingSession.RecoveryPath); RefreshRecoveryButton(); }
-            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ArgumentException)
-            { sessionStatus.Text = UiText.Get("Recovery copy not saved: ") + ex.Message; }
         }
 
         internal void OpenSessionFrom(string path)
         {
             // Complete validation before touching the current editing state.
-            var saved = EditingSession.Load(path);
+            OpenValidatedSession(EditingSession.Load(path), path);
+        }
+
+        private void OpenValidatedSession(EditingSession saved, string path)
+        {
+            bool isRecovery = string.Equals(path, EditingSession.RecoveryPath, StringComparison.OrdinalIgnoreCase);
             var queue = new EditingQueue(editHistory, saved.Clips.Select(clip => clip.ToClip()));
             if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
                 throw new InvalidOperationException(UiText.Get("Wait for the current export before opening another session."));
@@ -353,19 +362,20 @@ namespace JVTWpf
             managerWindow?.Close();
             highlightManager?.Close();
             recordingRequest++;
+            recoveryPlaybackPending = false;
             string previousSource = mediaReadyToPlay ? currentClip?.filePath : null;
             videoClips = queue;
             sourceDrafts.Clear();
-            restoringProjectDraft = false;
+            restoringProjectDraft = isRecovery && saved.Selection != null;
             SetProjectSources((saved.ProjectSources ?? new List<string>()).Concat(saved.AllClips().Select(clip => clip.Source)));
             editHistory.Clear();
             sessionPreset = saved.Preset;
-            currentSessionPath = string.Equals(path, EditingSession.RecoveryPath, StringComparison.OrdinalIgnoreCase) ? null : path;
+            currentSessionPath = isRecovery ? null : path;
             restoredSelection = saved.Selection?.ToClip();
             restoredPlayhead = TimeSpan.FromTicks(saved.PlayheadTicks);
             currentClip = restoredSelection;
             var available = restoredSelection != null && File.Exists(restoredSelection.filePath) ? restoredSelection.filePath
-                : restoredSelection == null ? queue.FirstOrDefault(clip => File.Exists(clip.filePath))?.filePath : null;
+                : restoredSelection == null && !isRecovery ? queue.FirstOrDefault(clip => File.Exists(clip.filePath))?.filePath : null;
             if (available != null)
             {
                 if (restoredSelection != null && string.Equals(available, previousSource, StringComparison.OrdinalIgnoreCase))
@@ -373,7 +383,7 @@ namespace JVTWpf
                     ApplyRestoredSelection();
                     ReadPrecisionSource();
                 }
-                else loadVideo(available);
+                else OpenVideo(available, pauseOnLoad: isRecovery);
             }
             else
             {
@@ -385,6 +395,9 @@ namespace JVTWpf
             }
             if (workspaceLayout.Unified) EnsureWorkspaceManager();
             updateChangesUnsaved = currentSessionPath == null;
+            recoveryNeedsWrite = false;
+            recoveryHasEdits = isRecovery;
+            if (isRecovery) RememberRecoveryPosition(saved);
             ShowSessionSummary(currentSessionPath == null ? UiText.Get("Recovered session") : UiText.Format("Opened {0}", Path.GetFileName(path)));
         }
 
@@ -721,7 +734,7 @@ namespace JVTWpf
             }
             if (sourceRelease == null)
             {
-                if (autoSaveSession.IsChecked == true) WriteRecovery();
+                AutosaveRecovery(true);
                 managerWindow?.Close();
                 DockSourcePreview();
                 StopTimelineRequest();
@@ -1202,6 +1215,11 @@ namespace JVTWpf
 
         private void loadVideo(string videoPath)
         {
+            OpenVideo(videoPath, pauseOnLoad: false);
+        }
+
+        private void OpenVideo(string videoPath, bool pauseOnLoad)
+        {
             if (currentDestination != WorkspaceDestination.Editor)
             {
                 resumeSourceAfterNavigation = false;
@@ -1213,8 +1231,10 @@ namespace JVTWpf
             {
                 restoredSelection = null;
                 restoredPlayhead = TimeSpan.Zero;
+                restoringProjectDraft = false;
             }
             recordingRequest++;
+            recoveryPlaybackPending = false;
             Console.WriteLine("Loading video: " + videoPath);
             mediaReadyToPlay = false;
             RefreshEditorModeChrome();
@@ -1233,6 +1253,8 @@ namespace JVTWpf
 
             // FFME's LoadedBehavior=Play starts playback after opening. Queuing another
             // Play while the source change is opening races its native command worker.
+            ffmePlayer.LoadedBehavior = pauseOnLoad
+                ? Unosquare.FFME.Common.MediaPlaybackState.Pause : Unosquare.FFME.Common.MediaPlaybackState.Play;
             sourcePlayback.OpenSource(videoPath);
         }
     }
