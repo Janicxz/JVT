@@ -78,6 +78,12 @@ Use **Mix into one stereo track** for sharing and merged videos. **Keep as separ
 
 Mixer settings save with editing sessions. To inspect tracks and generate previews, put `ffprobe.exe` beside the standalone `ffmpeg.exe`.
 
+## Clip effects
+
+For a queued clip, select **Effects…** to set constant speed from 0.25× to 4×, add separate audio and video fades, or place a timed text overlay. Overlay times and fade lengths are measured in the exported clip after changing speed. Fades shorten proportionally when they would overlap, and audio tempo changes with video speed without a deliberate pitch shift.
+
+The still preview shows the selected crop, fade level, and the text's position and timing. Effects require re-encoding and leave the source unchanged. **Remove effects** restores the original behavior. A speed ramp is not included.
+
 ## Crop and aspect ratio
 
 Select a clip in Clip Manager and open **Crop…**. Choose **Original**, **16:9**, **9:16**, **1:1**, or a custom width:height. Drag inside the box to move it or drag its bottom-right corner to resize it. **Allow padding / free crop** lets the selected area have a different shape from the output canvas; black edges in the output preview show where padding will appear.

@@ -1,0 +1,111 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace JVTWpf
+{
+    public partial class EffectsWindow : Window
+    {
+        private readonly double seconds;
+        internal VideoEffects Result { get; private set; }
+
+        internal EffectsWindow(CropMedia media, ExportPreset preset, VideoClip clip)
+        {
+            InitializeComponent();
+            seconds = (clip.End - clip.Start).TotalSeconds;
+            fxCanvas.Width = clip.Crop?.OutputWidth ?? preset.Width;
+            fxCanvas.Height = clip.Crop?.OutputHeight ?? preset.Height;
+            fxImage.Source = media.CropImage(clip.Crop);
+            var previous = clip.Effects ?? new VideoEffects { TextEnd = seconds };
+            fxSpeed.Text = VideoEffects.N(previous.Speed);
+            fxVideoIn.Text = VideoEffects.N(previous.VideoIn);
+            fxVideoOut.Text = VideoEffects.N(previous.VideoOut);
+            fxAudioIn.Text = VideoEffects.N(previous.AudioIn);
+            fxAudioOut.Text = VideoEffects.N(previous.AudioOut);
+            fxText.Text = previous.Text ?? "";
+            fxPosition.ItemsSource = VideoEffects.Positions;
+            fxPosition.SelectedItem = previous.Position;
+            fxSize.Text = previous.SizePercent.ToString(CultureInfo.InvariantCulture);
+            fxStart.Text = VideoEffects.N(previous.TextStart);
+            fxEnd.Text = VideoEffects.N(previous.TextEnd);
+            foreach (var box in new[] { fxSpeed, fxVideoIn, fxVideoOut, fxAudioIn, fxAudioOut, fxText, fxSize, fxStart, fxEnd })
+                box.TextChanged += (s, e) => Refresh();
+            fxPosition.SelectionChanged += (s, e) => Refresh();
+            fxPreviewTime.ValueChanged += (s, e) => Draw();
+            fxApply.Click += (s, e) => { if (Result != null) { if (Result.IsIdentity) Result = null; DialogResult = true; } };
+            fxClear.IsEnabled = clip.Effects != null;
+            fxClear.Click += (s, e) => { Result = null; DialogResult = true; };
+            Refresh();
+            if (seconds > 0) fxPreviewTime.Value = fxPreviewTime.Maximum / 2;
+        }
+
+        private static double Read(TextBox box)
+        {
+            double value;
+            if (double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) return value;
+            throw new InvalidDataException("Enter times and speed as numbers, using a decimal point.");
+        }
+
+        private void Refresh()
+        {
+            try
+            {
+                var fx = new VideoEffects { Speed = Read(fxSpeed), VideoIn = Read(fxVideoIn), VideoOut = Read(fxVideoOut),
+                    AudioIn = Read(fxAudioIn), AudioOut = Read(fxAudioOut), Text = fxText.Text.Replace("\r\n", "\n").Replace('\r', '\n'),
+                    Position = (string)fxPosition.SelectedItem };
+                if (fx.HasText)
+                {
+                    fx.TextStart = Read(fxStart);
+                    fx.TextEnd = Read(fxEnd);
+                    int size;
+                    if (!int.TryParse(fxSize.Text, out size)) throw new InvalidDataException("Enter a whole number for text size.");
+                    fx.SizePercent = size;
+                }
+                fx.Validate();
+                if (seconds <= 0) throw new InvalidDataException("Trim the clip to a positive length first.");
+                double output = seconds / fx.Speed;
+                if (fx.HasText && fx.TextStart >= output)
+                    throw new InvalidDataException("Start the overlay before the end of the output clip.");
+                Result = fx;
+                fxPreviewTime.Maximum = output;
+                fxApply.IsEnabled = true;
+                fxStatus.Text = fx.IsIdentity ? "No effects applied." : "Effects re-encode. Overlapping fades shorten to fit.";
+                Draw();
+            }
+            catch (InvalidDataException ex)
+            {
+                Result = null;
+                fxApply.IsEnabled = false;
+                fxStatus.Text = ex.Message;
+                Draw();
+            }
+        }
+
+        private void Draw()
+        {
+            var fx = Result;
+            fxOverlay.Visibility = Visibility.Collapsed;
+            fxImage.Opacity = 1;
+            if (fx == null) return;
+            double t = fxPreviewTime.Value, end = fxPreviewTime.Maximum;
+            var fadeIn = fx.VideoIn;
+            var fadeOut = fx.VideoOut;
+            VideoEffects.FitFades(ref fadeIn, ref fadeOut, end);
+            fxImage.Opacity = Math.Max(0, Math.Min(1, Math.Min(fadeIn > 0 ? t / fadeIn : 1,
+                fadeOut > 0 ? (end - t) / fadeOut : 1)));
+            fxPreviewLabel.Text = "Still preview · " + VideoEffects.N(t) + " / " + VideoEffects.N(end) + " s";
+            if (!fx.HasText || t < fx.TextStart || t > fx.TextEnd) return;
+            fxOverlay.Visibility = Visibility.Visible;
+            fxOverlay.Text = fx.Text;
+            fxOverlay.FontSize = Math.Max(2, Math.Floor(fxCanvas.Height * fx.SizePercent / 100));
+            fxOverlay.HorizontalAlignment = fx.Position.EndsWith("left", StringComparison.Ordinal) ? HorizontalAlignment.Left :
+                fx.Position.EndsWith("right", StringComparison.Ordinal) ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+            fxOverlay.VerticalAlignment = fx.Position.StartsWith("Top", StringComparison.Ordinal) ? VerticalAlignment.Top :
+                fx.Position.StartsWith("Bottom", StringComparison.Ordinal) ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+            fxOverlay.Margin = new Thickness(fxCanvas.Width * 0.04, fxCanvas.Height * 0.06,
+                fxCanvas.Width * 0.04, fxCanvas.Height * 0.06);
+        }
+    }
+}

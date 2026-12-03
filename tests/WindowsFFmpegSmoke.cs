@@ -98,6 +98,7 @@ internal static class WindowsFFmpegSmoke
             TestOutputNaming(dir, sample);
             TestBackgroundExportQueue(dir, sample);
             TestVideoCrop(dir, sample);
+            TestClipEffects(dir);
             TestSequencePreview(dir, sample);
             TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
@@ -473,6 +474,132 @@ internal static class WindowsFFmpegSmoke
             cos += sample * Math.Cos(phase);
         }
         return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
+    }
+
+    private static void TestClipEffects(string dir)
+    {
+        const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
+        var ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        var ffprobe = Path.Combine(dir, "ffmpeg", "encoder", "ffprobe.exe");
+        string source = Path.Combine(Environment.CurrentDirectory, "effects-source.mp4");
+        RunFfmpeg(ffmpeg, "-y -f lavfi -i color=c=blue:s=320x240:r=24 -f lavfi -i sine=f=500:r=48000 " +
+            "-t 2 -c:v libx264 -c:a aac \"" + source + "\"");
+        byte[] sourceBytes = File.ReadAllBytes(source);
+        var clip = FastClip(source, "effects-test.mp4", 0, 2, false);
+        var clips = new ObservableCollection<VideoClip> { clip };
+        var manager = OpenPresetManager(clips, Path.Combine(Environment.CurrentDirectory, "effects-tests", "export-presets.json"));
+        manager.Show();
+        ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+        ((CheckBox)manager.FindName("checkBoxFastExport")).IsChecked = true;
+        ((DataGrid)manager.FindName("dataGridClips")).SelectedItem = clip;
+        Exception error = null;
+        bool applied = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (s, e) =>
+        {
+            var dialog = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Clip effects");
+            if (dialog == null) return;
+            timer.Stop();
+            try
+            {
+                var speed = (TextBox)dialog.FindName("fxSpeed");
+                speed.Text = "5";
+                if (((Button)dialog.FindName("fxApply")).IsEnabled) throw new Exception("Invalid speed was accepted.");
+                speed.Text = "2";
+                foreach (var name in new[] { "fxVideoIn", "fxVideoOut", "fxAudioIn", "fxAudioOut" })
+                    ((TextBox)dialog.FindName(name)).Text = "0.75"; // Intentionally overlap on a one-second export.
+                ((TextBox)dialog.FindName("fxText")).Text = "Jani's 100%: [%{pts}];";
+                ((ComboBox)dialog.FindName("fxPosition")).SelectedItem = "Center";
+                ((TextBox)dialog.FindName("fxSize")).Text = "10";
+                ((TextBox)dialog.FindName("fxStart")).Text = "0.25";
+                ((TextBox)dialog.FindName("fxEnd")).Text = "0.75";
+                var slider = (Slider)dialog.FindName("fxPreviewTime");
+                slider.Value = 0.1;
+                var overlay = (TextBlock)dialog.FindName("fxOverlay");
+                if (overlay.Visibility != Visibility.Collapsed) throw new Exception("Overlay appeared before its timer.");
+                slider.Value = 0.5;
+                if (overlay.Visibility != Visibility.Visible || !overlay.Text.Contains("%{pts}") ||
+                    Math.Abs(slider.Maximum - 1) > 0.01)
+                    throw new Exception("Overlay preview or speed-adjusted timing was wrong.");
+                CapturePresetWindow(dialog, "jvt-clip-effects.png");
+                ClickHistoryButton(dialog, "fxApply");
+                if (dialog.IsVisible) throw new Exception("The effects dialog did not save its settings.");
+                applied = true;
+            }
+            catch (Exception ex) { error = ex; dialog.Close(); }
+        };
+        timer.Start();
+        ClickHistoryButton(manager, "effectsClipButton");
+        try { WaitForDispatcher(() => (applied && ((Button)manager.FindName("effectsClipButton")).IsEnabled) || error != null,
+            "the per-clip effects dialog"); }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+
+        var export = typeof(ClipsManager).GetMethod("ExportCurrentAsync", nonpublic);
+        var task = (Task)export.Invoke(manager, new object[] { true });
+        WaitForDispatcher(() => task.IsCompleted, "the encoded fades, tempo and text overlay");
+        task.GetAwaiter().GetResult();
+        var results = (IList)task.GetType().GetProperty("Result").GetValue(task);
+        if (!FastMode(results[0]).Contains("effects require encoding"))
+            throw new Exception("Effects did not force accurate encoding.");
+        string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        string output = Path.Combine(folder, clip.OutputName);
+        using (var process = Process.Start(new ProcessStartInfo { FileName = ffprobe,
+            Arguments = "-v error -show_entries format=duration -of csv=p=0 \"" + output + "\"",
+            UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true }))
+        {
+            var text = process.StandardOutput.ReadToEnd().Trim();
+            process.WaitForExit();
+            double duration = double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+            if (Math.Abs(duration - 1) > 0.12) throw new Exception("Speed did not shorten the exported clip.");
+        }
+        byte[] early = ReadEffectFrame(ffmpeg, output, "0.10");
+        byte[] middle = ReadEffectFrame(ffmpeg, output, "0.48");
+        byte[] late = ReadEffectFrame(ffmpeg, output, "0.88");
+        if (CountWhite(early) > 5 || CountWhite(late) > 5 || CountWhite(middle) < 70 ||
+            middle[2] < early[2] * 2 || middle[2] < late[2] * 2)
+            throw new Exception("Exported video did not show the timed overlay and overlapping fades correctly.");
+        double quiet = MeasureEffectAudio(ffmpeg, output, "0.03");
+        double loud = MeasureEffectAudio(ffmpeg, output, "0.44");
+        if (loud < 200 || quiet > loud * 0.45 || !System.Linq.Enumerable.SequenceEqual(sourceBytes, File.ReadAllBytes(source)) ||
+            Directory.GetDirectories(folder, ".jvt-merge-*").Length != 0)
+            throw new Exception("Audio fade, retained source, or temporary overlay cleanup failed.");
+        manager.Close();
+        Console.WriteLine("Clip effects verified: literal special-character overlay, timing, bounded overlapping fades, 2x duration/audio, and untouched original.");
+    }
+
+    private static byte[] ReadEffectFrame(string ffmpeg, string source, string time)
+    {
+        string raw = Path.Combine(Environment.CurrentDirectory, "effects-frame.rgb");
+        RunFfmpeg(ffmpeg, "-y -ss " + time + " -i \"" + source +
+            "\" -frames:v 1 -pix_fmt rgb24 -f rawvideo \"" + raw + "\"");
+        var bytes = File.ReadAllBytes(raw);
+        if (bytes.Length != 320 * 240 * 3) throw new Exception("Effects output could not be decoded.");
+        return bytes;
+    }
+
+    private static int CountWhite(byte[] frame)
+    {
+        int count = 0;
+        for (int i = 0; i + 2 < frame.Length; i += 3)
+            if (frame[i] > 170 && frame[i + 1] > 170 && frame[i + 2] > 170) count++;
+        return count;
+    }
+
+    private static double MeasureEffectAudio(string ffmpeg, string source, string time)
+    {
+        string raw = Path.Combine(Environment.CurrentDirectory, "effects-test-audio.raw");
+        RunFfmpeg(ffmpeg, "-y -i \"" + source + "\" -map 0:a:0 -ss " + time +
+            " -t 0.07 -ar 48000 -ac 1 -c:a pcm_s16le -f s16le \"" + raw + "\"");
+        var bytes = File.ReadAllBytes(raw);
+        if (bytes.Length < 1000) throw new Exception("Missing decoded effects audio.");
+        double total = 0;
+        for (int i = 0; i + 1 < bytes.Length; i += 2) total += Math.Abs((int)BitConverter.ToInt16(bytes, i));
+        return total / (bytes.Length / 2);
     }
 
     private static void TestVideoCrop(string dir, string sample)

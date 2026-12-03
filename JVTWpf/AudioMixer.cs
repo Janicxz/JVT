@@ -86,11 +86,13 @@ namespace JVTWpf
     {
         internal readonly string Filters;
         internal readonly int Outputs;
+        private readonly string labels;
 
-        private AudioGraph(string filters, int outputs)
+        private AudioGraph(string filters, int outputs, string labels = "mixout")
         {
             Filters = filters;
             Outputs = outputs;
+            this.labels = labels;
         }
 
         internal string Arguments
@@ -99,8 +101,16 @@ namespace JVTWpf
             {
                 if (Outputs == 0) return "";
                 return " -filter_complex \"" + Filters + "\" " +
-                    string.Concat(Enumerable.Range(0, Outputs).Select(i => "-map \"[mixout" + i + "]\" "));
+                    string.Concat(Enumerable.Range(0, Outputs).Select(i => "-map \"[" + labels + i + "]\" "));
             }
+        }
+
+        internal AudioGraph WithFilter(string filter)
+        {
+            if (Outputs == 0) return this;
+            var stages = Enumerable.Range(0, Outputs).Select(i =>
+                "[" + labels + i + "]" + filter + "[effectout" + i + "]");
+            return new AudioGraph(Filters + ";" + string.Join(";", stages), Outputs, "effectout");
         }
 
         internal static AudioGraph Create(AudioTrackMix[] tracks, bool separate, bool limiter)

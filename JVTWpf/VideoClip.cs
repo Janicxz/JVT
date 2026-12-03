@@ -200,6 +200,23 @@ namespace JVTWpf
 
         public string CropSummary { get { return crop == null ? "" : crop.OutputWidth + "×" + crop.OutputHeight; } }
 
+        private VideoEffects effects;
+        internal VideoEffects Effects
+        {
+            get { return effects; }
+            set
+            {
+                value?.Validate();
+                EditSetting(effects, value, "Change clip effects", next =>
+                {
+                    effects = next;
+                    NotifyPropertyChanged(nameof(EffectsSummary));
+                });
+            }
+        }
+
+        public string EffectsSummary { get { return effects == null ? "" : "Effects"; } }
+
         internal ClipEditHistory History { get; set; }
 
         private void EditSetting<T>(T previous, T next, string name, Action<T> apply)
