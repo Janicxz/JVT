@@ -45,6 +45,7 @@ internal static class WindowsFFmpegSmoke
             if (!ready) throw new Exception("JVT playback never reached MediaReady for the test MP4.");
             Console.WriteLine("The JVT window opened the test clip and reached MediaReady.");
             TestHighlightUi(window, player, dir);
+            TestVisualTimeline(window, player, dir, sample);
             TestEditingSessions(window, player, sample);
             TestClipEditingHistory(window, player, sample);
             window.Close();
@@ -470,6 +471,93 @@ internal static class WindowsFFmpegSmoke
             cos += sample * Math.Cos(phase);
         }
         return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
+    }
+
+    private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)
+    {
+        const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
+        var toggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle");
+        var surface = (TimelineSurface)window.FindName("timelineSurface");
+        var status = (TextBlock)window.FindName("timelineStatus");
+        var previewField = typeof(TimelineSurface).GetField("Preview", nonpublic);
+        toggle.IsChecked = true;
+        WaitForDispatcher(() => previewField.GetValue(surface) != null, "the visual timeline FFmpeg preview");
+        var preview = previewField.GetValue(surface);
+        var frames = (Array)preview.GetType().GetField("Frames", nonpublic).GetValue(preview);
+        var peaks = (float[])preview.GetType().GetField("Peaks", nonpublic).GetValue(preview);
+        if (frames.Length != 8 || frames.GetValue(0) == null ||
+            !System.Linq.Enumerable.Any(peaks, value => value > 0.02))
+            throw new Exception("The timeline did not populate thumbnails and audio peaks.");
+        var seek = typeof(TimelineSurface).GetMethod("Seek", nonpublic);
+        surface.UpdateLayout();
+        seek.Invoke(surface, new object[] { surface.ActualWidth * 0.48, true });
+        WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - 1.44) < 0.15,
+            "a timeline click to seek through the real player");
+        ClickHistoryButton(window, "buttonClipStart");
+        long marker = (long)typeof(TimelineSurface).GetField("InTicks", nonpublic).GetValue(surface);
+        if (Math.Abs(TimeSpan.FromTicks(marker).TotalSeconds - player.Position.TotalSeconds) > 0.075)
+            throw new Exception("The visual timeline did not update its trim marker.");
+        ClickHistoryButton(window, "timelineZoomIn");
+        WaitForDispatcher(() => previewField.GetValue(surface) != null, "the zoomed timeline preview");
+        long start = (long)typeof(TimelineSurface).GetField("ViewStart", nonpublic).GetValue(surface);
+        long end = (long)typeof(TimelineSurface).GetField("ViewEnd", nonpublic).GetValue(surface);
+        if (start <= 0 || Math.Abs(TimeSpan.FromTicks(end - start).TotalSeconds - 1.5) > 0.03)
+            throw new Exception("The timeline did not zoom around the playhead.");
+        seek.Invoke(surface, new object[] { surface.ActualWidth * 0.75, true });
+        double expected = TimeSpan.FromTicks(start + (end - start) * 3 / 4).TotalSeconds;
+        WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - expected) < 0.15,
+            "a timeline seek in the zoomed viewport");
+        ClickHistoryButton(window, "timelineFit");
+        WaitForDispatcher(() => object.ReferenceEquals(previewField.GetValue(surface), preview),
+            "the original viewport to be reused from cache");
+        if (!status.Text.Contains("click") && !status.Text.Contains("Click"))
+            throw new Exception("The visual timeline did not report it was ready.");
+        CapturePresetWindow(window, "jvt-visual-timeline.png");
+        toggle.IsChecked = false;
+        if (previewField.GetValue(surface) != null) throw new Exception("Closing the timeline kept stale samples.");
+
+        var sampler = typeof(VideoClip).Assembly.GetType("JVTWpf.TimelineSampler", true);
+        const BindingFlags staticInternal = BindingFlags.Static | BindingFlags.NonPublic;
+        var map = sampler.GetMethod("TimeAt", staticInternal);
+        if ((long)map.Invoke(null, new object[] { -30d, 150d, 250L, 400L }) != 250L ||
+            (long)map.Invoke(null, new object[] { 95d, 150d, 250L, 400L }) != 345L ||
+            (long)map.Invoke(null, new object[] { 180d, 150d, 250L, 400L }) != 400L)
+            throw new Exception("Timeline seek mapping did not clamp or offset the viewport.");
+        Console.WriteLine("Visual timeline UI seek, trim, zoom and screenshot passed.");
+        string silent = Path.Combine(Environment.CurrentDirectory, "timeline-silent.mp4");
+        RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
+            "-y -f lavfi -i testsrc2=s=160x96:r=24 -f lavfi -i anullsrc=r=8000:cl=mono " +
+            "-t 1.2 -c:v libx264 -c:a aac \"" + silent + "\"");
+        byte[] sourceBytes = File.ReadAllBytes(silent);
+        var load = sampler.GetMethod("Load", staticInternal);
+        var args = new object[] { silent, 0L, TimeSpan.FromSeconds(1).Ticks, true, System.Threading.CancellationToken.None };
+        var first = LoadTimelineFixture(load, args);
+        var silence = (float[])first.GetType().GetField("Peaks", nonpublic).GetValue(first);
+        if (!System.Linq.Enumerable.Any(silence, value => value == 0) ||
+            System.Linq.Enumerable.Any(silence, value => value > 0.001))
+            throw new Exception("Silent audio was not distinguished from a missing waveform.");
+        if (!object.ReferenceEquals(first, LoadTimelineFixture(load, args)))
+            throw new Exception("The timeline failed to reuse an unchanged source.");
+        File.SetLastWriteTimeUtc(silent, File.GetLastWriteTimeUtc(silent).AddSeconds(3));
+        if (object.ReferenceEquals(first, LoadTimelineFixture(load, args)) ||
+            !System.Linq.Enumerable.SequenceEqual(sourceBytes, File.ReadAllBytes(silent)))
+            throw new Exception("Cache did not invalidate after source identity changed.");
+        using (var cancel = new System.Threading.CancellationTokenSource())
+        {
+            cancel.Cancel();
+            args[4] = cancel.Token;
+            try { load.Invoke(null, args); throw new Exception("The timeline ignored cancellation."); }
+            catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+        }
+        Console.WriteLine("Visual timeline verified: real thumbnails and waveform, zoom and seek, trim markers, silent audio, cache invalidation, and cancellation.");
+    }
+
+    private static object LoadTimelineFixture(MethodInfo load, object[] args)
+    {
+        // Use the same background execution model as the application and keep pumping WPF.
+        var task = Task.Run(() => load.Invoke(null, args));
+        WaitForDispatcher(() => task.IsCompleted, "the background timeline cache test");
+        return task.GetAwaiter().GetResult();
     }
 
     private static void TestSequencePreview(string dir, string sample)
