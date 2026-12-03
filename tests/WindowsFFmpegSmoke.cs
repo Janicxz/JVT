@@ -1423,8 +1423,12 @@ internal static class WindowsFFmpegSmoke
             {
                 CapturePresetWindow(dialog, "jvt-issue-49.png");
                 ClickHistoryButton(dialog, "copyFrameButton");
-                if (!Clipboard.ContainsImage() || Clipboard.GetImage() == null)
-                    throw new Exception("Frame copy did not put an image on the Windows clipboard.");
+                if (!Clipboard.ContainsImage() ||
+                    !((TextBlock)dialog.FindName("frameDetails")).Text.Contains("Image copied."))
+                    throw new Exception("Frame copy did not put a native image on the Windows clipboard.");
+                var data = Clipboard.GetData("PNG") as Stream;
+                if (data == null || data.ReadByte() != 137 || data.ReadByte() != 80)
+                    throw new Exception("The actual Windows clipboard did not provide PNG image bytes.");
                 passed = true;
             }
             catch (Exception ex) { error = ex; }

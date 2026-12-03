@@ -77,11 +77,7 @@ namespace JVTWpf
                 if (result == null) return;
                 try
                 {
-                    var data = new DataObject();
-                    data.SetImage(result.Image);
-                    // Preserve a PNG representation as well for apps that prefer it.
-                    data.SetData("PNG", new MemoryStream(result.Png, false));
-                    Clipboard.SetDataObject(data, true);
+                    CopyBitmapToClipboard();
                     details.Text = Describe() + " · " + UiText.Get("Image copied.");
                 }
                 catch (ExternalException) { details.Text = UiText.Get("Clipboard is busy. Try again."); }
@@ -102,6 +98,68 @@ namespace JVTWpf
                 { details.Text = UiText.Get("Could not save PNG: ") + ex.Message; }
             };
         }
+
+        // A native DIB avoids WPF's delayed Bitmap/OLE serialization on some Windows hosts.
+        // Also supply the original PNG through its registered clipboard format.
+        private void CopyBitmapToClipboard()
+        {
+            var pixels = new System.Windows.Media.Imaging.FormatConvertedBitmap(result.Image,
+                System.Windows.Media.PixelFormats.Bgr24, null, 0);
+            int stride = checked((pixels.PixelWidth * 3 + 3) & ~3);
+            int size = checked(stride * pixels.PixelHeight);
+            var dib = new byte[checked(40 + size)];
+            using (var buffer = new MemoryStream(dib, true))
+            using (var header = new BinaryWriter(buffer))
+            {
+                header.Write(40); header.Write(pixels.PixelWidth); header.Write(-pixels.PixelHeight);
+                header.Write((short)1); header.Write((short)24); header.Write(0); header.Write(size);
+                header.Write(0); header.Write(0); header.Write(0); header.Write(0);
+            }
+            pixels.CopyPixels(Int32Rect.Empty, dib, stride, 40);
+            uint pngFormat = RegisterClipboardFormat("PNG");
+            IntPtr bitmap = IntPtr.Zero, png = IntPtr.Zero;
+            try
+            {
+                bitmap = ClipboardBytes(dib);
+                if (pngFormat != 0) png = ClipboardBytes(result.Png);
+                if (!OpenClipboard(new System.Windows.Interop.WindowInteropHelper(this).Handle))
+                    throw new ExternalException("Could not open clipboard.");
+                try
+                {
+                    if (!EmptyClipboard() || SetClipboardData(8, bitmap) == IntPtr.Zero)
+                        throw new ExternalException("Could not publish bitmap.");
+                    bitmap = IntPtr.Zero; // Windows owns the memory after a successful call.
+                    if (png != IntPtr.Zero && SetClipboardData(pngFormat, png) != IntPtr.Zero) png = IntPtr.Zero;
+                }
+                finally { CloseClipboard(); }
+            }
+            finally
+            {
+                if (bitmap != IntPtr.Zero) GlobalFree(bitmap);
+                if (png != IntPtr.Zero) GlobalFree(png);
+            }
+        }
+
+        private static IntPtr ClipboardBytes(byte[] bytes)
+        {
+            var block = GlobalAlloc(2, (UIntPtr)bytes.Length);
+            if (block == IntPtr.Zero) throw new ExternalException("Could not allocate clipboard data.");
+            var pointer = GlobalLock(block);
+            if (pointer == IntPtr.Zero) { GlobalFree(block); throw new ExternalException("Could not lock clipboard data."); }
+            try { Marshal.Copy(bytes, 0, pointer, bytes.Length); }
+            finally { GlobalUnlock(block); }
+            return block;
+        }
+
+        [DllImport("kernel32.dll")] private static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
+        [DllImport("kernel32.dll")] private static extern IntPtr GlobalLock(IntPtr handle);
+        [DllImport("kernel32.dll")] private static extern bool GlobalUnlock(IntPtr handle);
+        [DllImport("kernel32.dll")] private static extern IntPtr GlobalFree(IntPtr handle);
+        [DllImport("user32.dll")] private static extern bool OpenClipboard(IntPtr owner);
+        [DllImport("user32.dll")] private static extern bool CloseClipboard();
+        [DllImport("user32.dll")] private static extern bool EmptyClipboard();
+        [DllImport("user32.dll")] private static extern IntPtr SetClipboardData(uint format, IntPtr handle);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormat(string format);
 
         private string SuggestedName()
         {
