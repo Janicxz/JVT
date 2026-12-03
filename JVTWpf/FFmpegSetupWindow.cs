@@ -20,10 +20,23 @@ namespace JVTWpf
         private readonly Button inspect;
         private CancellationTokenSource checks;
         private bool closing;
+        private readonly bool embedded;
+        internal event Action<bool> DependenciesChecked = delegate { };
 
-        internal FFmpegSetupWindow(string runtimeRoot, string startupError = null)
+        internal FrameworkElement TakeContentForWizard()
+        {
+            var body = (FrameworkElement)Content;
+            Content = null;
+            body.Loaded += async (s, e) => await RecheckAsync();
+            return body;
+        }
+
+        internal FFmpegSetupWindow(string runtimeRoot, string startupError = null) : this(runtimeRoot, startupError, false) { }
+
+        internal FFmpegSetupWindow(string runtimeRoot, string startupError, bool embedded)
         {
             this.runtimeRoot = runtimeRoot;
+            this.embedded = embedded;
             Title = UiText.Get("FFmpeg setup");
             Width = 720;
             SizeToContent = SizeToContent.Height;
@@ -42,7 +55,7 @@ namespace JVTWpf
             card.SetResourceReference(Border.BackgroundProperty, "UiSurface");
             card.SetResourceReference(Border.BorderBrushProperty, "UiBorder");
             var list = new StackPanel();
-            playbackStatus = AddComponent(list, "Playback runtime", "32-bit FFmpeg 4.1 shared DLLs");
+            playbackStatus = AddComponent(list, "Playback runtime", AppPaths.IsX64Evaluation ? "64-bit FFmpeg 4.1 shared DLLs" : "32-bit FFmpeg 4.1 shared DLLs");
             encoderStatus = AddComponent(list, "Standalone FFmpeg", "Standalone Windows ffmpeg.exe");
             probeStatus = AddComponent(list, "FFprobe", "ffprobe.exe from the same package as ffmpeg.exe");
             card.Child = list;
@@ -63,7 +76,7 @@ namespace JVTWpf
             recheck = MakeButton("Recheck installed tools", async () => await RecheckAsync());
             recheck.SetResourceReference(StyleProperty, "UiPrimaryButton");
             actions.Children.Add(recheck);
-            actions.Children.Add(MakeButton("Close", Close));
+            if (!embedded) actions.Children.Add(MakeButton("Close", Close));
             panel.Children.Add(actions);
             report = Text(startupError);
             System.Windows.Automation.AutomationProperties.SetName(report, UiText.Get("Setup results"));
@@ -152,11 +165,13 @@ namespace JVTWpf
         {
             if (checks != null || closing) return;
             recheck.IsEnabled = inspect.IsEnabled = false;
+            if (embedded) DependenciesChecked(false);
             playbackStatus.Text = encoderStatus.Text = probeStatus.Text = UiText.Get("Checking…");
             var current = new CancellationTokenSource();
             checks = current;
             string[] results = null;
-            try { results = await Task.Run(() => FFmpegSetupCheck.Inspect(runtimeRoot, true, current.Token)).ConfigureAwait(false); }
+            bool ready = false;
+            try { results = await Task.Run(() => FFmpegSetupCheck.InspectWithReady(runtimeRoot, true, current.Token, out ready)).ConfigureAwait(false); }
             catch (OperationCanceledException) { }
             finally
             {
@@ -172,6 +187,7 @@ namespace JVTWpf
                             report.Text = startupError ?? "";
                         }
                         recheck.IsEnabled = inspect.IsEnabled = true;
+                        if (embedded) DependenciesChecked(ready);
                     }
                     checks = null;
                     current.Dispose();
@@ -184,7 +200,15 @@ namespace JVTWpf
     {
         internal static string[] Inspect(string root, bool installed, CancellationToken token)
         {
-            string playback = FFmpegRuntime.PlaybackPath(root);
+            bool ready;
+            return InspectWithReady(root, installed, token, out ready);
+        }
+
+        internal static string[] InspectWithReady(string root, bool installed, CancellationToken token, out bool ready)
+        {
+            bool playbackReady = true;
+            bool x64 = AppPaths.IsX64Evaluation;
+            string playback = x64 && installed ? Path.Combine(root, "playback-x64-evaluation") : FFmpegRuntime.PlaybackPath(root);
             string encoder = FFmpegRuntime.EncoderPath(root);
             if (!installed && !File.Exists(encoder))
             {
@@ -198,10 +222,11 @@ namespace JVTWpf
             {
                 token.ThrowIfCancellationRequested();
                 string path = Path.Combine(playback, dll);
-                if (!File.Exists(path)) { results[0] = UiText.Format("Missing {0}", dll); break; }
-                if (!IsNativeFile(path, true, true))
+                if (!File.Exists(path)) { playbackReady = false; results[0] = UiText.Format("Missing {0}", dll); break; }
+                if (!IsNativeFile(path, !x64, true) || !FFmpegRuntime.PlaybackMachineMatches(path, x64))
                 {
-                    results[0] = UiText.Format("Incompatible x86 DLL: {0}", dll);
+                    playbackReady = false;
+                    results[0] = UiText.Format(x64 ? "Incompatible x64 DLL: {0}" : "Incompatible x86 DLL: {0}", dll);
                     break;
                 }
             }
@@ -211,6 +236,8 @@ namespace JVTWpf
             if (encoderVersion != null && probeVersion != null &&
                 !string.Equals(encoderVersion, probeVersion, StringComparison.OrdinalIgnoreCase))
                 results[2] = UiText.Format("Version {0} differs from FFmpeg. Use the same package.", probeVersion);
+            ready = installed && playbackReady && encoderVersion != null && probeVersion != null &&
+                string.Equals(encoderVersion, probeVersion, StringComparison.OrdinalIgnoreCase);
             return results;
         }
 

@@ -7,6 +7,7 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 **Choose how JVT opens.** On first launch, choose **Simple** for quick clipping or **Advanced** for more editing controls. Change modes from the header without losing your edits or moving the playhead. The separate-window preference is independent of the mode. Drop finished recordings onto the editor to open the first supported file; additional supported recordings are saved as project references, not queued clips. In Advanced, use the project source picker to switch among them.
 
 **Export a marked range without adding it to the queue.** With an empty queue, adjust the in or out point to mark a shorter range, then use **Export marked range** (or Ctrl+Enter). JVT exports that selection using the active preset without adding a clip. With clips in the queue, Quick export uses enabled clips and does not fall back to the marked range. An unmarked recording is never exported automatically.
+**Setup wizard.** On a fresh installation, JVT checks the playback runtime and standalone tools first. You can skip the optional recording setup or choose the apps you use and approve suggested folders. Drive search runs only if you select drives and start it. You decide whether approved folders appear in Recent recordings, are indexed, are watched for finished clips, or supply a recording at startup. Watching folders does not enable automatic exports. Run it again from **Help → Setup wizard…**.
 
 ## Get started
 

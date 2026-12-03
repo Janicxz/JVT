@@ -74,6 +74,7 @@
                 </MenuItem>
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Help'}">
+                <MenuItem x:Name="recordingSetupMenu" Header="{local:UiTextExtension 'Setup wizard…'}"/>
                 <MenuItem x:Name="ffmpegSetupMenu" Header="{local:UiTextExtension 'FFmpeg setup and repair…'}"/>
                 <MenuItem x:Name="checkUpdatesMenu" Header="{local:UiTextExtension 'Check for updates…'}"/>
             </MenuItem>

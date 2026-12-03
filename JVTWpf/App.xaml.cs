@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -56,7 +57,10 @@ namespace JVTWpf
             {
                 string details = UiText.Get("JVT could not initialize FFmpeg.\n\n") + ex.Message;
                 if (!checkOnly)
-                    new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot, details).ShowDialog();
+                {
+                    if (AppPaths.IsX64Evaluation) new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot, details).ShowDialog();
+                    else new RecordingSetupWizard(details).ShowDialog();
+                }
                 Console.Error.WriteLine(details);
                 Shutdown(2);
                 return;
@@ -74,12 +78,34 @@ namespace JVTWpf
             // The welcome owns no playback resources. Keep the provided recording for MainWindow
             // and do not let closing the welcome terminate the application.
             WorkspaceMode mode = WorkspaceMode.Advanced;
+            bool setupShown = false;
+            bool allowModePicker = true;
+            if (!AppPaths.IsX64Evaluation && ShouldOfferRecordingSetup())
+            {
+                setupShown = true;
+                var previousShutdownMode = ShutdownMode;
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                try
+                {
+                    var wizard = new RecordingSetupWizard(encoderWarning);
+                    wizard.ShowDialog();
+                    allowModePicker = wizard.Applied;
+                    if (wizard.Applied)
+                    {
+                        try { FFmpegRuntime.CheckEncoder(); encoderWarning = null; }
+                        catch (Exception ex) { encoderWarning = ex.Message; }
+                    }
+                    else mode = WorkspaceMode.Simple;
+                    MainWindow = null;
+                }
+                finally { ShutdownMode = previousShutdownMode; }
+            }
             if (!AppPaths.IsX64Evaluation)
             {
                 string preferencePath = Path.Combine(AppPaths.Settings, "workspace-mode.txt");
                 var preferred = WorkspaceModePreference.Load(preferencePath);
                 if (preferred.HasValue) mode = preferred.Value;
-                else
+                else if (allowModePicker)
                 {
                     var previousShutdownMode = ShutdownMode;
                     ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -96,13 +122,22 @@ namespace JVTWpf
             var window = new MainWindow(null, mode) { InitialRecording = initialRecording, EncoderWarning = encoderWarning };
             MainWindow = window;
             window.Show();
-            if (encoderWarning != null && FFmpegSetupWindow.TakeEncoderSetupHint())
+            if (encoderWarning != null && !setupShown && FFmpegSetupWindow.TakeEncoderSetupHint())
             {
                 var guide = new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot,
                     UiText.Get("You can close this assistant and use playback without the export tools."))
                     { Owner = window };
                 guide.Show();
             }
+        }
+
+        internal static bool ShouldOfferRecordingSetup(string settings = null)
+        {
+            settings = settings ?? AppPaths.Settings;
+            if (RecordingSetupPreferences.Load(Path.Combine(settings, "recording-setup.json")).Completed) return false;
+            // Do not turn the upgrade into another prerequisite or prompt users to scan again.
+            return !new[] { "workspace-mode.txt", "workspace.txt", "recording-folders.json", "media-library.json" }
+                .Any(file => File.Exists(Path.Combine(settings, file)));
         }
     }
 

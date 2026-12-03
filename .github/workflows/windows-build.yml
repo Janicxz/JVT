@@ -119,6 +119,17 @@ jobs:
               $gui.Refresh()
               if ($gui.HasExited) { throw "Portable UI exited unexpectedly: $($gui.ExitCode)" }
               if ($gui.MainWindowTitle -like '*recording with spaces.mp4*') { break }
+              if ($gui.MainWindowTitle -eq 'Setup wizard') {
+                try {
+                  $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($gui.MainWindowHandle)
+                  $skip = $dialog.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+                    [System.Windows.Automation.PropertyCondition]::new(
+                      [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'skipRecordingSetup'))
+                  if ($null -ne $skip -and $skip.Current.IsEnabled) {
+                    $skip.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                  }
+                } catch [System.Windows.Automation.ElementNotAvailableException] { }
+              }
               if (!$choseMode -and $gui.MainWindowTitle -eq 'Welcome to JVT') {
                 try {
                   $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($gui.MainWindowHandle)
@@ -134,6 +145,10 @@ jobs:
               }
             } while ((Get-Date) -lt $deadline)
             if ($gui.MainWindowTitle -notlike '*recording with spaces.mp4*') { throw 'Portable UI did not open the spaced recording.' }
+            $setupFile = Join-Path $portable 'settings/recording-setup.json'
+            if (!(Test-Path $setupFile) -or (Test-Path (Join-Path $portable 'settings/recording-folders.json'))) {
+              throw 'Portable setup skip did not persist completion or unexpectedly created a recording folder preference.'
+            }
             $modeFile = Join-Path $portable 'settings/workspace-mode.txt'
             if (!$choseMode -or !(Test-Path $modeFile) -or (Get-Content $modeFile -Raw) -notmatch 'simple') {
               throw 'Portable startup did not show, confirm, and save the preselected Simple mode.'

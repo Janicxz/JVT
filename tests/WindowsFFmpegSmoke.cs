@@ -34,6 +34,7 @@ internal static class WindowsFFmpegSmoke
             TestPortableSetup(sample);
             TestPortableUpdates();
             TestFFmpegSetupAssistant(dir);
+            TestRecordingSetupWizard(dir, sample);
             TestShortcutPreferences(sample);
             TestPlaybackArchitecture(dir);
 
@@ -3175,6 +3176,110 @@ internal static class WindowsFFmpegSmoke
         finally { timer.Stop(); }
         if (failure != null) throw failure;
         if (!handled) throw new Exception("Range editor did not open.");
+    }
+
+    private static void TestRecordingSetupWizard(string dir, string sample)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags stat = BindingFlags.Static | BindingFlags.NonPublic;
+        var assembly = typeof(MainWindow).Assembly;
+        var type = assembly.GetType("JVTWpf.RecordingSetupWizard", true);
+        var candidateType = assembly.GetType("JVTWpf.RecordingFolderCandidate", true);
+        var discovery = assembly.GetType("JVTWpf.RecordingDiscovery", true);
+        var startup = assembly.GetType("JVTWpf.App", true).GetMethod("ShouldOfferRecordingSetup", stat);
+        string folder = Path.Combine(Environment.CurrentDirectory, "setup-wizard-smoke");
+        string fixture = Path.Combine(folder, "Video clips");
+        string excluded = Path.Combine(folder, "Windows");
+        Directory.CreateDirectory(fixture);
+        Directory.CreateDirectory(excluded);
+        File.Copy(sample, Path.Combine(fixture, "example.mp4"), true);
+        File.Copy(sample, Path.Combine(excluded, "ignored.mp4"), true);
+        string preference = Path.Combine(folder, "recording-setup.json");
+        string recent = Path.Combine(folder, "recording-folders.json");
+        string library = Path.Combine(folder, "media-library.json");
+        if (!(bool)startup.Invoke(null, new object[] { folder })) throw new Exception("Fresh setup did not offer onboarding.");
+        string existing = Path.Combine(folder, "workspace.txt");
+        File.WriteAllText(existing, "old user config");
+        if ((bool)startup.Invoke(null, new object[] { folder })) throw new Exception("Upgrade incorrectly forced setup.");
+        File.Delete(existing);
+        var parse = discovery.GetMethod("ParseObsFolders", stat);
+        var fromObs = (IEnumerable<string>)parse.Invoke(null, new object[] { new[] {
+            "[SimpleOutput]", "FilePath=" + fixture, "[AdvOut]", "RecFilePath=not-a-local-path", "FFFilePath=" + fixture
+        } });
+        if (fromObs.Count() != 2 || fromObs.Any(p => p != fixture)) throw new Exception("Nonstandard OBS location parsing failed.");
+        var search = discovery.GetMethod("Search", stat);
+        var hits = (IList)search.Invoke(null, new object[] { new[] { folder, folder }, new[] { "OBS Studio", "Xbox Game Bar" }, null,
+            System.Threading.CancellationToken.None });
+        if (hits.Count != 1 || !object.Equals(hits[0].GetType().GetProperty("Folder").GetValue(hits[0], null), fixture))
+            throw new Exception("Discovery failed to deduplicate roots or skip the protected folder.");
+        try
+        {
+            search.Invoke(null, new object[] { new[] { folder }, new string[0], null, new System.Threading.CancellationToken(true) });
+            throw new Exception("Cancelled discovery continued.");
+        }
+        catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+
+        var make = new Func<string, Window>(runtime => (Window)Activator.CreateInstance(type, hidden, null,
+            new object[] { runtime, preference, recent, library, null }, null));
+        var wizard = make(Path.Combine(folder, "missing-runtime"));
+        wizard.Show();
+        var next = (Button)wizard.FindName("nextRecordingSetup");
+        if (next.IsEnabled || ((Button)wizard.FindName("skipRecordingSetup")).IsEnabled)
+            throw new Exception("Missing dependencies did not gate optional setup.");
+        wizard.Close();
+        if (File.Exists(preference)) throw new Exception("Cancelling persisted setup choices.");
+
+        wizard = make(Path.Combine(dir, "ffmpeg"));
+        Exception failure = null;
+        var deadline = Stopwatch.StartNew();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (s, e) =>
+        {
+            if (!((Button)wizard.FindName("nextRecordingSetup")).IsEnabled)
+            {
+                if (deadline.ElapsedMilliseconds < 18000) return;
+                timer.Stop();
+                failure = new Exception("Timed out checking the setup wizard's installed dependencies.");
+                wizard.Close();
+                return;
+            }
+            timer.Stop();
+            try
+            {
+                CapturePresetWindow(wizard, "jvt-issue-95-dependencies.png");
+                ClickHistoryButton(wizard, "nextRecordingSetup");
+                var apps = (IList)type.GetField("appChoices", hidden).GetValue(wizard);
+                ((CheckBox)apps[0]).IsChecked = true;
+                ((CheckBox)apps[3]).IsChecked = true;
+                CapturePresetWindow(wizard, "jvt-issue-95-apps.png");
+                ClickHistoryButton(wizard, "nextRecordingSetup");
+                var driveRows = (IList)type.GetField("driveChoices", hidden).GetValue(wizard);
+                if (driveRows.Cast<CheckBox>().Any(row => row.IsChecked == true))
+                    throw new Exception("Setup selected a drive without approval.");
+                var selected = Activator.CreateInstance(candidateType, hidden, null, new object[] { fixture, "Test folder" }, null);
+                type.GetMethod("AddCandidate", hidden).Invoke(wizard, new object[] { selected, true });
+                type.GetMethod("AddCandidate", hidden).Invoke(wizard, new object[] { selected, true });
+                CapturePresetWindow(wizard, "jvt-issue-95-locations.png");
+                ClickHistoryButton(wizard, "nextRecordingSetup");
+                ((CheckBox)type.GetField("library", hidden).GetValue(wizard)).IsChecked = true;
+                CapturePresetWindow(wizard, "jvt-issue-95-review.png");
+                ClickHistoryButton(wizard, "nextRecordingSetup");
+                if (wizard.IsVisible) throw new Exception("Setup did not apply reviewed folders.");
+            }
+            catch (Exception ex) { failure = ex; wizard.Close(); }
+        };
+        timer.Start();
+        try { wizard.ShowDialog(); }
+        finally { timer.Stop(); }
+        if (failure != null) throw failure;
+        if ((bool)startup.Invoke(null, new object[] { folder }) || !File.Exists(recent) || !File.Exists(library))
+            throw new Exception("Setup did not preserve completion and approved stores.");
+        var recordingsType = assembly.GetType("JVTWpf.RecordingFolders", true);
+        var settings = recordingsType.GetMethod("Load", stat).Invoke(null, new object[] { recent });
+        var paths = (IList)recordingsType.GetProperty("Paths").GetValue(settings, null);
+        if (paths.Count != 1 || !paths.Contains(fixture) || (bool)recordingsType.GetProperty("LoadOnStartup").GetValue(settings, null))
+            throw new Exception("Reviewed folders were duplicated or playback-on-startup was enabled without a choice.");
+        Console.WriteLine("Recording setup verified: startup and upgrade gates, cancel, two apps, approved stores, no implicit scan, and protected traversal.");
     }
 
     private static void TestFFmpegSetupAssistant(string bin)

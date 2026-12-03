@@ -161,6 +161,8 @@ namespace JVTWpf
             this.PreviewMouseWheel += MainWindow_PreviewMouseWheel;
             this.Closing += MainWindow_Closing;
             this.AllowDrop = true;
+            RefreshRecordingWatchers();
+            Closed += (s, args) => DisposeRecordingWatchers();
             //playerTimeSlider.IsMoveToPointEnabled = true;
             sourcePlayback.EnableSourceLoop();
             if (InitialRecording != null) loadVideo(InitialRecording);
