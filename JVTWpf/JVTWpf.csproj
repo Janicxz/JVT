@@ -99,6 +99,9 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FFmpegEncoder.cs" />
+    <Compile Include="QuickStartGuide.cs" />
+    <Compile Include="EditorTourWindow.cs" />
+    <Compile Include="MainWindow.Tour.cs" />
     <Compile Include="FFmpegSetupWindow.cs" />
     <Compile Include="RecordingSetupWizard.cs" />
     <Compile Include="RecordingSetupPreferences.cs" />

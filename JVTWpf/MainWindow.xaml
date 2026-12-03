@@ -37,7 +37,7 @@
                                  Content="{local:UiTextExtension 'Advanced'}"/>
                 </StackPanel>
                 <Menu Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
-            <MenuItem Header="{local:UiTextExtension '_File'}">
+            <MenuItem x:Name="fileMenu" Header="{local:UiTextExtension '_File'}">
                 <MenuItem x:Name="openRecordingMenu" Header="{local:UiTextExtension '_Open recording…'}"/>
                 <Separator/>
                 <MenuItem x:Name="openSessionMenu" Header="{local:UiTextExtension 'Open session…'}"/>
@@ -75,6 +75,8 @@
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Help'}">
                 <MenuItem x:Name="recordingSetupMenu" Header="{local:UiTextExtension 'Setup wizard…'}"/>
+                <MenuItem x:Name="quickStartGuideMenu" Header="{local:UiTextExtension 'Quick-start guide…'}"/>
+                <MenuItem x:Name="interactiveTourMenu" Header="{local:UiTextExtension 'Interactive tour…'}"/>
                 <MenuItem x:Name="ffmpegSetupMenu" Header="{local:UiTextExtension 'FFmpeg setup and repair…'}"/>
                 <MenuItem x:Name="checkUpdatesMenu" Header="{local:UiTextExtension 'Check for updates…'}"/>
             </MenuItem>

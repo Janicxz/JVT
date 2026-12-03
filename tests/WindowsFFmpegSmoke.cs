@@ -51,6 +51,7 @@ internal static class WindowsFFmpegSmoke
                 .SetValue(window, sample, null);
             var player = ShowFixtureSource(window, "legacy highlight workspace");
             TestHighlightUi(window, player, dir);
+            TestEditorHelp(window, "legacy", "en");
             TestVisualTimeline(window, player, dir, sample);
             TestPrecision(window, player, dir, sample);
             TestPlaybackProxies(window, player, dir, sample);
@@ -2805,6 +2806,7 @@ internal static class WindowsFFmpegSmoke
             typeof(MainWindow).GetProperty("LanguagePreferenceFile", internalInstance).SetValue(main, language, null);
             typeof(MainWindow).GetProperty("InitialRecording", internalInstance).SetValue(main, sample, null);
             var player = ShowFixtureSource(window, "Finnish workspace");
+            TestEditorHelp(main, "unified", "fi");
             ClickHistoryButton(window, "buttonPauseToggle");
             WaitForDispatcher(() => player.IsPaused, "Finnish workspace pause");
             var source = (RadioButton)window.FindName("sourceTab");
@@ -2914,6 +2916,7 @@ internal static class WindowsFFmpegSmoke
         window.Height = 768;
         typeof(MainWindow).GetProperty("InitialRecording", hidden).SetValue(window, sample, null);
         var player = ShowFixtureSource(window, "Simple workspace");
+        TestEditorHelp(window, "simple", "en");
         try
         {
             var queue = (IList)typeof(MainWindow).GetField("videoClips", hidden).GetValue(window);
@@ -3037,6 +3040,48 @@ internal static class WindowsFFmpegSmoke
         }
         finally { CloseFixtureSource(window); }
         Console.WriteLine("Workspace modes verified: chooser dismissal, confirmed preference, Finnish UI, paused state and undo across mode switches, and multi-file drops.");
+    }
+
+    private static void TestEditorHelp(MainWindow main, string layout, string language)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var editor = typeof(MainWindow);
+        var queue = (IList)editor.GetField("videoClips", hidden).GetValue(main);
+        int startCount = queue.Count;
+        var guideMenu = (MenuItem)main.FindName("quickStartGuideMenu");
+        guideMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var guide = (Window)editor.GetField("quickStartGuide", hidden).GetValue(main);
+        if (guide == null || !guide.IsVisible || guide.Title != (language == "fi" ? "Pikaopas" : "Quick-start guide"))
+            throw new Exception("Help did not open the localized offline guide.");
+        if (layout != "legacy") CapturePresetWindow(guide, "jvt-issue-77-guide-" + language + ".png");
+        guide.Close();
+
+        var tourMenu = (MenuItem)main.FindName("interactiveTourMenu");
+        tourMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var tour = (Window)editor.GetField("editorTour", hidden).GetValue(main);
+        if (tour == null || !tour.IsVisible || tour.Title != (language == "fi" ? "Opastettu kierros" : "Interactive tour"))
+            throw new Exception("Help did not open the localized interactive tour.");
+        var selected = tour.GetType().GetProperty("HighlightedControl", hidden);
+        var counter = (TextBlock)tour.FindName("tourCounter");
+        if (!counter.Text.Contains("1")) throw new Exception("Tour did not start at the setup step.");
+        if (language == "fi" && (!object.Equals(((Button)tour.FindName("tourBack")).Content, "Takaisin") ||
+            !object.Equals(((Button)tour.FindName("tourNext")).Content, "Seuraava")))
+            throw new Exception("Tour navigation did not localize.");
+        ClickHistoryButton(tour, "tourNext");
+        ClickHistoryButton(tour, "tourNext");
+        WaitForDispatcher(() => object.ReferenceEquals(selected.GetValue(tour, null), main.FindName("buttonClipStart")),
+            "the real Mark in control to receive the tour outline");
+        if (layout == "simple") CapturePresetWindow(main, "jvt-issue-77-highlight.png");
+        if (layout != "legacy") CapturePresetWindow(tour, "jvt-issue-77-tour-" + language + ".png");
+        ClickHistoryButton(tour, "tourBack");
+        if (!counter.Text.Contains("2")) throw new Exception("Tour Back did not work.");
+        ClickHistoryButton(tour, "tourRestart");
+        if (!counter.Text.Contains("1") || ((Button)tour.FindName("tourBack")).IsEnabled)
+            throw new Exception("Tour Restart did not return to setup.");
+        ClickHistoryButton(tour, "tourSkip");
+        if (tour.IsVisible || selected.GetValue(tour, null) != null || queue.Count != startCount)
+            throw new Exception("Skipping the tour left an outline or altered the editing queue.");
+        Console.WriteLine("Help and tour verified in " + layout + " (" + language + ").");
     }
 
     private static void TestClipRangeEdits(string sample, string dir)
