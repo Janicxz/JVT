@@ -160,7 +160,11 @@ Animated exports run in the background queue. Open **Show outputs…** to see ve
 
 For a queued clip, select **Effects…** to set constant speed from 0.25× to 4×, add separate audio and video fades, or place a timed text overlay. Overlay times and fade lengths are measured in the exported clip after changing speed. Fades shorten proportionally when they would overlap, and audio tempo changes with video speed without a deliberate pitch shift.
 
-The still preview shows the selected crop, fade level, and the text's position and timing. Effects require re-encoding and leave the source unchanged. **Remove effects** restores the original behavior. A speed ramp is not included.
+Use **Effect stack → Add effect** to layer brightness, contrast, saturation, grayscale, sharpen, blur, or vignette. JVT only offers filters supported by the selected standalone FFmpeg. Use **Move up** / **Move down** to change the order, adjust each effect's amount, or turn off **Effect enabled** to keep an effect without applying it.
+
+The stack runs top to bottom after trim, speed, crop and framing. Video fades follow the stack, then text, then privacy masks. Audio effects keep their own order. Choose **Render this frame** to see the current edits with the same filters as export, or apply and use **Rendered Preview** to watch the clip. The quick still preview does not show stack effects.
+
+Active effects require encoding instead of Fast copy. A bypassed stack alone does not force encoding. The source stays unchanged; **Remove effects** clears all effects on the clip. A speed ramp is not included.
 
 ## Crop and aspect ratio
 

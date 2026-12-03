@@ -38,6 +38,7 @@ namespace JVTWpf
                     preset.Validate();
                     clip.Crop?.Validate();
                     clip.Effects?.Validate();
+                    if (clip.Effects != null) VideoEffectEntry.RequireSupported(clip.Effects.Stack, token);
                     string geometry = clip.Crop?.Geometry() ??
                         "scale=" + preset.Width + ":" + preset.Height + ":force_original_aspect_ratio=decrease,pad=" +
                         preset.Width + ":" + preset.Height + ":(ow-iw)/2:(oh-ih)/2,setsar=1";

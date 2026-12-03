@@ -48,7 +48,7 @@ namespace JVTWpf
 
         internal static string EncodingReason(VideoClip clip, long maxBytes)
         {
-            if (clip.Effects != null) return "clip effects require encoding";
+            if (clip.Effects?.RequiresEncoding == true) return "clip effects require encoding";
             if (clip.Crop != null) return "crop requires encoding";
             if (clip.Loudness != null) return UiText.Get("loudness normalization requires encoding");
             if (clip.CustomAudio != null) return "audio mixer requires encoding";

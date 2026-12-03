@@ -68,6 +68,8 @@ namespace JVTWpf
             Cancellation.ThrowIfCancellationRequested();
             string outputFolder = OutputFolderOverride ?? ExportPlan.OutputFolder;
             var plan = OutputPlan ?? ExportPlan.Create(videoClips, null, outputFolder, DateTime.Now);
+            VideoEffectEntry.RequireSupported(videoClips.Where(clip => clip.Encode || clip.Merge)
+                .SelectMany(clip => clip.Effects?.Stack ?? new VideoEffectEntry[0]), Cancellation);
             Directory.CreateDirectory(outputFolder);
             string staging = null;
             try
@@ -96,6 +98,7 @@ namespace JVTWpf
         {
             Cancellation.ThrowIfCancellationRequested();
             options.Validate(clip);
+            if (clip.Effects != null) VideoEffectEntry.RequireSupported(clip.Effects.Stack, Cancellation);
             if (options.WebP && !AnimationOptions.SupportsWebP(Cancellation))
                 throw new InvalidDataException("The selected FFmpeg build has no animated WebP encoder (libwebp_anim).");
             var crop = clip.Crop;
