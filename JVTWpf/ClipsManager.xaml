@@ -32,7 +32,7 @@
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
                     
-                    <DataGridTemplateColumn Header="{local:UiTextExtension 'Preview'}" Width="SizeToCells" IsReadOnly="True">
+                    <DataGridTemplateColumn x:Name="PreviewColumn" Header="{local:UiTextExtension 'Preview'}" Width="Auto" MinWidth="64" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <Image Height="25" Width="50" Source="{Binding thumbnail}"></Image>

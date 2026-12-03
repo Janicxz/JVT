@@ -202,6 +202,9 @@ namespace JVTWpf
             managerRoot.Children.Remove(exportPanel);
             clipToolsIndex = exportToolbar.Children.IndexOf(clipTools);
             exportToolbar.Children.Remove(clipTools);
+            exportToolbar.Children.Remove(buttonClearClips);
+            historyBar.Children.Insert(historyBar.Children.IndexOf(workspaceQueueTitle), buttonClearClips);
+            buttonClearClips.Margin = new Thickness(0, 0, 8, 0);
             tools.Children.Add(clipTools);
             originalFilenameIndex = Filename.DisplayIndex >= 0 ? Filename.DisplayIndex : dataGridClips.Columns.IndexOf(Filename);
             managerRoot.Margin = new Thickness(10, 4, 10, 4);
@@ -221,6 +224,10 @@ namespace JVTWpf
             Visibility details = compact ? Visibility.Collapsed : Visibility.Visible;
             Volume.Visibility = MergeAudio.Visibility = EffectsColumn.Visibility = CropColumn.Visibility = AudioMixColumn.Visibility = details;
             Filename.Width = compact ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto;
+            PreviewColumn.Width = compact ? new DataGridLength(70) : DataGridLength.Auto;
+            Encode.Width = compact ? new DataGridLength(59) : DataGridLength.Auto;
+            MergeClips.Width = compact ? new DataGridLength(64) : DataGridLength.Auto;
+            ClipLength.Width = ClipStart.Width = ClipEnd.Width = compact ? new DataGridLength(62) : DataGridLength.Auto;
             MergeClips.Header = compact ? UiText.Get("Merge") : UiText.Get("Merge to single file");
             Filename.DisplayIndex = compact ? 1 : originalFilenameIndex;
         }
@@ -231,7 +238,10 @@ namespace JVTWpf
             dockQueue.Content = null;
             dockExport.Content = null;
             dockTools.Children.Remove(clipTools);
+            historyBar.Children.Remove(buttonClearClips);
+            buttonClearClips.Margin = new Thickness(0);
             exportToolbar.Children.Insert(clipToolsIndex, clipTools);
+            exportToolbar.Children.Add(buttonClearClips);
             managerRoot.Children.Add(exportPanel);
             SetCompactColumns(false);
             if (!closed) Content = managerRoot;
