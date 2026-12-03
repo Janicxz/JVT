@@ -65,6 +65,34 @@ namespace JVTWpf
         private readonly HashSet<VideoClip> unreadable = new HashSet<VideoClip>();
         private int revision;
 
+        internal event Action<bool> StoryboardStateChanged = delegate { };
+        internal event Action<VideoClip> StoryboardSelectionChanged = delegate { };
+        internal bool StoryboardMergeOnly { get { return sequenceMergeOnly.IsChecked == true; } }
+        internal StoryboardPosition StoryboardPlayhead
+        {
+            get
+            {
+                var current = active ?? rows.LastOrDefault(r => r.Length > TimeSpan.Zero && r.Offset <= position);
+                if (current == null) return null;
+                return new StoryboardPosition(current.Clip, current.Clip.Start +
+                    Max(TimeSpan.Zero, Min(current.Length, position - current.Offset)));
+            }
+        }
+
+        internal void SelectStoryboardClip(VideoClip clip)
+        {
+            var row = rows.Find(r => ReferenceEquals(r.Clip, clip));
+            if (row != null && row != Selected) sequenceRows.SelectedItem = row;
+        }
+
+        internal Task SeekStoryboard(StoryboardPosition point)
+        {
+            var row = rows.Find(r => ReferenceEquals(r.Clip, point.Clip));
+            if (row == null || !row.Available) return Task.CompletedTask;
+            SelectStoryboardClip(point.Clip);
+            return MoveTo(row.Offset + Max(TimeSpan.Zero, Min(row.Length, point.Source - row.Clip.Start)), playing);
+        }
+
         internal SequencePreviewWindow(ObservableCollection<VideoClip> queue)
         {
             InitializeComponent();
@@ -73,7 +101,11 @@ namespace JVTWpf
             sequenceMergeOnly.IsChecked = queue.Any(item => item.Merge);
             sequenceMergeOnly.Checked += (s, e) => Rebuild();
             sequenceMergeOnly.Unchecked += (s, e) => Rebuild();
-            sequenceRows.SelectionChanged += (s, e) => RefreshSelection();
+            sequenceRows.SelectionChanged += (s, e) =>
+            {
+                RefreshSelection();
+                if (!rebuilding) StoryboardSelectionChanged(Selected?.Clip);
+            };
             sequenceRows.MouseDoubleClick += async (s, e) => await JumpToSelection();
             sequenceJump.Click += async (s, e) => await JumpToSelection();
             sequencePlay.Click += async (s, e) => await TogglePlayback();
@@ -178,6 +210,7 @@ namespace JVTWpf
             finally { rebuilding = false; }
             DrawPosition();
             RefreshControls();
+            StoryboardStateChanged(true);
         }
 
         private void UpdateStatus()
@@ -200,6 +233,7 @@ namespace JVTWpf
                 sequenceActive.Text = active == null ? UiText.Get("No active clip") : active.Title;
             }
             finally { sliderUpdate = false; }
+            StoryboardStateChanged(false);
         }
 
         private void RefreshSelection()

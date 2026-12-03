@@ -156,6 +156,8 @@ namespace JVTWpf
             }
 
             SetupAttributes();
+            InitializeStoryboard();
+
             presetPicker.ItemsSource = presets.Items.Select(item => item.Name).ToList();
             presetPicker.SelectedItem = presets.Active;
             applyingEncoder = true;
@@ -338,7 +340,8 @@ namespace JVTWpf
             if (sequenceWindow != null) { sequenceWindow.Activate(); return; }
             PauseForMixer?.Invoke();
             sequenceWindow = new SequencePreviewWindow(videoClips) { Owner = DialogOwner };
-            sequenceWindow.Closed += (sender, args) => sequenceWindow = null;
+            SetStoryboardSequence(sequenceWindow);
+            sequenceWindow.Closed += (sender, args) => { sequenceWindow = null; SetStoryboardSequence(null); };
             sequenceWindow.Show();
         }
 
@@ -718,7 +721,8 @@ namespace JVTWpf
                 source == destination || !CommitClipEdit()) return;
             videoClips.Move(source, destination);
             dataGridClips.SelectedItem = clip;
-            dataGridClips.ScrollIntoView(clip);
+            if (queueStoryboardCards.IsVisible) queueStoryboardCards.ScrollIntoView(clip);
+            else dataGridClips.ScrollIntoView(clip);
             RefreshQueueActions();
         }
 

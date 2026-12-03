@@ -62,6 +62,7 @@ namespace JVTWpf
             {
                 _filePath = value;
                 NotifyPropertyChanged("filePath");
+                NotifyPropertyChanged(nameof(StoryboardMissing));
             }
         }
         public string OutputName
@@ -226,9 +227,23 @@ namespace JVTWpf
                 {
                     effects = next;
                     NotifyPropertyChanged(nameof(EffectsSummary));
+                    NotifyPropertyChanged(nameof(StoryboardDuration));
                 });
             }
         }
+
+        public string StoryboardDuration
+        {
+            get
+            {
+                if (Start < TimeSpan.Zero || End <= Start) return "—";
+                var span = End - Start;
+                return SequencePreviewWindow.Clock(TimeSpan.FromTicks((long)Math.Min(long.MaxValue - 4096,
+                    span.Ticks / (Effects?.Speed ?? 1))));
+            }
+        }
+
+        public bool StoryboardMissing { get { return !System.IO.File.Exists(filePath); } }
 
         public string EffectsSummary { get { return effects == null ? "" : "Effects"; } }
 
@@ -289,6 +304,7 @@ namespace JVTWpf
             NotifyPropertyChanged(nameof(Start));
             NotifyPropertyChanged(nameof(End));
             NotifyPropertyChanged(nameof(Length));
+            NotifyPropertyChanged(nameof(StoryboardDuration));
             NotifyPropertyChanged(nameof(thumbnail));
         }
 

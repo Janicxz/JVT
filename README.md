@@ -122,6 +122,12 @@ Turn on **Loop range** to review the marked in/out while playing. Pause to inspe
 
 **Check Fast** uses the actual Fast clip checks and the active preset's encoding constraints. A compatible source and in-point are not a guarantee: output validation and any stream compatibility for merging still happen at export. Accurate exports use the current marked points as shown.
 
+## Storyboard queue
+
+Choose **Storyboard** above the clip queue to switch from the table to thumbnail cards. Cards show clip order, edited duration, and export and merge flags. Missing recordings and unavailable frames use placeholders. Select a card, drag it to reorder, or use **Alt+← / →**. Press **Enter**, double-click, or use the context menu to edit, trim, split, or remove a range. These actions use the same queue and undo history as the clip list.
+
+The duration strip uses edited playback durations, including speed changes. Click a segment to seek within that clip. In sequence preview the strip tracks its playhead and follows the merge-only switch; the preview plays the original source speed, so the strip translates the position to the equivalent source frame. Choose **Clip list** to restore the table. Your choice is saved and works with either workspace layout.
+
 ## Multi-track audio
 
 In Clip Manager, select a clip and choose **Audio mixer…**. JVT lists the recording's audio streams and their layouts. Mute or solo tracks and set their gain from −24 to +12 dB. **Limit peaks** reduces clipping, and **Preview audio** plays up to eight seconds starting at the clip's in-point.

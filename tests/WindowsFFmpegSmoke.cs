@@ -37,6 +37,7 @@ internal static class WindowsFFmpegSmoke
             TestRenderedPreview(dir, sample);
             TestLocalizedWorkspace(sample);
             TestUnifiedWorkspace(sample, dir);
+            TestStoryboard(sample);
             TestClipRangeEdits(sample, dir);
             TestLoudness(dir);
             var window = LegacyMainWindow();
@@ -2511,6 +2512,111 @@ internal static class WindowsFFmpegSmoke
         mixType.GetProperty("Tracks").SetValue(mix, tracks, null);
         mixType.GetProperty("Separate").SetValue(mix, separate, null);
         property.SetValue(clip, mix, null);
+    }
+
+    private static void TestStoryboard(string sample)
+    {
+        const BindingFlags internals = BindingFlags.Instance | BindingFlags.NonPublic;
+        var mainType = typeof(MainWindow);
+        var fixture = Path.Combine(Environment.CurrentDirectory, "storyboard-fixture");
+        Directory.CreateDirectory(fixture);
+        var path = Path.Combine(fixture, "workspace.txt");
+        var pref = Path.Combine(fixture, "view.txt");
+        if (File.Exists(pref)) File.Delete(pref);
+        var window = LayoutWindow(path);
+        mainType.GetProperty("InitialRecording", internals).SetValue(window, sample, null);
+        window.Show();
+        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "storyboard source playback");
+        ClickHistoryButton(window, "buttonPauseToggle");
+        WaitForDispatcher(() => player.IsPaused, "paused storyboard source");
+        var manager = (ClipsManager)mainType.GetField("managerWindow", internals).GetValue(window);
+        var queue = (IList)mainType.GetField("videoClips", internals).GetValue(window);
+        var grid = (DataGrid)manager.FindName("dataGridClips");
+        var cards = (ListBox)manager.FindName("queueStoryboardCards");
+        var toggle = (System.Windows.Controls.Primitives.ToggleButton)manager.FindName("queueStoryboardToggle");
+        typeof(ClipsManager).GetProperty("StoryboardPreferenceFile", internals).SetValue(manager, pref, null);
+        var first = FastClip(sample, "01 · Opening.mp4", 0, 1, true);
+        var second = FastClip(sample, "02 · Best moment.mp4", 0.5, 2.5, false);
+        var third = FastClip(Path.Combine(fixture, "missing.mp4"), "03 · Missing source.mp4", 0, 0.5, true);
+        var fourth = FastClip(sample, "04 · Finish.mp4", 1, 2.5, true);
+        var fx = typeof(VideoClip).GetProperty("Effects", internals);
+        var speed = Activator.CreateInstance(fx.PropertyType, true);
+        fx.PropertyType.GetProperty("Speed").SetValue(speed, 2.0, null);
+        fx.SetValue(second, speed, null);
+        var thumbnail = (BitmapSource)mainType.GetMethod("CapturePlayerThumbnail", internals).Invoke(window, new object[0]);
+        first.thumbnail = second.thumbnail = fourth.thumbnail = thumbnail;
+        queue.Add(first); queue.Add(second); queue.Add(third); queue.Add(fourth);
+
+        toggle.IsChecked = true;
+        toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        if (!cards.IsVisible || grid.IsVisible || cards.Items.Count != 4 ||
+            !object.ReferenceEquals(cards.ItemsSource, grid.ItemsSource) || File.ReadAllText(pref).Trim() != "storyboard" ||
+            first.StoryboardMissing || !third.StoryboardMissing || first.StoryboardDuration != second.StoryboardDuration)
+            throw new Exception("Storyboard did not use the single queue, duration, existing preview file checks or saved view.");
+        cards.SelectedItem = second;
+        if (!object.ReferenceEquals(grid.SelectedItem, second)) throw new Exception("Card did not select its queue item.");
+        ClickHistoryButton(manager, "moveClipUpButton");
+        if (queue[0] != second || cards.Items[0] != second) throw new Exception("Existing reorder did not affect storyboard.");
+        ClickHistoryButton(manager, "undoQueueButton");
+        if (queue[0] != first || cards.Items[0] != first) throw new Exception("Undo did not restore storyboard order.");
+
+        var mapField = typeof(ClipsManager).GetField("storyboardMap", internals);
+        object map = mapField.GetValue(manager);
+        var hit = map.GetType().GetMethod("AtFraction", internals);
+        var duration = map.GetType().GetProperty("Duration", internals);
+        if (Math.Abs((double)duration.GetValue(map, null) - 4.0) > 0.001)
+            throw new Exception("Storyboard total did not adjust for clip speed.");
+        object point = hit.Invoke(map, new object[] { 0.375 });
+        if (point.GetType().GetField("Clip", internals).GetValue(point) != second ||
+            (TimeSpan)point.GetType().GetField("Source", internals).GetValue(point) != TimeSpan.FromSeconds(1.5))
+            throw new Exception("Duration strip did not translate a speed-adjusted position back to source time.");
+
+        var seek = typeof(ClipsManager).GetMethod("SeekStoryboard", internals);
+        var sourceSeek = (Task)seek.Invoke(manager, new[] { point });
+        WaitForDispatcher(() => sourceSeek.IsCompleted && !player.IsSeeking &&
+            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.5) <= 0.15, "storyboard strip source seek");
+        sourceSeek.GetAwaiter().GetResult();
+        CapturePresetWindow(window, "jvt-issue-52.png");
+
+        ClickHistoryButton(manager, "sequencePreviewButton");
+        var sequence = (Window)mainType.GetField("dockedSequence", internals).GetValue(window);
+        var mergeOnly = (CheckBox)sequence.FindName("sequenceMergeOnly");
+        if (mergeOnly.IsChecked != true || Math.Abs((double)duration.GetValue(mapField.GetValue(manager), null) - 3.0) > 0.001)
+            throw new Exception("Merge-only sequence did not narrow the duration strip.");
+        mergeOnly.IsChecked = false;
+        if (Math.Abs((double)duration.GetValue(mapField.GetValue(manager), null) - 4.0) > 0.001)
+            throw new Exception("Turning merge-only off did not restore the full duration strip.");
+        var previewRows = (ListBox)sequence.FindName("sequenceRows");
+        previewRows.SelectedIndex = 3;
+        if (!object.ReferenceEquals(grid.SelectedItem, fourth) || !object.ReferenceEquals(cards.SelectedItem, fourth))
+            throw new Exception("Sequence selection did not synchronize with both queue presentations.");
+        ((RadioButton)window.FindName("sourceTab")).IsChecked = true;
+        var released = (Task)mainType.GetField("sequenceRelease", internals).GetValue(window);
+        WaitForDispatcher(() => released.IsCompleted, "closing storyboard sequence");
+        released.GetAwaiter().GetResult();
+
+        while (queue.Count < 184) queue.Add(FastClip(sample, "Extra " + queue.Count + ".mp4", 0, 0.75, false));
+        manager.UpdateLayout();
+        window.UpdateLayout();
+        if (cards.Items.Count != 184 || cards.ItemContainerGenerator.ContainerFromIndex(183) != null)
+            throw new Exception("A long storyboard did not virtualize offscreen cards.");
+        var latest = hit.Invoke(mapField.GetValue(manager), new object[] { 1.0 });
+        if (latest.GetType().GetField("Clip", internals).GetValue(latest) != queue[183])
+            throw new Exception("Far edge of a long storyboard did not map to the final clip.");
+
+        var change = mainType.GetMethod("RequestWorkspaceLayout", internals);
+        if (!(bool)change.Invoke(window, new object[] { false, false }) || !cards.IsVisible || Window.GetWindow(cards) != manager)
+            throw new Exception("Storyboard was not preserved in separate windows.");
+        toggle.IsChecked = false;
+        toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        if (!grid.IsVisible || cards.IsVisible || File.ReadAllText(pref).Trim() != "list")
+            throw new Exception("Separate-window queue could not return to the saved list view.");
+        File.WriteAllText(pref, "storyboard");
+        typeof(ClipsManager).GetMethod("LoadStoryboardPreference", internals).Invoke(manager, new object[0]);
+        if (!cards.IsVisible || !toggle.IsChecked.Value) throw new Exception("Saved storyboard choice did not reload.");
+        window.Close();
+        Console.WriteLine("Storyboard verified: shared selection/reorder/undo, virtualization, duration scaling, source seek, merge-only sync, missing frames and saved view.");
     }
 
     private static MainWindow LayoutWindow(string path)

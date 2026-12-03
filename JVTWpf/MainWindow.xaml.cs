@@ -705,6 +705,7 @@ namespace JVTWpf
             {
                 QueueRecording = QueueRecordingAsync,
                 PauseForMixer = () => ffmePlayer.Pause(),
+                StoryboardSourceSeek = SeekStoryboardSource,
                 SourcePlayhead = clip => dockedSequence == null && mediaReadyToPlay && ffmePlayer.IsOpen &&
                     string.Equals(currentClip?.filePath, clip.filePath, StringComparison.OrdinalIgnoreCase)
                     ? ffmePlayer.ActualPosition ?? ffmePlayer.Position : (TimeSpan?)null
@@ -731,8 +732,26 @@ namespace JVTWpf
             var grid = sender as DataGrid;
             if (grid?.SelectedItems.Count != 1) return;
             var selectedClip = grid.SelectedItem as VideoClip;
-            if (dockedSequence == null && selectedClip != null && !ReferenceEquals(currentClip, selectedClip) && File.Exists(selectedClip.filePath))
+            if (dockedSequence == null && managerWindow?.HasStoryboardSequence != true && selectedClip != null && !ReferenceEquals(currentClip, selectedClip) && File.Exists(selectedClip.filePath))
                 SelectQueueClip(selectedClip);
+        }
+
+        private VideoClip storyboardPendingClip;
+        private TimeSpan storyboardPendingPosition;
+
+        private void SeekStoryboardSource(VideoClip clip, TimeSpan position)
+        {
+            if (!ReferenceEquals(currentClip, clip)) SelectQueueClip(clip);
+            if (mediaReadyToPlay && ffmePlayer.IsOpen)
+            {
+                storyboardPendingClip = null;
+                SeekClamped(position);
+            }
+            else
+            {
+                storyboardPendingClip = clip;
+                storyboardPendingPosition = position;
+            }
         }
 
         private void SelectQueueClip(VideoClip clip)
@@ -928,6 +947,7 @@ namespace JVTWpf
             playerTimeSliderCustom.CurrentSlider.Value = currentPosition;
             playerTimeSliderCustom.CurrentSlider.ValueChanged += CurrentSlider_ValueChanged;
             DrawTimelineMarkers(TimeSpan.FromMilliseconds(currentPosition));
+            managerWindow?.UpdateStoryboardSource(currentClip?.filePath, e.Position);
         }
 
         private void CurrentSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -945,7 +965,8 @@ namespace JVTWpf
             if (requestClipLoad)
             {
                 UpdateInterface();
-                ffmePlayer.Position = currentClip.Start;
+                ffmePlayer.Position = ReferenceEquals(storyboardPendingClip, currentClip) ? storyboardPendingPosition : currentClip.Start;
+                storyboardPendingClip = null;
             }
             else
             {
