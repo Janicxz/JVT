@@ -26,10 +26,13 @@ internal static class WindowsFFmpegSmoke
             string dir = AppDomain.CurrentDomain.BaseDirectory;
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary
+            { Source = new Uri("/JVTWpf;component/Styles/Modern.xaml", UriKind.Relative) });
             Library.FFmpegDirectory = Path.Combine(dir, @"ffmpeg\playback");
             Library.LoadFFmpeg();
             TestPortableSetup(sample);
 
+            TestLocalizedWorkspace(sample);
             TestUnifiedWorkspace(sample, dir);
             var window = LegacyMainWindow();
             var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
@@ -1122,6 +1125,81 @@ internal static class WindowsFFmpegSmoke
         var task = Task.Run(() => load.Invoke(null, args));
         WaitForDispatcher(() => task.IsCompleted, "the background timeline cache test");
         return task.GetAwaiter().GetResult();
+    }
+
+    private static void TestLocalizedWorkspace(string sample)
+    {
+        const BindingFlags helpers = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+        const BindingFlags internalInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+        var uiText = typeof(MainWindow).Assembly.GetType("JVTWpf.UiText", true);
+        var save = uiText.GetMethod("SavePreference", helpers);
+        var load = uiText.GetMethod("LoadPreference", helpers);
+        var get = uiText.GetMethod("Get", helpers);
+        string folder = Path.Combine(Path.GetTempPath(), "jvt-localization-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string language = Path.Combine(folder, "language.txt");
+        string settings = Path.Combine(folder, "workspace.txt");
+        Window window = null;
+        try
+        {
+            load.Invoke(null, new object[] { language });
+            if ((string)get.Invoke(null, new object[] { "Source preview" }) != "Source preview")
+                throw new Exception("Missing preferences did not fall back to English.");
+            save.Invoke(null, new object[] { "fi", language });
+            load.Invoke(null, new object[] { language });
+            if ((string)get.Invoke(null, new object[] { "Source preview" }) == "Source preview" ||
+                (string)get.Invoke(null, new object[] { "__untranslated_fixture__" }) != "__untranslated_fixture__")
+                throw new Exception("The saved Finnish locale or English fallback did not load.");
+
+            var main = LayoutWindow(settings);
+            window = main;
+            typeof(MainWindow).GetProperty("LanguagePreferenceFile", internalInstance).SetValue(main, language, null);
+            typeof(MainWindow).GetProperty("InitialRecording", internalInstance).SetValue(main, sample, null);
+            window.Show();
+            var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+            WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "Finnish workspace source decoding");
+            ClickHistoryButton(window, "buttonPauseToggle");
+            WaitForDispatcher(() => player.IsPaused, "Finnish workspace pause");
+            var source = (RadioButton)window.FindName("sourceTab");
+            var add = (Button)window.FindName("buttonClipAdd");
+            var manager = (ClipsManager)typeof(MainWindow).GetField("managerWindow", internalInstance).GetValue(window);
+            var quick = (Button)manager.FindName("quickExportButton");
+            if ((string)source.Content != "Lähde-esikatselu" ||
+                (string)add.Content == "Add clip (X)" || !((string)quick.Content).StartsWith("Pikavienti") ||
+                !((MenuItem)window.FindName("finnishLanguageMenu")).IsChecked)
+                throw new Exception("The Finnish workspace did not localize its actual WPF controls.");
+            add.ApplyTemplate();
+            if (!(add.Template.FindName("Chrome", add) is Border))
+                throw new Exception("The modern button template was not loaded.");
+            ClickHistoryButton(window, "buttonClipAdd");
+            var queue = (IList)typeof(MainWindow).GetField("videoClips", internalInstance).GetValue(window);
+            if (queue.Count != 1 || ((VideoClip)queue[0]).OutputName != Path.GetFileName(sample))
+                throw new Exception("Localization changed a clip name or broke clip creation.");
+            ((DataGrid)manager.FindName("dataGridClips")).SelectedItem = queue[0];
+            CapturePresetWindow(window, "jvt-modern-finnish.png");
+            var englishMenu = (MenuItem)window.FindName("englishLanguageMenu");
+            englishMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            if (File.ReadAllText(language).Trim() != "en" || !englishMenu.IsChecked ||
+                (string)source.Content != "Lähde-esikatselu" || queue.Count != 1)
+                throw new Exception("View language did not save or disturbed the active workspace before restart.");
+            window.Close();
+            window = null;
+
+            load.Invoke(null, new object[] { language });
+            if ((string)get.Invoke(null, new object[] { "Source preview" }) != "Source preview")
+                throw new Exception("The saved English preference did not round-trip.");
+            File.WriteAllText(language, "unknown-language");
+            load.Invoke(null, new object[] { language });
+            if ((string)get.Invoke(null, new object[] { "Source preview" }) != "Source preview")
+                throw new Exception("An invalid locale did not fall back to English.");
+        }
+        finally
+        {
+            if (window != null) window.Close();
+            Directory.Delete(folder, true);
+            load.Invoke(null, new object[] { language });
+        }
+        Console.WriteLine("Localization verified: saved English/Finnish preferences, English fallback, actual Finnish WPF controls, modern styles and clip creation.");
     }
 
     private static MainWindow LayoutWindow(string path)

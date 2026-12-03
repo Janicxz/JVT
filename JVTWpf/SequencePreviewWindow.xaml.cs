@@ -32,7 +32,7 @@ namespace JVTWpf
             Available = Length > TimeSpan.Zero && File.Exists(clip.filePath);
             Title = number + ". " + (clip.OutputName ?? Path.GetFileName(clip.filePath));
             Details = SequencePreviewWindow.Clock(Offset) + "  ·  " + SequencePreviewWindow.Clock(Length) +
-                (Length == TimeSpan.Zero ? "  ·  Invalid trim" : Available ? "" : "  ·  Missing recording");
+                (Length == TimeSpan.Zero ? "  ·  " + UiText.Get("Invalid trim") : Available ? "" : "  ·  " + UiText.Get("Missing recording"));
         }
 
         internal static List<SequenceRow> Build(IEnumerable<VideoClip> clips, bool mergeOnly)
@@ -184,9 +184,9 @@ namespace JVTWpf
         {
             int missing = rows.Count(row => row.Length > TimeSpan.Zero && !row.Available);
             int invalid = rows.Count(row => row.Length == TimeSpan.Zero);
-            sequenceStatus.Text = skipNotice ?? (rows.Count == 0 ? "No clips in this view."
-                : missing > 0 || invalid > 0 ? missing + " missing, " + invalid + " invalid · unavailable clips are skipped."
-                : "Preview cuts only · uses source audio. Changes apply to the clip queue.");
+            sequenceStatus.Text = skipNotice ?? (rows.Count == 0 ? UiText.Get("No clips in this view.")
+                : missing > 0 || invalid > 0 ? UiText.Format("{0} missing, {1} invalid · unavailable clips are skipped.", missing, invalid)
+                : UiText.Get("Preview cuts only · uses source audio. Changes apply to the clip queue."));
         }
 
         private void DrawPosition()
@@ -197,7 +197,7 @@ namespace JVTWpf
                 sequenceSeek.Maximum = Math.Max(0.001, total.TotalSeconds);
                 sequenceSeek.Value = Math.Max(0, Math.Min(position.TotalSeconds, total.TotalSeconds));
                 sequenceTime.Text = Clock(position) + " / " + Clock(total);
-                sequenceActive.Text = active == null ? "No active clip" : active.Title;
+                sequenceActive.Text = active == null ? UiText.Get("No active clip") : active.Title;
             }
             finally { sliderUpdate = false; }
         }
@@ -214,7 +214,7 @@ namespace JVTWpf
         {
             int selected = rows.IndexOf(Selected);
             bool ready = !moving && !closing;
-            sequencePlay.Content = playing ? "Pause" : "Play";
+            sequencePlay.Content = playing ? UiText.Get("Pause") : UiText.Get("Play");
             sequencePlay.IsEnabled = ready && rows.Any(row => row.Available);
             sequenceSeek.IsEnabled = ready && rows.Any(row => row.Available);
             sequenceRows.IsEnabled = sequenceMergeOnly.IsEnabled = ready;
@@ -238,18 +238,18 @@ namespace JVTWpf
                 !double.TryParse(sequenceEnd.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out end) ||
                 !(start >= 0 && end > start && end < TimeSpan.MaxValue.TotalSeconds))
             {
-                sequenceStatus.Text = "Enter a non-negative in-point and a later out-point in seconds.";
+                sequenceStatus.Text = UiText.Get("Enter a non-negative in-point and a later out-point in seconds.");
                 return;
             }
             if (TimeSpan.FromSeconds(end) <= TimeSpan.FromSeconds(start))
             {
-                sequenceStatus.Text = "The out-point must be at least one millisecond after the in-point.";
+                sequenceStatus.Text = UiText.Get("The out-point must be at least one millisecond after the in-point.");
                 return;
             }
             if (sequencePlayer.IsOpen && string.Equals(openPath, row.Clip.filePath, StringComparison.OrdinalIgnoreCase) &&
                 TimeSpan.FromSeconds(end) > sequencePlayer.MediaInfo.Duration)
             {
-                sequenceStatus.Text = "The out-point is past the end of the recording.";
+                sequenceStatus.Text = UiText.Get("The out-point is past the end of the recording.");
                 return;
             }
             row.Clip.EditRange(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end), row.Clip.thumbnail, history);
@@ -414,7 +414,7 @@ namespace JVTWpf
                     if (await Dispatcher.InvokeAsync(() => closing || version != revision).Task.ConfigureAwait(false)) return;
                     if (!row.Available || await Dispatcher.InvokeAsync(() => unreadable.Contains(row.Clip)).Task.ConfigureAwait(false))
                     {
-                        await MarkSkipped(row, "Skipped an unavailable recording: ", version).ConfigureAwait(false);
+                        await MarkSkipped(row, UiText.Get("Skipped an unavailable recording: "), version).ConfigureAwait(false);
                         continue;
                     }
                     string path = row.Clip.filePath;
@@ -434,12 +434,12 @@ namespace JVTWpf
                         ? sequencePlayer.MediaInfo.Duration : TimeSpan.Zero).Task.ConfigureAwait(false);
                     if (!open || duration <= start + offset)
                     {
-                        await MarkSkipped(row, "Skipped an unreadable or shorter-than-expected recording: ", version).ConfigureAwait(false);
+                        await MarkSkipped(row, UiText.Get("Skipped an unreadable or shorter-than-expected recording: "), version).ConfigureAwait(false);
                         continue;
                     }
                     if (!await SeekReady(start + offset, version).ConfigureAwait(false))
                     {
-                        await MarkSkipped(row, "Skipped a recording that could not seek: ", version).ConfigureAwait(false);
+                        await MarkSkipped(row, UiText.Get("Skipped a recording that could not seek: "), version).ConfigureAwait(false);
                         continue;
                     }
                     bool began = false;
@@ -449,7 +449,7 @@ namespace JVTWpf
                             Task.FromResult(false).ConfigureAwait(false)).ConfigureAwait(false);
                         if (!began)
                         {
-                            await MarkSkipped(row, "Skipped a recording that could not play: ", version).ConfigureAwait(false);
+                            await MarkSkipped(row, UiText.Get("Skipped a recording that could not play: "), version).ConfigureAwait(false);
                             continue;
                         }
                     }
@@ -510,7 +510,7 @@ namespace JVTWpf
                 if (closing) return;
                 playing = false;
                 playbackTimer.Stop();
-                sequenceStatus.Text = "Couldn't preview this recording: " + error.Message;
+                sequenceStatus.Text = UiText.Get("Couldn't preview this recording: ") + error.Message;
                 RefreshControls();
             }).Task;
         }

@@ -6,124 +6,138 @@
         xmlns:ffme="clr-namespace:Unosquare.FFME;assembly=ffme.win"
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
-        Title="JVT WPF" Height="565" Width="900" Background="White" MinWidth="752" MinHeight="176">
+        Title="JVT WPF" Height="565" Width="900" Background="{DynamicResource UiCanvas}" MinWidth="752" MinHeight="176"
+        Foreground="{DynamicResource UiText}">
     <Grid x:Name="workspace">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition x:Name="previewRow" Height="*"/>
             <RowDefinition x:Name="queueDividerRow" Height="0"/><RowDefinition x:Name="queueRow" Height="0"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Menu Background="#F3F5F8">
-            <MenuItem Header="_File"><MenuItem x:Name="openRecordingMenu" Header="_Open recording…"/></MenuItem>
-            <MenuItem Header="_View">
-                <MenuItem Header="Workspace layout">
-                    <MenuItem x:Name="unifiedLayoutMenu" Header="_Unified workspace" IsCheckable="True"/>
-                    <MenuItem x:Name="separateLayoutMenu" Header="_Separate windows" IsCheckable="True"/>
+        <Border Background="{DynamicResource UiSurface}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="0,0,0,1">
+            <DockPanel Margin="10,3">
+                <Border DockPanel.Dock="Left" Background="{DynamicResource UiAccent}" CornerRadius="5"
+                        Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <TextBlock Text="JVT" FontWeight="Bold" Foreground="White"/>
+                </Border>
+                <Menu Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
+            <MenuItem Header="{local:UiTextExtension '_File'}"><MenuItem x:Name="openRecordingMenu" Header="{local:UiTextExtension '_Open recording…'}"/></MenuItem>
+            <MenuItem Header="{local:UiTextExtension '_View'}">
+                <MenuItem Header="{local:UiTextExtension 'Workspace layout'}">
+                    <MenuItem x:Name="unifiedLayoutMenu" Header="{local:UiTextExtension '_Unified workspace'}" IsCheckable="True"/>
+                    <MenuItem x:Name="separateLayoutMenu" Header="{local:UiTextExtension '_Separate windows'}" IsCheckable="True"/>
                 </MenuItem>
-                <MenuItem x:Name="toggleInspectorMenu" Header="Show _inspector" IsCheckable="True"/>
-                <MenuItem x:Name="toggleQueueMenu" Header="Show clip _queue" IsCheckable="True"/>
-                <MenuItem x:Name="detailedQueueMenu" Header="Show _detailed queue columns" IsCheckable="True"/>
-                <MenuItem x:Name="resetWorkspaceMenu" Header="_Reset panel sizes"/>
+                <MenuItem x:Name="toggleInspectorMenu" Header="{local:UiTextExtension 'Show _inspector'}" IsCheckable="True"/>
+                <MenuItem x:Name="toggleQueueMenu" Header="{local:UiTextExtension 'Show clip _queue'}" IsCheckable="True"/>
+                <MenuItem x:Name="detailedQueueMenu" Header="{local:UiTextExtension 'Show _detailed queue columns'}" IsCheckable="True"/>
+                <MenuItem x:Name="resetWorkspaceMenu" Header="{local:UiTextExtension '_Reset panel sizes'}"/>
+                <Separator/>
+                <MenuItem Header="{local:UiTextExtension '_Language'}">
+                    <MenuItem x:Name="englishLanguageMenu" Header="English" IsCheckable="True"/>
+                    <MenuItem x:Name="finnishLanguageMenu" Header="Suomi" IsCheckable="True"/>
+                </MenuItem>
             </MenuItem>
-        </Menu>
+                </Menu>
+            </DockPanel>
+        </Border>
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/><ColumnDefinition x:Name="inspectorDividerColumn" Width="0"/>
                 <ColumnDefinition x:Name="inspectorColumn" Width="0"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <StackPanel x:Name="previewTabs" Visibility="Collapsed" Orientation="Horizontal" Background="#F3F5F8">
-                <RadioButton x:Name="sourceTab" GroupName="WorkspacePreview" Content="Source preview" IsChecked="True" Margin="12,5,14,5"/>
-                <RadioButton x:Name="sequenceTab" GroupName="WorkspacePreview" Content="Sequence preview" Margin="0,5,14,5"/>
-                <TextBlock x:Name="workspaceStatus" VerticalAlignment="Center" Foreground="#475569" TextTrimming="CharacterEllipsis"/>
+            <StackPanel x:Name="previewTabs" Margin="0,2,0,1" Visibility="Collapsed" Orientation="Horizontal" Background="{DynamicResource UiCanvas}">
+                <RadioButton x:Name="sourceTab" Style="{StaticResource UiPreviewTab}" GroupName="WorkspacePreview" Content="{local:UiTextExtension 'Source preview'}" IsChecked="True" Margin="12,5,14,5"/>
+                <RadioButton x:Name="sequenceTab" Style="{StaticResource UiPreviewTab}" GroupName="WorkspacePreview" Content="{local:UiTextExtension 'Sequence preview'}" Margin="0,5,14,5"/>
+                <TextBlock x:Name="workspaceStatus" VerticalAlignment="Center" Foreground="{DynamicResource UiMuted}" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
-            <Grid x:Name="sourcePanel" Grid.Row="1">
+            <Grid x:Name="sourcePanel" Grid.Row="1" Background="{DynamicResource UiSurface}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="39"/><RowDefinition Height="52"/><RowDefinition Height="38"/>
                     <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-        <DockPanel x:Name="dockPanelPlayerContainer" Grid.Row="3" LastChildFill="True" Margin="10,4,10,4" Background="#151C26">
-            <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="#151C26" Stretch="Uniform"/>
+        <DockPanel x:Name="dockPanelPlayerContainer" Grid.Row="3" LastChildFill="True" Margin="10,4,10,4" Background="{DynamicResource UiVideo}">
+            <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="{DynamicResource UiVideo}" Stretch="Uniform"/>
         </DockPanel>
         <ScrollViewer x:Name="scrollViewerControls" Grid.Row="5" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto">
             <StackPanel x:Name="dockPanelPlayerControls" Margin="10,1,10,5">
                 <local:UserControlSlider x:Name="playerTimeSliderCustom" Height="25" Maximum="100"/>
                 <WrapPanel Orientation="Horizontal" Margin="0,3,0,0">
-                    <Button x:Name="buttonPauseToggle" Content="⏸ Pause" MinWidth="84" Padding="9,4" Margin="0,0,6,0"/>
-                    <Button x:Name="buttonMuteToggle" Content="🔇 Mute" Padding="9,4" Margin="0,0,14,0"/>
-                    <Button x:Name="buttonClipStart" Content="Mark in (I)" Padding="9,4" Margin="0,0,6,0"/>
-                    <Button x:Name="buttonClipEnd" Content="Mark out (O)" Padding="9,4" Margin="0,0,6,0"/>
-                    <Button x:Name="buttonClipAdd" Content="Add clip (X)" Padding="9,4" Margin="0,0,14,0"/>
-                    <Button x:Name="buttonEncode" Content="Encode" Padding="9,4"/>
+                    <Button x:Name="buttonPauseToggle" Content="{local:UiTextExtension '⏸ Pause'}" MinWidth="84" Padding="9,4" Margin="0,0,6,0"/>
+                    <Button x:Name="buttonMuteToggle" Content="{local:UiTextExtension '🔇 Mute'}" Padding="9,4" Margin="0,0,14,0"/>
+                    <Button x:Name="buttonClipStart" Content="{local:UiTextExtension 'Mark in (I)'}" Padding="9,4" Margin="0,0,6,0"/>
+                    <Button x:Name="buttonClipEnd" Content="{local:UiTextExtension 'Mark out (O)'}" Padding="9,4" Margin="0,0,6,0"/>
+                    <Button x:Name="buttonClipAdd" Style="{StaticResource UiPrimaryButton}" Content="{local:UiTextExtension 'Add clip (X)'}" Padding="9,4" Margin="0,0,14,0"/>
+                    <Button x:Name="buttonEncode" Content="{local:UiTextExtension 'Encode'}" Padding="9,4"/>
                 </WrapPanel>
             </StackPanel>
         </ScrollViewer>
         <DockPanel Height="30" VerticalAlignment="Top" Margin="10,8,10,0" LastChildFill="True">
-            <Button x:Name="recentRecordingsButton" Content="Recent…" ToolTip="Browse recent recordings" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,8,0"/>
-            <Button x:Name="loadNewestButton" Content="Load newest" ToolTip="Open latest finished recording (Ctrl+R)" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,12,0"/>
-            <Button x:Name="redoEditButton" DockPanel.Dock="Right" Content="Redo" Padding="10,4" IsEnabled="False"/>
-            <Button x:Name="undoEditButton" DockPanel.Dock="Right" Content="Undo" Padding="10,4" Margin="8,0,6,0" IsEnabled="False"/>
-            <ToggleButton x:Name="visualTimelineToggle" Content="Timeline" DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0"
-                          ToolTip="Show thumbnail and waveform seeking"/>
-            <Button x:Name="explorerSetupButton" Content="Explorer…" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0"
-                    ToolTip="Optional Windows Explorer Open with JVT command"/>
-            <TextBlock x:Name="recordingStatus" Foreground="#475569" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <Button x:Name="recentRecordingsButton" Content="{local:UiTextExtension 'Recent…'}" ToolTip="{local:UiTextExtension 'Browse recent recordings'}" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,8,0"/>
+            <Button x:Name="loadNewestButton" Content="{local:UiTextExtension 'Load newest'}" ToolTip="{local:UiTextExtension 'Open latest finished recording (Ctrl+R)'}" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,12,0"/>
+            <Button x:Name="redoEditButton" DockPanel.Dock="Right" Content="{local:UiTextExtension 'Redo'}" Padding="10,4" IsEnabled="False"/>
+            <Button x:Name="undoEditButton" DockPanel.Dock="Right" Content="{local:UiTextExtension 'Undo'}" Padding="10,4" Margin="8,0,6,0" IsEnabled="False"/>
+            <ToggleButton x:Name="visualTimelineToggle" Content="{local:UiTextExtension 'Timeline'}" DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0"
+                          ToolTip="{local:UiTextExtension 'Show thumbnail and waveform seeking'}"/>
+            <Button x:Name="explorerSetupButton" Content="{local:UiTextExtension 'Explorer…'}" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0"
+                    ToolTip="{local:UiTextExtension 'Optional Windows Explorer Open with JVT command'}"/>
+            <TextBlock x:Name="recordingStatus" Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
         <Border x:Name="highlightToolbar" Grid.Row="1" Height="46" VerticalAlignment="Top" Margin="10,3,10,0"
-                Background="#EEF2F7" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Padding="8,4">
+                Background="{DynamicResource UiSubtle}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="5" Padding="8,4">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0">
-                    <TextBlock Text="Highlight" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                    <TextBlock Text="{local:UiTextExtension 'Highlight'}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
                     <ComboBox x:Name="highlightLength" Width="74" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <Button x:Name="markHighlightButton" Content="Mark last" Padding="8,3" Margin="0,0,6,0"
-                            ToolTip="Alt+H: mark the selected duration ending at the playhead"/>
-                    <Button x:Name="exportHighlightButton" Content="Export last" Padding="8,3" Margin="0,0,9,0"
-                            ToolTip="Ctrl+Shift+Enter: export the highlight using your saved active preset"/>
+                    <Button x:Name="markHighlightButton" Content="{local:UiTextExtension 'Mark last'}" Padding="8,3" Margin="0,0,6,0"
+                            ToolTip="{local:UiTextExtension 'Alt+H: mark the selected duration ending at the playhead'}"/>
+                    <Button x:Name="exportHighlightButton" Content="{local:UiTextExtension 'Export last'}" Padding="8,3" Margin="0,0,9,0"
+                            ToolTip="{local:UiTextExtension 'Ctrl+Shift+Enter: export the highlight using your saved active preset'}"/>
                     <TextBlock x:Name="playbackSpeedLabel" Text="1×" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="← / → frame · + / − speed · 0 reset" Foreground="#334155"
+                    <TextBlock Text="{local:UiTextExtension '← / → frame · + / − speed · 0 reset'}" Foreground="{DynamicResource UiMuted}"
                                FontSize="11" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="highlightStatus" Text="Alt+H mark last · Ctrl+Shift+Enter export last"
-                               Foreground="#475569" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="highlightStatus" Text="{local:UiTextExtension 'Alt+H mark last · Ctrl+Shift+Enter export last'}"
+                               Foreground="{DynamicResource UiMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
         </Border>
         <Border x:Name="visualTimelinePanel" Grid.Row="4" Height="90" VerticalAlignment="Bottom" Margin="10,0,10,2"
-                Visibility="Collapsed" Background="#EEF2F7" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Padding="7,5">
+                Visibility="Collapsed" Background="{DynamicResource UiSubtle}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="5" Padding="7,5">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                 <DockPanel LastChildFill="True" Margin="0,0,0,4">
-                    <TextBlock Text="Visual timeline" FontWeight="SemiBold" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <Button x:Name="timelineBack" Content="◀" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="Earlier"/>
-                    <Button x:Name="timelineForward" Content="▶" Padding="7,0" Margin="0,0,5,0" DockPanel.Dock="Left" ToolTip="Later"/>
-                    <Button x:Name="timelineZoomIn" Content="+" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="Zoom in"/>
-                    <Button x:Name="timelineZoomOut" Content="−" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="Zoom out"/>
-                    <Button x:Name="timelineFit" Content="Fit" Padding="7,0" Margin="0,0,10,0" DockPanel.Dock="Left"/>
-                    <TextBlock x:Name="timelineVisibleRange" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="#334155"
+                    <TextBlock Text="{local:UiTextExtension 'Visual timeline'}" FontWeight="SemiBold" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button x:Name="timelineBack" Content="◀" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="{local:UiTextExtension 'Earlier'}"/>
+                    <Button x:Name="timelineForward" Content="▶" Padding="7,0" Margin="0,0,5,0" DockPanel.Dock="Left" ToolTip="{local:UiTextExtension 'Later'}"/>
+                    <Button x:Name="timelineZoomIn" Content="+" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="{local:UiTextExtension 'Zoom in'}"/>
+                    <Button x:Name="timelineZoomOut" Content="−" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="{local:UiTextExtension 'Zoom out'}"/>
+                    <Button x:Name="timelineFit" Content="{local:UiTextExtension 'Fit'}" Padding="7,0" Margin="0,0,10,0" DockPanel.Dock="Left"/>
+                    <TextBlock x:Name="timelineVisibleRange" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    <TextBlock x:Name="timelineStatus" Text="Open a recording to see thumbnails and its waveform." Foreground="#475569"
+                    <TextBlock x:Name="timelineStatus" Text="{local:UiTextExtension 'Open a recording to see thumbnails and its waveform.'}" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
                 <local:TimelineSurface x:Name="timelineSurface" Grid.Row="1"/>
             </Grid>
         </Border>
         <DockPanel Grid.Row="2" Height="30" VerticalAlignment="Top" Margin="10,4,10,0" LastChildFill="True">
-            <Button x:Name="openSessionButton" Content="Open session…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
-            <Button x:Name="saveSessionButton" Content="Save session…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
-            <Button x:Name="relinkSessionButton" Content="Relink missing…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
-            <Button x:Name="recoverSessionButton" Content="Recover" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,10,0"/>
-            <CheckBox x:Name="autoSaveSession" Content="Autosave recovery" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
-                      ToolTip="Save a separate recovery copy every 30 seconds; never replaces a saved session."/>
-            <TextBlock x:Name="sessionStatus" Text="Sessions save edits, not video." Foreground="#475569"
+            <Button x:Name="openSessionButton" Content="{local:UiTextExtension 'Open session…'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
+            <Button x:Name="saveSessionButton" Content="{local:UiTextExtension 'Save session…'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
+            <Button x:Name="relinkSessionButton" Content="{local:UiTextExtension 'Relink missing…'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
+            <Button x:Name="recoverSessionButton" Content="{local:UiTextExtension 'Recover'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,10,0"/>
+            <CheckBox x:Name="autoSaveSession" Content="{local:UiTextExtension 'Autosave recovery'}" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
+                      ToolTip="{local:UiTextExtension 'Save a separate recovery copy every 30 seconds; never replaces a saved session.'}"/>
+            <TextBlock x:Name="sessionStatus" Text="{local:UiTextExtension 'Sessions save edits, not video.'}" Foreground="{DynamicResource UiMuted}"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </DockPanel>
             </Grid>
             <ContentControl x:Name="sequenceHost" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-            <GridSplitter x:Name="inspectorSplitter" Grid.Column="1" Grid.RowSpan="2" Width="6" HorizontalAlignment="Stretch" Background="#CBD5E1" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"/>
-            <ContentControl x:Name="inspectorHost" Grid.Column="2" Grid.RowSpan="2" Background="#F3F5F8" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            <GridSplitter x:Name="inspectorSplitter" Grid.Column="1" Grid.RowSpan="2" Width="6" HorizontalAlignment="Stretch" Background="{DynamicResource UiCanvas}" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"/>
+            <ContentControl x:Name="inspectorHost" Grid.Column="2" Grid.RowSpan="2" Background="{DynamicResource UiCanvas}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
         </Grid>
-        <GridSplitter x:Name="queueSplitter" Grid.Row="2" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#CBD5E1" ResizeBehavior="PreviousAndNext" ResizeDirection="Rows"/>
+        <GridSplitter x:Name="queueSplitter" Grid.Row="2" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{DynamicResource UiCanvas}" ResizeBehavior="PreviousAndNext" ResizeDirection="Rows"/>
         <ContentControl x:Name="queueHost" Grid.Row="3" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
         <ContentControl x:Name="exportHost" Grid.Row="4" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </Grid>

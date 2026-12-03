@@ -1,0 +1,26 @@
+# JVT:n pikaopas
+
+[English guide](README.md)
+
+JVT on Windows-sovellus pitkien tallenteiden leikkaamiseen ja lyhyiden klippien vientiin. Sillä voi esimerkiksi koota pelitallenteen parhaat hetket yhdeksi MP4-videoksi.
+
+## Aloita tästä
+
+1. Lataa Windows-paketti [Releases-sivulta](https://github.com/Janicxz/JVT/releases) ja pura se kansioon, johon voit kirjoittaa tiedostoja.
+2. Asenna FFmpeg alla olevan ohjeen mukaan ja käynnistä `JVTWpf.exe`.
+3. Ota suomi käyttöön valitsemalla **View → Language → Suomi**. Tallenna mahdolliset keskeneräiset työt ja käynnistä JVT uudelleen. Voit palata englantiin samasta valikosta.
+4. Vedä tallenne esikatseluun. Merkitse leikkeen alku näppäimellä **I** ja loppu näppäimellä **O**. Lisää leike jonoon näppäimellä **X**. Toista tarvittaessa.
+5. Valitse vientiesiasetus ja vie leikkeet. **Ctrl+Enter** käynnistää pikaviennin nykyisillä asetuksilla. Voit yhdistää useita leikkeitä valitsemalla ne yhdistettäviksi jonossa.
+
+## Työtila
+
+Pääikkunassa ovat tallenteen ja leikejonon esikatselu, leikejono, valitun leikkeen asetukset ja vienti. Voit muuttaa paneelien kokoa vetämällä jakajia. Näytä-valikosta voit myös palata erillisiin ikkunoihin. JVT muistaa kielen ja työtilan valinnan eri käynnistyskerroilla.
+
+## FFmpeg
+
+FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:
+
+- `ffmpeg/playback/`: keskenään yhteensopivat **32-bittiset FFmpeg 4.1 -DLL-tiedostot**. Uusimmat DLL-tiedostot eivät käy tähän kansioon. Käytä aiemmin toimineita tiedostoja tai [alkuperäistä DLL-sarjaa](https://github.com/Janicxz/JVT/tree/985437c2fd821df6a5a0df2450cd3c71ec0d34ba/JVTWpf/ffmpeg).
+- `ffmpeg/encoder/`: erilliset `ffmpeg.exe` ja `ffprobe.exe` samasta staattisesta Windows-paketista. Valitse esimerkiksi [FFmpegin lataussivulla](https://ffmpeg.org/download.html#build-windows) listattu paketti, joka sisältää `libx264`:n. 64-bittinen vientiohjelma käy 64-bittisessä Windowsissa.
+
+[Muut toiminnot ja tarkemmat ohjeet englanniksi](README.md).

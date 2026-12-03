@@ -69,6 +69,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </ApplicationDefinition>
+    <Page Include="Styles\Modern.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="RecentRecordingsWindow.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -116,6 +120,9 @@
     <Compile Include="SequencePreviewWindow.xaml.cs"><DependentUpon>SequencePreviewWindow.xaml</DependentUpon></Compile>
     <Compile Include="VisualTimeline.cs" />
     <Compile Include="MainWindow.Timeline.cs" />
+    <Compile Include="UiText.cs" />
+    <Compile Include="UiText.Core.cs" />
+    <Compile Include="UiText.Dialogs.cs" />
     <Compile Include="MainWindow.Workspace.cs" />
     <Compile Include="ExportQueue.cs" />
     <Compile Include="ExportQueueWindow.xaml.cs"><DependentUpon>ExportQueueWindow.xaml</DependentUpon></Compile>

@@ -6,29 +6,33 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
-        Title="Clip Manager" Height="510" Width="880" MinWidth="740" MinHeight="395">
+        Title="{local:UiTextExtension 'Clip Manager'}" Height="510" Width="880" MinWidth="740" MinHeight="395"
+        Foreground="{DynamicResource UiText}" Background="{DynamicResource UiCanvas}">
+    <Window.Resources>
+        <local:UiTextConverter x:Key="TranslateText"/>
+    </Window.Resources>
     <Grid x:Name="managerRoot" Margin="12">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <DockPanel x:Name="queuePanel" Background="#F3F4F6" LastChildFill="True">
+        <DockPanel x:Name="queuePanel" Background="{DynamicResource UiCanvas}" LastChildFill="True">
             <DockPanel x:Name="historyBar" DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
-                <Button x:Name="undoQueueButton" Content="Undo" Padding="10,4" Margin="0,0,6,0"/>
-                <Button x:Name="redoQueueButton" Content="Redo" Padding="10,4" Margin="0,0,12,0"/>
-                <Button x:Name="moveClipUpButton" Content="Move up" Padding="8,4" Margin="0,0,6,0"/>
-                <Button x:Name="moveClipDownButton" Content="Move down" Padding="8,4" Margin="0,0,10,0"/>
-                <Button x:Name="removeWorkspaceClip" Content="Remove" Visibility="Collapsed" Padding="8,4" Margin="0,0,8,0"/>
-                <TextBlock x:Name="workspaceQueueTitle" DockPanel.Dock="Right" FontWeight="SemiBold" Visibility="Collapsed" Margin="8,0" VerticalAlignment="Center"/>
-                <TextBlock x:Name="queueHistoryStatus" Foreground="#475569" VerticalAlignment="Center"
+                <Button x:Name="undoQueueButton" Content="{local:UiTextExtension 'Undo'}" Padding="10,4" Margin="0,0,6,0"/>
+                <Button x:Name="redoQueueButton" Content="{local:UiTextExtension 'Redo'}" Padding="10,4" Margin="0,0,12,0"/>
+                <Button x:Name="moveClipUpButton" Content="{local:UiTextExtension 'Move up'}" Padding="8,4" Margin="0,0,6,0"/>
+                <Button x:Name="moveClipDownButton" Content="{local:UiTextExtension 'Move down'}" Padding="8,4" Margin="0,0,10,0"/>
+                <Button x:Name="removeWorkspaceClip" Content="{local:UiTextExtension 'Remove'}" Visibility="Collapsed" Padding="8,4" Margin="0,0,8,0"/>
+                <TextBlock x:Name="workspaceQueueTitle" DockPanel.Dock="Right" FontWeight="Bold" Visibility="Collapsed" Margin="8,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="queueHistoryStatus" Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"/>
             </DockPanel>
             <DataGrid x:Name="dataGridClips" dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True" SelectionMode="Single" AutoGenerateColumns="False" CanUserSortColumns="False" CanUserAddRows="False" CanUserDeleteRows="False">
                 <DataGrid.ContextMenu>
                     <ContextMenu>
-                        <MenuItem x:Name="dataGridContextDelete" Header="Remove clip"> </MenuItem>
+                        <MenuItem x:Name="dataGridContextDelete" Header="{local:UiTextExtension 'Remove clip'}"> </MenuItem>
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
                     
-                    <DataGridTemplateColumn Header="Preview" Width="SizeToCells" IsReadOnly="True">
+                    <DataGridTemplateColumn x:Name="PreviewColumn" Header="{local:UiTextExtension 'Preview'}" Width="Auto" MinWidth="64" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <Image Height="25" Width="50" Source="{Binding thumbnail}"></Image>
@@ -36,66 +40,70 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     
-                    <DataGridCheckBoxColumn x:Name="Encode" Binding="{Binding Encode}" Header="Encode"/>
-                    <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume, ValidatesOnExceptions=True}" Header="Volume (0-250)"/>
-                    <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="Legacy combine"/>
-                    <DataGridTextColumn x:Name="EffectsColumn" Header="Effects" Binding="{Binding EffectsSummary}" IsReadOnly="True"/>
-                    <DataGridTextColumn x:Name="CropColumn" Header="Crop" Binding="{Binding CropSummary}" IsReadOnly="True"/>
-                    <DataGridTextColumn x:Name="AudioMixColumn" Header="Audio mix" Binding="{Binding AudioMixSummary}" IsReadOnly="True"/>
-                    <DataGridCheckBoxColumn x:Name="MergeClips" Binding="{Binding Merge}" Header="Merge to single file"/>
-                    <DataGridTextColumn x:Name="Filename" Binding="{Binding OutputName}" Header="Filename"/>
-                    <DataGridTextColumn x:Name="ClipLength" Binding="{Binding Length}" Header="Length" IsReadOnly="True"/>
-                    <DataGridTextColumn x:Name="ClipStart" Binding="{Binding Start, ValidatesOnExceptions=True}" Header="Start"/>
-                    <DataGridTextColumn x:Name="ClipEnd" Binding="{Binding End, ValidatesOnExceptions=True}" Header="End"/>
+                    <DataGridCheckBoxColumn x:Name="Encode" Binding="{Binding Encode}" Header="{local:UiTextExtension 'Encode'}"/>
+                    <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume, ValidatesOnExceptions=True}" Header="{local:UiTextExtension 'Volume (0-250)'}"/>
+                    <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="{local:UiTextExtension 'Legacy combine'}"/>
+                    <DataGridTextColumn x:Name="EffectsColumn" Header="{local:UiTextExtension 'Effects'}" Binding="{Binding EffectsSummary, Converter={StaticResource TranslateText}}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="CropColumn" Header="{local:UiTextExtension 'Crop'}" Binding="{Binding CropSummary}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="AudioMixColumn" Header="{local:UiTextExtension 'Audio mix'}" Binding="{Binding AudioMixSummary, Converter={StaticResource TranslateText}}" IsReadOnly="True"/>
+                    <DataGridCheckBoxColumn x:Name="MergeClips" Binding="{Binding Merge}" Header="{local:UiTextExtension 'Merge to single file'}"/>
+                    <DataGridTextColumn x:Name="Filename" Binding="{Binding OutputName}" Header="{local:UiTextExtension 'Filename'}"/>
+                    <DataGridTextColumn x:Name="ClipLength" Binding="{Binding Length}" Header="{local:UiTextExtension 'Length'}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="ClipStart" Binding="{Binding Start, ValidatesOnExceptions=True}" Header="{local:UiTextExtension 'Start'}"/>
+                    <DataGridTextColumn x:Name="ClipEnd" Binding="{Binding End, ValidatesOnExceptions=True}" Header="{local:UiTextExtension 'End'}"/>
 
                 </DataGrid.Columns>
             </DataGrid>
         </DockPanel>
-        <Border x:Name="exportPanel" Grid.Row="1" Background="#F3F5F8" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Margin="0,10,0,0" Padding="12">
+        <Border x:Name="exportPanel" Grid.Row="1" Background="{DynamicResource UiSurface}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="5" Margin="0,10,0,0" Padding="12">
             <StackPanel>
                 <WrapPanel x:Name="exportToolbar" Orientation="Horizontal">
-                    <TextBlock Text="Export preset" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                    <ComboBox x:Name="presetPicker" Width="170" Margin="0,0,8,0"/>
-                    <Button x:Name="savePresetButton" Content="Save preset" Padding="10,3" Margin="0,0,12,0"/>
-                    <ToggleButton x:Name="exportSettingsToggle" Content="Settings…" Visibility="Collapsed" Padding="10,3" Margin="0,0,8,0"/>
+                    <TextBlock Text="{local:UiTextExtension 'Export preset'}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ComboBox x:Name="presetPicker" Width="170" Margin="0,0,8,0">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding Converter={StaticResource TranslateText}}"/></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button x:Name="savePresetButton" Content="{local:UiTextExtension 'Save preset'}" Padding="10,3" Margin="0,0,12,0"/>
+                    <ToggleButton x:Name="exportSettingsToggle" Content="{local:UiTextExtension 'Settings…'}" Visibility="Collapsed" Padding="10,3" Margin="0,0,8,0"/>
                     <WrapPanel x:Name="clipTools">
-                    <Button x:Name="audioMixerButton" Content="Audio mixer…" Padding="10,3" Margin="0,0,8,0"
-                            IsEnabled="False" ToolTip="Mix the selected clip's audio tracks."/>
-                    <Button x:Name="cropClipButton" Content="Crop…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
-                    <Button x:Name="effectsClipButton" Content="Effects…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
-                    <Button x:Name="animationClipButton" Content="GIF / WebP…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
+                    <Button x:Name="audioMixerButton" Content="{local:UiTextExtension 'Audio mixer…'}" Padding="10,3" Margin="0,0,8,0"
+                            IsEnabled="False" ToolTip="{local:UiTextExtension &quot;Mix the selected clip's audio tracks.&quot;}"/>
+                    <Button x:Name="cropClipButton" Content="{local:UiTextExtension 'Crop…'}" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
+                    <Button x:Name="effectsClipButton" Content="{local:UiTextExtension 'Effects…'}" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
+                    <Button x:Name="animationClipButton" Content="{local:UiTextExtension 'GIF / WebP…'}" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     </WrapPanel>
-                    <Button x:Name="sequencePreviewButton" Content="Sequence preview…" Padding="10,3" Margin="0,0,8,0"/>
-                    <Button x:Name="outputNamingButton" Content="Output names…" Padding="10,3" Margin="0,0,8,0"/>
-                    <Button x:Name="exportQueueButton" Content="Export queue…" Padding="10,3" Margin="0,0,8,0"/>
-                    <Button x:Name="buttonClearClips" Content="Clear clips" Padding="10,3"/>
+                    <Button x:Name="sequencePreviewButton" Content="{local:UiTextExtension 'Sequence preview…'}" Padding="10,3" Margin="0,0,8,0"/>
+                    <Button x:Name="outputNamingButton" Content="{local:UiTextExtension 'Output names…'}" Padding="10,3" Margin="0,0,8,0"/>
+                    <Button x:Name="exportQueueButton" Content="{local:UiTextExtension 'Export queue…'}" Padding="10,3" Margin="0,0,8,0"/>
+                    <Button x:Name="buttonClearClips" Content="{local:UiTextExtension 'Clear clips'}" Padding="10,3"/>
                 </WrapPanel>
                 <StackPanel x:Name="exportOptions">
                 <WrapPanel Margin="0,9,0,0">
-                    <StackPanel Margin="0,0,9,0"><TextBlock Text="Resolution"/><ComboBox x:Name="comboBoxResolution" Width="100" IsEditable="True"><ComboBoxItem Content="1920x1080"/><ComboBoxItem Content="1280x720"/></ComboBox></StackPanel>
-                    <StackPanel Margin="0,0,9,0"><TextBlock Text="FPS"/><ComboBox x:Name="comboBoxFPS" Width="50" IsEditable="True"><ComboBoxItem Content="60"/><ComboBoxItem Content="30"/></ComboBox></StackPanel>
-                    <StackPanel Margin="0,0,9,0"><TextBlock Text="Bitrate (kb/s)"/><ComboBox x:Name="comboBoxBitrate" Width="80" IsEditable="True"><ComboBoxItem Content="12000"/><ComboBoxItem Content="4500"/></ComboBox></StackPanel>
-                    <StackPanel Margin="0,0,9,0"><TextBlock Text="Max size (MiB)"/><ComboBox x:Name="comboBoxFileSizeMax" Width="80" IsEditable="True" ToolTip="Maximum size per output; zero means unlimited"><ComboBoxItem Content="0"/><ComboBoxItem Content="8"/><ComboBoxItem Content="20"/></ComboBox></StackPanel>
-                    <StackPanel Margin="0,0,14,0"><TextBlock Text="Codec"/><ComboBox x:Name="codecPicker" Width="83"><ComboBoxItem Content="H.264"/><ComboBoxItem Content="HEVC"/></ComboBox></StackPanel>
+                    <StackPanel Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'Resolution'}"/><ComboBox x:Name="comboBoxResolution" Width="100" IsEditable="True"><ComboBoxItem Content="1920x1080"/><ComboBoxItem Content="1280x720"/></ComboBox></StackPanel>
+                    <StackPanel Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'FPS'}"/><ComboBox x:Name="comboBoxFPS" Width="50" IsEditable="True"><ComboBoxItem Content="60"/><ComboBoxItem Content="30"/></ComboBox></StackPanel>
+                    <StackPanel Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'Bitrate (kb/s)'}"/><ComboBox x:Name="comboBoxBitrate" Width="80" IsEditable="True"><ComboBoxItem Content="12000"/><ComboBoxItem Content="4500"/></ComboBox></StackPanel>
+                    <StackPanel Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'Max size (MiB)'}"/><ComboBox x:Name="comboBoxFileSizeMax" Width="80" IsEditable="True" ToolTip="{local:UiTextExtension 'Maximum size per output; zero means unlimited'}"><ComboBoxItem Content="0"/><ComboBoxItem Content="8"/><ComboBoxItem Content="20"/></ComboBox></StackPanel>
+                    <StackPanel Margin="0,0,14,0"><TextBlock Text="{local:UiTextExtension 'Codec'}"/><ComboBox x:Name="codecPicker" Width="83"><ComboBoxItem Content="H.264"/><ComboBoxItem Content="HEVC"/></ComboBox></StackPanel>
                     <StackPanel VerticalAlignment="Bottom">
-                        <CheckBox x:Name="checkBoxFastExport" Content="Fast when possible"/>
-                        <CheckBox x:Name="retryH264OnCpu" Content="Retry on CPU if hardware fails" IsChecked="True"/>
+                        <CheckBox x:Name="checkBoxFastExport" Content="{local:UiTextExtension 'Fast when possible'}"/>
+                        <CheckBox x:Name="retryH264OnCpu" Content="{local:UiTextExtension 'Retry on CPU if hardware fails'}" IsChecked="True"/>
                     </StackPanel>
                 </WrapPanel>
                 <DockPanel Margin="0,10,0,0" LastChildFill="True">
-                    <TextBlock Text="H.264 encoder" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="{local:UiTextExtension 'H.264 encoder'}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <ComboBox x:Name="h264EncoderPicker" DisplayMemberPath="Label" Width="184"
                               Margin="0,0,12,0" IsEnabled="False"/>
-                    <TextBlock x:Name="hardwareStatus" Text="Checking available encoders…" TextWrapping="Wrap"
-                               VerticalAlignment="Center" Foreground="#475569"/>
+                    <TextBlock x:Name="hardwareStatus" Text="{local:UiTextExtension 'Checking available encoders…'}" TextWrapping="Wrap"
+                               VerticalAlignment="Center" Foreground="{DynamicResource UiMuted}"/>
                 </DockPanel>
                 </StackPanel>
-                <TextBlock x:Name="effectiveSettings" Margin="0,9,0,0" TextWrapping="Wrap" Foreground="#334155"/>
+                <TextBlock x:Name="effectiveSettings" Margin="0,9,0,0" TextWrapping="Wrap" Foreground="{DynamicResource UiMuted}"/>
                 <DockPanel Margin="0,10,0,0" LastChildFill="True">
-                    <Button x:Name="buttonEncode" Content="Export…" DockPanel.Dock="Right" Padding="12,4" Margin="8,0,0,0"/>
-                    <Button x:Name="quickExportButton" Content="Quick export  (Ctrl+Enter)" DockPanel.Dock="Right" FontWeight="SemiBold" Padding="12,4"/>
+                    <Button x:Name="buttonEncode" Content="{local:UiTextExtension 'Export…'}" DockPanel.Dock="Right" Padding="12,4" Margin="8,0,0,0"/>
+                    <Button x:Name="quickExportButton" Style="{StaticResource UiPrimaryButton}" Content="{local:UiTextExtension 'Quick export  (Ctrl+Enter)'}" DockPanel.Dock="Right" FontWeight="SemiBold" Padding="12,4"/>
                     <ProgressBar x:Name="encodingProgressBar" DockPanel.Dock="Right" Width="90" Height="12" Margin="0,0,12,0" Maximum="1"/>
-                    <TextBlock x:Name="presetStatus" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#475569"/>
+                    <TextBlock x:Name="presetStatus" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource UiMuted}"/>
                 </DockPanel>
             </StackPanel>
         </Border>

@@ -27,18 +27,18 @@ namespace JVTWpf
                 Fps < 1 || Fps > 240 || Bitrate < 16 || Bitrate > 250000 ||
                 LimitMiB < 0 || LimitMiB > 102400 ||
                 (Codec != "H.264" && Codec != "HEVC"))
-                throw new InvalidDataException("Use even dimensions from 2 to 8192, 1–240 FPS, 16–250000 kb/s, and a size limit of 0–102400 MiB.");
+                throw new InvalidDataException(UiText.Get("Use even dimensions from 2 to 8192, 1–240 FPS, 16–250000 kb/s, and a size limit of 0–102400 MiB."));
             if (Fast && Codec != "H.264")
-                throw new InvalidDataException("Fast stream copy currently supports H.264. Choose H.264 or turn Fast off.");
+                throw new InvalidDataException(UiText.Get("Fast stream copy currently supports H.264. Choose H.264 or turn Fast off."));
         }
 
         internal string Describe(string encoder)
         {
             string encode = string.Format(CultureInfo.InvariantCulture, "{0} × {1} · {2} FPS · {3:N0} kb/s · {4}{5} · {6}",
                 Width, Height, Fps, Bitrate, Codec, string.IsNullOrEmpty(encoder) ? "" : " / " + encoder,
-                LimitMiB == 0 ? "No size cap" : LimitMiB + " MiB per output");
-            return Fast && LimitMiB == 0 ? "Fast: keep source settings when compatible. Accurate fallback: " + encode
-                : "Accurate: " + encode + (Fast ? " (cap requires encoding)" : "");
+                LimitMiB == 0 ? UiText.Get("No size cap") : UiText.Format("{0} MiB per output", LimitMiB));
+            return Fast && LimitMiB == 0 ? UiText.Get("Fast: keep source settings when compatible. Accurate fallback: ") + encode
+                : UiText.Get("Accurate: ") + encode + (Fast ? UiText.Get(" (cap requires encoding)") : "");
         }
     }
 
@@ -100,7 +100,7 @@ namespace JVTWpf
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SerializationException || ex is System.Xml.XmlException)
             {
-                warning = "Saved presets could not be loaded. Defaults are shown. " + ex.Message;
+                warning = UiText.Get("Saved presets could not be loaded. Defaults are shown. ") + ex.Message;
                 return Defaults();
             }
         }

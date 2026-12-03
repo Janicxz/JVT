@@ -13,7 +13,7 @@ namespace JVTWpf
 
         internal RelinkSourcesWindow(IEnumerable<string> sources)
         {
-            Title = "Relink missing recordings";
+            Title = UiText.Get("Relink missing recordings");
             Width = 690;
             Height = 345;
             MinWidth = 475;
@@ -22,10 +22,10 @@ namespace JVTWpf
             ShowInTaskbar = false;
             var panel = new DockPanel { Margin = new Thickness(18) };
             Content = panel;
-            var heading = new TextBlock { Text = "Missing recordings", FontSize = 23, FontWeight = FontWeights.SemiBold };
+            var heading = new TextBlock { Text = UiText.Get("Missing recordings"), FontSize = 23, FontWeight = FontWeights.SemiBold };
             DockPanel.SetDock(heading, Dock.Top);
             panel.Children.Add(heading);
-            var hint = new TextBlock { Text = "Choose a moved recording and point JVT to its new location. Clip cuts and ordering stay the same.",
+            var hint = new TextBlock { Text = UiText.Get("Choose a moved recording and point JVT to its new location. Clip cuts and ordering stay the same."),
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) };
             DockPanel.SetDock(hint, Dock.Top);
             panel.Children.Add(hint);
@@ -36,10 +36,10 @@ namespace JVTWpf
             bottom.Children.Add(status);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             bottom.Children.Add(buttons);
-            var fix = new Button { Content = "Relink selected…", Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 8, 0) };
+            var fix = new Button { Content = UiText.Get("Relink selected…"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 8, 0) };
             fix.Click += RelinkSelected;
             buttons.Children.Add(fix);
-            var close = new Button { Content = "Done", Padding = new Thickness(10, 4, 10, 4), IsCancel = true };
+            var close = new Button { Content = UiText.Get("Done"), Padding = new Thickness(10, 4, 10, 4), IsCancel = true };
             buttons.Children.Add(close);
             list = new ListBox();
             foreach (string source in sources) list.Items.Add(source);
@@ -53,8 +53,8 @@ namespace JVTWpf
         {
             string oldPath = list.SelectedItem as string;
             if (oldPath == null) return;
-            var pick = new Microsoft.Win32.OpenFileDialog { Title = "Find " + System.IO.Path.GetFileName(oldPath),
-                CheckFileExists = true, Filter = "Video files|*.mp4;*.mkv;*.mov;*.webm;*.avi;*.m4v;*.ts|All files|*.*" };
+            var pick = new Microsoft.Win32.OpenFileDialog { Title = UiText.Format("Find {0}", System.IO.Path.GetFileName(oldPath)),
+                CheckFileExists = true, Filter = UiText.Get("Video files") + "|*.mp4;*.mkv;*.mov;*.webm;*.avi;*.m4v;*.ts|" + UiText.Get("All files") + "|*.*" };
             if (pick.ShowDialog(this) != true) return;
             try
             {
@@ -62,9 +62,9 @@ namespace JVTWpf
                 Replacements[oldPath] = pick.FileName;
                 list.Items.Remove(oldPath);
                 if (list.Items.Count > 0) list.SelectedIndex = 0;
-                status.Text = "Relinked " + System.IO.Path.GetFileName(oldPath) + ".";
+                status.Text = UiText.Format("Relinked {0}.", System.IO.Path.GetFileName(oldPath));
             }
-            catch (System.IO.InvalidDataException ex) { status.Text = ex.Message; }
+            catch (System.IO.InvalidDataException ex) { status.Text = UiText.Get(ex.Message); }
         }
     }
 }

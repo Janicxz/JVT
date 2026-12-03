@@ -72,6 +72,8 @@ namespace JVTWpf
         private Border workspaceInspector;
         private double? separateWidth, separateHeight, unifiedWidth, unifiedHeight;
         private bool switchingPreview;
+        private string preferredUiLanguage;
+        internal string LanguagePreferenceFile { get; set; }
         private Task sequenceRelease = Task.CompletedTask;
 
         private void InitializeWorkspace(string settingsPath)
@@ -85,35 +87,42 @@ namespace JVTWpf
 
             workspaceClipTools = new StackPanel();
             var inspector = new StackPanel { Margin = new Thickness(12, 9, 12, 8) };
-            inspector.Children.Add(new TextBlock { Text = "Clip inspector", FontSize = 17, FontWeight = FontWeights.SemiBold });
+            inspector.Children.Add(new TextBlock { Text = UiText.Get("Clip inspector"), FontSize = 17, FontWeight = FontWeights.SemiBold });
             var selection = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 8) };
             selection.SetBinding(TextBlock.TextProperty, new Binding("OutputName")
-            { TargetNullValue = "Select a clip in the queue.", FallbackValue = "Select a clip in the queue." });
+            { TargetNullValue = UiText.Get("Select a clip in the queue."), FallbackValue = UiText.Get("Select a clip in the queue.") });
             inspector.Children.Add(selection);
             foreach (var field in new[] { new[] { "In", "Start" }, new[] { "Out", "End" }, new[] { "Duration", "Length" },
                 new[] { "Crop", "CropSummary" }, new[] { "Effects", "EffectsSummary" }, new[] { "Audio", "AudioMixSummary" } })
             {
                 var line = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 4) };
-                line.SetBinding(TextBlock.TextProperty, new Binding(field[1]) { StringFormat = field[0] + "  {0}", FallbackValue = "" });
+                line.SetBinding(TextBlock.TextProperty, new Binding(field[1]) { StringFormat = UiText.Get(field[0]) + "  {0}", FallbackValue = "",
+                    Converter = new UiTextConverter() });
                 inspector.Children.Add(line);
             }
             workspaceClipTools.Margin = new Thickness(0, 10, 0, 0);
             inspector.Children.Add(workspaceClipTools);
             workspaceInspector = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(243, 245, 248)),
                 Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = inspector }
             };
+            workspaceInspector.SetResourceReference(Border.BackgroundProperty, "UiSurface");
+            workspaceInspector.SetResourceReference(Border.BorderBrushProperty, "UiBorder");
+            workspaceInspector.BorderThickness = new Thickness(1, 0, 0, 0);
             inspectorHost.Content = workspaceInspector;
 
             openRecordingMenu.Click += (s, e) =>
             {
-                var picker = new Microsoft.Win32.OpenFileDialog { Title = "Open recording",
-                    Filter = "Video files|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.m4v;*.wmv;*.flv;*.ts|All files|*.*" };
+                var picker = new Microsoft.Win32.OpenFileDialog { Title = UiText.Get("Open recording"),
+                    Filter = UiText.Get("Video files") + "|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.m4v;*.wmv;*.flv;*.ts|" + UiText.Get("All files") + "|*.*" };
                 if (picker.ShowDialog(this) == true) { ShowSourcePreview(); loadVideo(picker.FileName); }
             };
             unifiedLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(true, true);
             separateLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(false, true);
+            preferredUiLanguage = UiText.Language;
+            UpdateLanguageMenu();
+            englishLanguageMenu.Click += (s, e) => SelectLanguage(UiText.English);
+            finnishLanguageMenu.Click += (s, e) => SelectLanguage(UiText.Finnish);
             sourceTab.Checked += (s, e) => ShowSourcePreview();
             sequenceTab.Checked += (s, e) => ShowDockedSequence();
             toggleInspectorMenu.Click += (s, e) =>
@@ -187,10 +196,10 @@ namespace JVTWpf
             if (ExportQueue.Shared.HasWork || (managerWindow != null &&
                 (managerWindow.IsExporting || !managerWindow.CanChangeHost)) || dockedSequence != null || !sequenceRelease.IsCompleted)
             {
-                const string message = "Finish exports or return from the open clip tool or sequence preview, then switch layouts.";
+                string message = UiText.Get("Finish exports or return from the open clip tool or sequence preview, then switch layouts.");
                 workspaceStatus.Text = message;
                 sessionStatus.Text = message;
-                if (persist) MessageBox.Show(this, message, "Workspace layout", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (persist) MessageBox.Show(this, message, UiText.Get("Workspace layout"), MessageBoxButton.OK, MessageBoxImage.Information);
                 UpdateWorkspaceMenu();
                 return false;
             }
@@ -251,7 +260,7 @@ namespace JVTWpf
             queueRow.MaxHeight = queue ? Math.Min(420, Math.Max(110, SystemParameters.WorkArea.Height * 0.39)) : double.PositiveInfinity;
             queueRow.Height = new GridLength(queue ? workspaceLayout.QueueHeight : 0);
             queueDividerRow.Height = new GridLength(queue ? 6 : 0);
-            buttonEncode.Content = unified ? "Queue" : "Encode";
+            buttonEncode.Content = unified ? UiText.Get("Queue") : UiText.Get("Encode");
             UpdateWorkspaceMinimums();
             UpdateWorkspaceMenu();
         }
@@ -267,12 +276,38 @@ namespace JVTWpf
             detailedQueueMenu.IsChecked = workspaceLayout.DetailedQueue;
         }
 
+        private void UpdateLanguageMenu()
+        {
+            englishLanguageMenu.IsChecked = preferredUiLanguage == UiText.English;
+            finnishLanguageMenu.IsChecked = preferredUiLanguage == UiText.Finnish;
+        }
+
+        private void SelectLanguage(string language)
+        {
+            try
+            {
+                if (preferredUiLanguage != language)
+                {
+                    UiText.SavePreference(language, LanguagePreferenceFile);
+                    preferredUiLanguage = language;
+                }
+                workspaceStatus.Text = sessionStatus.Text = UiText.Get(language == UiText.Language
+                    ? "The selected language is already in use."
+                    : "Restart JVT to apply the selected language.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                workspaceStatus.Text = sessionStatus.Text = UiText.Get("Couldn't save the language preference: ") + ex.Message;
+            }
+            finally { UpdateLanguageMenu(); }
+        }
+
         private void SaveWorkspaceLayout()
         {
             try { workspaceLayout.Save(workspaceSettingsPath); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                workspaceStatus.Text = sessionStatus.Text = "Couldn't save the workspace layout: " + ex.Message;
+                workspaceStatus.Text = sessionStatus.Text = UiText.Get("Couldn't save the workspace layout: ") + ex.Message;
             }
         }
 
@@ -282,13 +317,13 @@ namespace JVTWpf
             if (!sequenceRelease.IsCompleted)
             {
                 sourceTab.IsChecked = true;
-                workspaceStatus.Text = "Finishing the previous preview. Try Sequence preview again in a moment.";
+                workspaceStatus.Text = UiText.Get("Finishing the previous preview. Try Sequence preview again in a moment.");
                 return;
             }
             if (videoClips.Count == 0 || !CommitQueueEdit())
             {
                 sourceTab.IsChecked = true;
-                workspaceStatus.Text = "Add a clip to preview a sequence.";
+                workspaceStatus.Text = UiText.Get("Add a clip to preview a sequence.");
                 return;
             }
             if (ffmePlayer.IsOpen) ffmePlayer.Pause();

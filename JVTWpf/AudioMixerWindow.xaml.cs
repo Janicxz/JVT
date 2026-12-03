@@ -35,7 +35,7 @@ namespace JVTWpf
             get { return gainDb; }
             set
             {
-                if (value < -24 || value > 12) throw new ArgumentOutOfRangeException(nameof(value), "Gain must be −24 to +12 dB.");
+                if (value < -24 || value > 12) throw new ArgumentOutOfRangeException(nameof(value), UiText.Get("Gain must be −24 to +12 dB."));
                 Set(ref gainDb, value);
             }
         }
@@ -57,8 +57,8 @@ namespace JVTWpf
             InitializeComponent();
             this.clip = clip;
             this.streams = streams;
-            mixSource.Text = Path.GetFileName(clip.filePath) + " · " + streams.Length +
-                (streams.Length == 1 ? " audio track" : " audio tracks");
+            mixSource.Text = UiText.Format(streams.Length == 1 ? "{0} · {1} audio track" : "{0} · {1} audio tracks",
+                Path.GetFileName(clip.filePath), streams.Length);
             var previous = clip.CustomAudio;
             var settings = previous?.Tracks.ToDictionary(track => track.Stream);
             rows = streams.Select(track =>
@@ -74,10 +74,10 @@ namespace JVTWpf
             mixLimiter.IsChecked = previous?.LimitPeaks ?? true;
             mixPreview.IsEnabled = rows.Count != 0;
             mixReset.IsEnabled = previous != null;
-            mixStatus.Text = streams.Length == 0 ? "This recording has no audio streams. It exports as video only."
+            mixStatus.Text = streams.Length == 0 ? UiText.Get("This recording has no audio streams. It exports as video only.")
                 : settings != null && settings.Keys.Any(index => !rows.Any(row => row.Stream == index))
-                ? "Some saved tracks are missing. Review this list before applying."
-                : "Solo overrides other enabled tracks. Preview plays the first 8 seconds of this clip.";
+                ? UiText.Get("Some saved tracks are missing. Review this list before applying.")
+                : UiText.Get("Solo overrides other enabled tracks. Preview plays the first 8 seconds of this clip.");
             mixPreview.Click += async (sender, args) => await PreviewAsync();
             mixStop.Click += (sender, args) => StopPreview();
             mixApply.Click += (sender, args) =>
@@ -86,7 +86,7 @@ namespace JVTWpf
                 if (mix == null) return;
                 if (mix.Separate && clip.Merge && mix.Active(streams).Length > 1)
                 {
-                    mixStatus.Text = "Merged videos need one audio track. Choose Mix or turn off Merge for this clip.";
+                    mixStatus.Text = UiText.Get("Merged videos need one audio track. Choose Mix or turn off Merge for this clip.");
                     return;
                 }
                 Result = mix;
@@ -107,7 +107,7 @@ namespace JVTWpf
             if (!trackRows.CommitEdit(DataGridEditingUnit.Cell, true) ||
                 !trackRows.CommitEdit(DataGridEditingUnit.Row, true))
             {
-                mixStatus.Text = "Correct the gain value before continuing (−24 to +12 dB).";
+                mixStatus.Text = UiText.Get("Correct the gain value before continuing (−24 to +12 dB).");
                 return null;
             }
             return new AudioMix { Separate = mixMode.SelectedIndex == 1, LimitPeaks = mixLimiter.IsChecked == true,
@@ -118,9 +118,9 @@ namespace JVTWpf
         internal Task<byte[]> RenderCurrentPreviewAsync()
         {
             var mix = ReadSettings();
-            if (mix == null) throw new InvalidDataException("Correct the gain value before previewing.");
+            if (mix == null) throw new InvalidDataException(UiText.Get("Correct the gain value before previewing."));
             var selected = trackRows.SelectedItem as AudioMixerRow;
-            if (mix.Separate && selected == null) throw new InvalidDataException("Select the audio track you want to audition.");
+            if (mix.Separate && selected == null) throw new InvalidDataException(UiText.Get("Select the audio track you want to audition."));
             int? audition = mix.Separate ? (int?)selected.Stream : null;
             var token = lifetime.Token;
             return Task.Run(() => AudioMixer.RenderPreview(clip, mix, streams, audition, token), token);
@@ -130,7 +130,7 @@ namespace JVTWpf
         {
             StopPreview();
             mixPreview.IsEnabled = false;
-            mixStatus.Text = "Preparing preview…";
+            mixStatus.Text = UiText.Get("Preparing preview…");
             try
             {
                 bool separate = mixMode.SelectedIndex == 1;
@@ -144,8 +144,8 @@ namespace JVTWpf
                     playback.Play();
                     mixStop.IsEnabled = true;
                     mixStatus.Text = separate
-                        ? "Auditioning the selected track. Export keeps enabled tracks separate."
-                        : "Playing a short preview using the same audio mix as export.";
+                        ? UiText.Get("Auditioning the selected track. Export keeps enabled tracks separate.")
+                        : UiText.Get("Playing a short preview using the same audio mix as export.");
                 }).Task.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is InvalidOperationException ||
@@ -153,7 +153,7 @@ namespace JVTWpf
             {
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (!closing) mixStatus.Text = ex.Message;
+                    if (!closing) mixStatus.Text = UiText.Get(ex.Message);
                 }).Task.ConfigureAwait(false);
             }
             finally

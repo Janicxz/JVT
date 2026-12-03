@@ -87,7 +87,7 @@ namespace JVTWpf
             {
                 if (!IsExporting) return;
                 args.Cancel = true;
-                presetStatus.Text = "Exports are still queued. Wait or cancel them in Export queue.";
+                presetStatus.Text = UiText.Get("Exports are still queued. Wait or cancel them in Export queue.");
                 ShowExportQueue();
             };
             dataGridClips.Unloaded += DataGridClips_Unloaded;
@@ -202,6 +202,9 @@ namespace JVTWpf
             managerRoot.Children.Remove(exportPanel);
             clipToolsIndex = exportToolbar.Children.IndexOf(clipTools);
             exportToolbar.Children.Remove(clipTools);
+            exportToolbar.Children.Remove(buttonClearClips);
+            historyBar.Children.Insert(historyBar.Children.IndexOf(workspaceQueueTitle), buttonClearClips);
+            buttonClearClips.Margin = new Thickness(0, 0, 8, 0);
             tools.Children.Add(clipTools);
             originalFilenameIndex = Filename.DisplayIndex >= 0 ? Filename.DisplayIndex : dataGridClips.Columns.IndexOf(Filename);
             managerRoot.Margin = new Thickness(10, 4, 10, 4);
@@ -221,7 +224,11 @@ namespace JVTWpf
             Visibility details = compact ? Visibility.Collapsed : Visibility.Visible;
             Volume.Visibility = MergeAudio.Visibility = EffectsColumn.Visibility = CropColumn.Visibility = AudioMixColumn.Visibility = details;
             Filename.Width = compact ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto;
-            MergeClips.Header = compact ? "Merge" : "Merge to single file";
+            PreviewColumn.Width = compact ? new DataGridLength(70) : DataGridLength.Auto;
+            Encode.Width = compact ? new DataGridLength(59) : DataGridLength.Auto;
+            MergeClips.Width = compact ? new DataGridLength(64) : DataGridLength.Auto;
+            ClipLength.Width = ClipStart.Width = ClipEnd.Width = compact ? new DataGridLength(62) : DataGridLength.Auto;
+            MergeClips.Header = compact ? UiText.Get("Merge") : UiText.Get("Merge to single file");
             Filename.DisplayIndex = compact ? 1 : originalFilenameIndex;
         }
 
@@ -231,7 +238,10 @@ namespace JVTWpf
             dockQueue.Content = null;
             dockExport.Content = null;
             dockTools.Children.Remove(clipTools);
+            historyBar.Children.Remove(buttonClearClips);
+            buttonClearClips.Margin = new Thickness(0);
             exportToolbar.Children.Insert(clipToolsIndex, clipTools);
+            exportToolbar.Children.Add(buttonClearClips);
             managerRoot.Children.Add(exportPanel);
             SetCompactColumns(false);
             if (!closed) Content = managerRoot;
@@ -267,7 +277,7 @@ namespace JVTWpf
             if (resolution.Length != 2 || !int.TryParse(resolution[0], out width) ||
                 !int.TryParse(resolution[1], out height) || !int.TryParse(comboBoxFPS.Text, out fps) ||
                 !int.TryParse(comboBoxBitrate.Text, out bitrate) || !int.TryParse(comboBoxFileSizeMax.Text, out limit))
-                throw new InvalidDataException("Enter a resolution such as 1280x720 and whole numbers for FPS, bitrate, and size.");
+                throw new InvalidDataException(UiText.Get("Enter a resolution such as 1280x720 and whole numbers for FPS, bitrate, and size."));
             var preset = new ExportPreset { Name = presets.Active, Width = width, Height = height, Fps = fps,
                 Bitrate = bitrate, LimitMiB = limit, Codec = codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264",
                 Fast = checkBoxFastExport.IsChecked == true };
@@ -282,7 +292,7 @@ namespace JVTWpf
                 var preset = ReadCurrentPreset();
                 presets.Items[presets.Items.FindIndex(item => item.Name == presets.Active)] = preset;
                 sessionPreset = null;
-                Persist("Saved " + preset.Name + ".");
+                Persist(UiText.Format("Saved {0}.", UiText.Get(preset.Name)));
             }
             catch (InvalidDataException ex) { presetStatus.Text = ex.Message; }
         }
@@ -291,13 +301,13 @@ namespace JVTWpf
         {
             try { presets.Save(presetPath); presetStatus.Text = success; }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            { presetStatus.Text = "Couldn't save presets: " + ex.Message; }
+            { presetStatus.Text = UiText.Get("Couldn't save presets: ") + ex.Message; }
         }
 
         private void SequenceQueueChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
         {
             sequencePreviewButton.IsEnabled = videoClips.Count != 0;
-            workspaceQueueTitle.Text = "Clip queue · " + videoClips.Count;
+            workspaceQueueTitle.Text = UiText.Format("Clip queue · {0}", videoClips.Count);
         }
 
         private void ShowSequence()
@@ -329,7 +339,7 @@ namespace JVTWpf
             RefreshAudioMixerButton();
             try
             {
-                if (!File.Exists(snapshot.filePath)) throw new FileNotFoundException("Relink the recording before exporting.");
+                if (!File.Exists(snapshot.filePath)) throw new FileNotFoundException(UiText.Get("Relink the recording before exporting."));
                 var webp = await Task.Run(() => AnimationOptions.SupportsWebP(token), token).ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(() =>
                 {
@@ -377,7 +387,7 @@ namespace JVTWpf
             try
             {
                 var preset = ReadCurrentPreset();
-                presetStatus.Text = effects ? "Reading effects preview…" : "Reading crop preview…";
+                presetStatus.Text = effects ? UiText.Get("Reading effects preview…") : UiText.Get("Reading crop preview…");
                 var media = await Task.Run(() => CropMedia.Load(snapshot.filePath, snapshot.Start, token), token)
                     .ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(() =>
@@ -390,14 +400,14 @@ namespace JVTWpf
                         var dialog = new EffectsWindow(media, preset, snapshot) { Owner = DialogOwner };
                         if (dialog.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                         clip.Effects = dialog.Result;
-                        presetStatus.Text = clip.Effects == null ? "Effects removed." : "Effects applied to the selected clip.";
+                        presetStatus.Text = clip.Effects == null ? UiText.Get("Effects removed.") : UiText.Get("Effects applied to the selected clip.");
                     }
                     else
                     {
                         var dialog = new CropWindow(media, preset, snapshot) { Owner = DialogOwner };
                         if (dialog.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                         clip.Crop = dialog.Result;
-                        presetStatus.Text = clip.Crop == null ? "Crop removed." : "Output crop applied to the selected clip.";
+                        presetStatus.Text = clip.Crop == null ? UiText.Get("Crop removed.") : UiText.Get("Output crop applied to the selected clip.");
                     }
                 }).Task.ConfigureAwait(false);
             }
@@ -434,7 +444,7 @@ namespace JVTWpf
             CommandManager.InvalidateRequerySuggested();
             try
             {
-                presetStatus.Text = "Reading audio tracks…";
+                presetStatus.Text = UiText.Get("Reading audio tracks…");
                 var streams = await Task.Run(() => AudioMixer.Probe(snapshot.filePath, token), token).ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(() =>
                 {
@@ -444,7 +454,7 @@ namespace JVTWpf
                     var mixer = new AudioMixerWindow(snapshot, streams) { Owner = DialogOwner };
                     if (mixer.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                     clip.CustomAudio = mixer.Result;
-                    presetStatus.Text = clip.CustomAudio == null ? "Legacy audio settings restored." : "Audio mix applied to the selected clip.";
+                    presetStatus.Text = clip.CustomAudio == null ? UiText.Get("Legacy audio settings restored.") : UiText.Get("Audio mix applied to the selected clip.");
                 }).Task.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
@@ -474,13 +484,13 @@ namespace JVTWpf
             var dialog = new ExportNamingWindow(presets.Naming, videoClips, ExportPlan.OutputFolder) { Owner = DialogOwner };
             if (dialog.ShowDialog() != true) return;
             presets.Naming = dialog.Options;
-            Persist("Output naming saved.");
+            Persist(UiText.Get("Output naming saved."));
             RefreshNamingButton();
         }
 
         private void RefreshNamingButton()
         {
-            outputNamingButton.Content = presets.Naming?.Enabled == true ? "Names: template…" : "Output names…";
+            outputNamingButton.Content = presets.Naming?.Enabled == true ? UiText.Get("Names: template…") : UiText.Get("Output names…");
         }
 
         private void RefreshEffectiveSettings()
@@ -493,11 +503,11 @@ namespace JVTWpf
                 h264EncoderPicker.IsEnabled = h264 && !probing;
                 retryH264OnCpu.IsEnabled = h264 && cpuReady;
                 var active = h264EncoderPicker.SelectedItem as H264EncoderOption;
-                string label = !h264 ? "Software (libx265)" : active == null ? null : active.Label;
+                string label = !h264 ? UiText.Get("Software (libx265)") : active == null ? null : UiText.Get(active.Label);
                 if (h264 && active != null && !active.Ready && active.Id != H264EncoderProbe.Cpu && cpuReady &&
                     retryH264OnCpu.IsChecked == true)
-                    label = H264EncoderProbe.Label(H264EncoderProbe.Cpu) + " (saved hardware unavailable)";
-                effectiveSettings.Text = presets.Active + "  |  " + preset.Describe(label);
+                    label = UiText.Format("{0} (saved hardware unavailable)", UiText.Get(H264EncoderProbe.Label(H264EncoderProbe.Cpu)));
+                effectiveSettings.Text = UiText.Get(presets.Active) + "  |  " + preset.Describe(label);
             }
             catch (InvalidDataException ex) { effectiveSettings.Text = ex.Message; }
         }
@@ -516,15 +526,15 @@ namespace JVTWpf
             if (preset.Codec != "H.264") return null;
             var chosen = h264EncoderPicker.SelectedItem as H264EncoderOption;
             if (probing && presets.PreferredH264Encoder != null && presets.PreferredH264Encoder != H264EncoderProbe.Cpu)
-                throw new InvalidOperationException("JVT is still checking the saved hardware encoder. Try again when the check finishes.");
-            if (chosen == null) throw new InvalidOperationException("Choose a working H.264 encoder.");
+                throw new InvalidOperationException(UiText.Get("JVT is still checking the saved hardware encoder. Try again when the check finishes."));
+            if (chosen == null) throw new InvalidOperationException(UiText.Get("Choose a working H.264 encoder."));
             if (chosen.Ready) return chosen.Id == H264EncoderProbe.Cpu ? null : chosen.Id;
             if (chosen.Id != H264EncoderProbe.Cpu && cpuReady && retryH264OnCpu.IsChecked == true)
             {
-                notice = "CPU fallback (" + H264EncoderProbe.Label(chosen.Id) + " unavailable)";
+                notice = UiText.Format("CPU fallback ({0} unavailable)", UiText.Get(H264EncoderProbe.Label(chosen.Id)));
                 return null;
             }
-            throw new InvalidOperationException(chosen.Label + " cannot be used. Choose a working encoder or enable CPU fallback, if available. " + chosen.Detail);
+            throw new InvalidOperationException(UiText.Format("{0} cannot be used. Choose a working encoder or enable CPU fallback, if available. {1}", UiText.Get(chosen.Label), chosen.Detail));
         }
 
         private void RecordingDragOver(object sender, System.Windows.DragEventArgs e)
@@ -583,8 +593,8 @@ namespace JVTWpf
             MainWindow.UpdateHistoryButton(undoQueueButton, "Undo", editHistory.UndoName, "Ctrl+Z");
             MainWindow.UpdateHistoryButton(redoQueueButton, "Redo", editHistory.RedoName, "Ctrl+Y / Ctrl+Shift+Z");
             queueHistoryStatus.Text = editHistory.UndoName == null
-                ? (editHistory.RedoName == null ? "No edits yet" : "Next redo: " + editHistory.RedoName)
-                : "Last edit: " + editHistory.UndoName;
+                ? (editHistory.RedoName == null ? UiText.Get("No edits yet") : UiText.Format("Next redo: {0}", UiText.Get(editHistory.RedoName)))
+                : UiText.Format("Last edit: {0}", UiText.Get(editHistory.UndoName));
             var index = videoClips.IndexOf(dataGridClips.SelectedItem as VideoClip);
             moveClipUpButton.IsEnabled = index > 0;
             moveClipDownButton.IsEnabled = index >= 0 && index < videoClips.Count - 1;
@@ -739,10 +749,10 @@ namespace JVTWpf
             var preset = ReadCurrentPreset();
             var exportClips = new ObservableCollection<VideoClip>(clips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
-            if (enabled.Count == 0) throw new InvalidDataException("Add a clip and select it for export or merge.");
+            if (enabled.Count == 0) throw new InvalidDataException(UiText.Get("Add a clip and select it for export or merge."));
             var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));
             if (missing != null)
-                throw new InvalidDataException("Source is missing: " + missing.filePath + ". Relink it in the main window.");
+                throw new InvalidDataException(UiText.Format("Source is missing: {0}. Relink it in the main window.", missing.filePath));
             string notice;
             string hardwareCodec = ResolveH264(preset, out notice);
             var snapshot = new ExportSnapshot(exportClips, preset, presets.Naming, hardwareCodec,
@@ -751,10 +761,8 @@ namespace JVTWpf
             var plan = snapshot.Plan(queue.Reservations, false);
             var existing = snapshot.AutomaticNames ? new List<string>() : plan.Paths.Where(File.Exists).ToList();
             if (existing.Count > 0 && quick)
-                throw new IOException("Quick export stopped: " + Path.GetFileName(existing[0]) +
-                    " already exists. Rename the clip or use Export… to approve replacement.");
-            if (existing.Count > 0 && System.Windows.MessageBox.Show(DialogOwner, "Replace " + existing.Count +
-                " existing output file(s)?", "Confirm replacement", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                throw new IOException(UiText.Format("Quick export stopped: {0} already exists. Rename the clip or use Export… to approve replacement.", Path.GetFileName(existing[0])));
+            if (existing.Count > 0 && System.Windows.MessageBox.Show(DialogOwner, UiText.Format("Replace {0} existing output file(s)?", existing.Count), UiText.Get("Confirm replacement"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 throw new OperationCanceledException();
 
             var approved = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
@@ -800,8 +808,8 @@ namespace JVTWpf
                 : System.Windows.Shell.TaskbarItemProgressState.None;
             encodingProgressBar.Value = taskbar.ProgressValue = active?.Fraction ?? 0;
             if (active != null || ownedJobs.Any(job => job.State == "Pending"))
-                presetStatus.Text = active == null ? "Export queued." : active.State + " · " + active.Percent +
-                    " · " + active.Speed + " · ETA " + active.Remaining;
+                presetStatus.Text = active == null ? UiText.Get("Export queued.") : UiText.Format("{0} · {1} · {2} · ETA {3}", UiText.Get(active.State), active.Percent,
+                    active.Speed, active.Remaining);
         }
 
         private async void ClipsManager_Loaded(object sender, RoutedEventArgs e)
@@ -830,7 +838,7 @@ namespace JVTWpf
             {
                 var old = detected.FirstOrDefault(option => option.Id == presets.PreferredH264Encoder);
                 selected = new H264EncoderOption(presets.PreferredH264Encoder,
-                    H264EncoderProbe.Label(presets.PreferredH264Encoder) + " (unavailable)", false, old == null ? problem : old.Detail);
+                    UiText.Format("{0} (unavailable)", UiText.Get(H264EncoderProbe.Label(presets.PreferredH264Encoder))), false, old == null ? problem : old.Detail);
                 available.Add(selected);
             }
             applyingEncoder = true;
@@ -838,8 +846,8 @@ namespace JVTWpf
             h264EncoderPicker.SelectedItem = selected ?? cpu;
             applyingEncoder = false;
             string[] vendors = detected.Where(option => option.Id != H264EncoderProbe.Cpu)
-                .Select(option => option.Label + ": " + (option.Ready ? "ready" : "unavailable")).ToArray();
-            hardwareStatus.Text = problem ?? ((cpuReady ? "" : "CPU unavailable · ") + string.Join(" · ", vendors));
+                .Select(option => option.Label + ": " + (option.Ready ? UiText.Get("ready") : UiText.Get("unavailable"))).ToArray();
+            hardwareStatus.Text = problem ?? ((cpuReady ? "" : UiText.Get("CPU unavailable · ")) + string.Join(" · ", vendors));
             hardwareStatus.ToolTip = problem ?? string.Join(Environment.NewLine + Environment.NewLine,
                 detected.Select(option => option.Label + ": " + option.Detail));
             RefreshEffectiveSettings();

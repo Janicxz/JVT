@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend, feature/unified-workspace]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend, feature/unified-workspace, feature/modern-ui-localization]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
         run: |
           $bin = 'JVTWpf/bin/Release'
           New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item "$bin/JVTWpf.exe","$bin/*.dll","$bin/*.config",README.md,DEVELOPMENT.md package
+          Copy-Item "$bin/JVTWpf.exe","$bin/*.dll","$bin/*.config",README.md,README.fi.md,DEVELOPMENT.md package
           Copy-Item -Recurse packaging/* package
           Copy-Item -Recurse licenses package/licenses
           $autogenSource = 'package/licenses/FFmpeg.AutoGen-4.1.0.5-source.zip'
@@ -666,4 +666,32 @@ jobs:
           if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
           git commit -m "Capture the single-window workspace on Windows"
           git push origin HEAD:refs/heads/preview/jvt-unified-workspace
+          git rev-parse HEAD
+
+
+  publish-modern-workspace-screenshots:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/modern-ui-localization'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/jvt-modern-ui
+      - uses: actions/download-artifact@v4
+        with:
+          name: preset-screenshots
+          path: screenshots
+      - name: Save actual English and Finnish Windows captures
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p docs/screenshots
+          cp screenshots/jvt-unified-source.png docs/screenshots/jvt-modern-english.png
+          cp screenshots/jvt-modern-finnish.png docs/screenshots/jvt-modern-finnish.png
+          git add docs/screenshots/jvt-modern-english.png docs/screenshots/jvt-modern-finnish.png
+          if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
+          git commit -m "Capture the modern JVT workspace in English and Finnish"
+          git push origin HEAD:refs/heads/preview/jvt-modern-ui
           git rev-parse HEAD

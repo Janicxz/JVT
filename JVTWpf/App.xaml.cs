@@ -14,13 +14,14 @@ namespace JVTWpf
         {
             base.OnStartup(e);
             bool checkOnly = e.Args.Length == 1 && e.Args[0] == "--check-ffmpeg";
+            if (!checkOnly) UiText.LoadPreference();
             string initialRecording = null;
             if (!checkOnly)
             {
                 try { initialRecording = AppPaths.StartupRecording(e.Args); }
                 catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is NotSupportedException)
                 {
-                    MessageBox.Show(ex.Message, "Open recording", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(ex.Message, UiText.Get("Open recording"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     Shutdown(1);
                     return;
                 }
@@ -33,9 +34,9 @@ namespace JVTWpf
             }
             catch (Exception ex)
             {
-                string details = "JVT could not initialize FFmpeg.\n\n" + ex.Message;
+                string details = UiText.Get("JVT could not initialize FFmpeg.\n\n") + ex.Message;
                 if (!checkOnly)
-                    MessageBox.Show(details, "FFmpeg setup", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(details, UiText.Get("FFmpeg setup"), MessageBoxButton.OK, MessageBoxImage.Error);
                 Console.Error.WriteLine(details);
                 Shutdown(2);
                 return;

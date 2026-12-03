@@ -63,14 +63,14 @@ namespace JVTWpf
                 string name = Tags?.Title ?? Tags?.UpperTitle;
                 if (string.IsNullOrWhiteSpace(name) && !string.Equals(Tags?.Handler, "SoundHandler", StringComparison.OrdinalIgnoreCase))
                     name = Tags?.Handler;
-                if (string.IsNullOrWhiteSpace(name)) name = "Audio stream " + Index;
+                if (string.IsNullOrWhiteSpace(name)) name = UiText.Format("Audio stream {0}", Index);
                 if (name.Length > 90) name = name.Substring(0, 90);
                 return name;
             }
         }
         internal string Layout
         {
-            get { return Channels == 1 ? "Mono" : Channels == 2 ? "Stereo" : Channels > 0 ? Channels + " channels" : "Unknown"; }
+            get { return Channels == 1 ? "Mono" : Channels == 2 ? "Stereo" : Channels > 0 ? UiText.Format("{0} channels", Channels) : UiText.Get("Unknown"); }
         }
     }
 

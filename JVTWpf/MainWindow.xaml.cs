@@ -52,7 +52,7 @@ namespace JVTWpf
                 (sender, args) => LoadNewestRecording(true), (sender, args) =>
                 { args.CanExecute = !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
             InputBindings.Add(new KeyBinding(LoadNewestRecordingCommand, Key.R, ModifierKeys.Control));
-            highlightLength.ItemsSource = HighlightSelection.Lengths.Select(seconds => seconds + " sec").ToList();
+            highlightLength.ItemsSource = HighlightSelection.Lengths.Select(seconds => UiText.Format("{0} sec", seconds)).ToList();
             highlightLength.SelectedIndex = Array.IndexOf(HighlightSelection.Lengths, HighlightSelection.LoadLength());
             highlightLength.SelectionChanged += (sender, args) =>
             {
@@ -72,14 +72,14 @@ namespace JVTWpf
             autoSaveSession.Checked += (sender, args) =>
             {
                 if (File.Exists(EditingSession.RecoveryPath) && MessageBox.Show(this,
-                    "Replace the existing recovery copy when autosave runs? Choose No if you want to recover it first.",
-                    "JVT recovery", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    UiText.Get("Replace the existing recovery copy when autosave runs? Choose No if you want to recover it first."),
+                    UiText.Get("JVT recovery"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 {
                     autoSaveSession.IsChecked = false;
                     return;
                 }
                 recoveryTimer.Start();
-                sessionStatus.Text = "Recovery autosave is on.";
+                sessionStatus.Text = UiText.Get("Recovery autosave is on.");
             };
             autoSaveSession.Unchecked += (sender, args) => recoveryTimer.Stop();
             RefreshRecoveryButton();
@@ -145,7 +145,7 @@ namespace JVTWpf
             else LoadNewestRecording(false);
             if (!string.IsNullOrEmpty(EncoderWarning))
             {
-                recordingStatus.Text = "Encoder setup needed. Preview still works.";
+                recordingStatus.Text = UiText.Get("Encoder setup needed. Preview still works.");
                 recordingStatus.ToolTip = EncoderWarning;
             }
 
@@ -179,7 +179,7 @@ namespace JVTWpf
             var settings = RecordingFolders.Load(RecordingFolders.DefaultPath);
             if ((!interactive && !settings.LoadOnStartup) || (settings.Paths.Count == 0 && !interactive)) return;
             if (settings.Paths.Count == 0) { ShowRecentRecordings(); return; }
-            if (interactive) recordingStatus.Text = "Checking recording folders…";
+            if (interactive) recordingStatus.Text = UiText.Get("Checking recording folders…");
             try
             {
                 var recording = await Task.Run(() => RecentRecordings.Scan(settings.Paths).FirstOrDefault()).ConfigureAwait(false);
@@ -189,9 +189,9 @@ namespace JVTWpf
                     if (recording != null && RecentRecordings.Ready(recording.Path))
                     {
                         loadVideo(recording.Path);
-                        recordingStatus.Text = "Loaded " + recording.Name;
+                        recordingStatus.Text = UiText.Format("Loaded {0}", recording.Name);
                     }
-                    else if (interactive) recordingStatus.Text = "No finished recordings found in your folders.";
+                    else if (interactive) recordingStatus.Text = UiText.Get("No finished recordings found in your folders.");
                 }).Task.ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -199,7 +199,7 @@ namespace JVTWpf
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (interactive && !closing && request == recordingRequest)
-                        recordingStatus.Text = "Couldn't check recordings: " + ex.Message;
+                        recordingStatus.Text = UiText.Get("Couldn't check recordings: ") + ex.Message;
                 }).Task.ConfigureAwait(false);
             }
         }
@@ -207,7 +207,7 @@ namespace JVTWpf
         private async Task QueueRecordingAsync(string path)
         {
             if (!RecentRecordings.Ready(path))
-                throw new InvalidOperationException("The recording is still being written or is no longer available.");
+                throw new InvalidOperationException(UiText.Get("The recording is still being written or is no longer available."));
             var queueAtRequest = videoClips;
             var details = await RecentRecordings.DetailsAsync(path, true, CancellationToken.None).ConfigureAwait(false);
             await Dispatcher.InvokeAsync(() =>
@@ -215,28 +215,28 @@ namespace JVTWpf
                 if (closing || !ReferenceEquals(videoClips, queueAtRequest)) return;
                 var clip = RecentRecordings.BuildClip(path, details, videoClips.Select(item => item.OutputName));
                 videoClips.Add(clip);
-                recordingStatus.Text = "Queued " + Path.GetFileName(path);
+                recordingStatus.Text = UiText.Format("Queued {0}", Path.GetFileName(path));
             }).Task.ConfigureAwait(false);
         }
 
         private void OpenSessionDialog()
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "JVT session|*.jvt.json",
-                CheckFileExists = true, Title = "Open JVT session" };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = UiText.Get("JVT session") + "|*.jvt.json",
+                CheckFileExists = true, Title = UiText.Get("Open JVT session") };
             if (dialog.ShowDialog(this) == true && ConfirmSessionChange())
                 TrySessionAction(() => OpenSessionFrom(dialog.FileName));
         }
 
         private void SaveSessionDialog()
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "JVT session|*.jvt.json",
-                AddExtension = false, OverwritePrompt = false, Title = "Save JVT session",
+            var dialog = new Microsoft.Win32.SaveFileDialog { Filter = UiText.Get("JVT session") + "|*.jvt.json",
+                AddExtension = false, OverwritePrompt = false, Title = UiText.Get("Save JVT session"),
                 FileName = currentSessionPath == null ? "Editing session.jvt.json" : Path.GetFileName(currentSessionPath) };
             if (dialog.ShowDialog(this) != true) return;
             string path = dialog.FileName.EndsWith(".jvt.json", StringComparison.OrdinalIgnoreCase)
                 ? dialog.FileName : dialog.FileName + ".jvt.json";
-            if (File.Exists(path) && MessageBox.Show(this, "Replace " + Path.GetFileName(path) + "?",
-                "Save JVT session", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (File.Exists(path) && MessageBox.Show(this, UiText.Format("Replace {0}?", Path.GetFileName(path)),
+                UiText.Get("Save JVT session"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             TrySessionAction(() => SaveSessionTo(path));
         }
 
@@ -244,12 +244,12 @@ namespace JVTWpf
         {
             if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
             {
-                sessionStatus.Text = "Wait for the current export before opening another session.";
+                sessionStatus.Text = UiText.Get("Wait for the current export before opening another session.");
                 return false;
             }
             return ((videoClips == null || videoClips.Count == 0) && !mediaReadyToPlay && currentClip == null) ||
-                MessageBox.Show(this, "Opening another session replaces the current queue and selection. Save them first if needed.",
-                    "Open JVT session", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+                MessageBox.Show(this, UiText.Get("Opening another session replaces the current queue and selection. Save them first if needed."),
+                    UiText.Get("Open JVT session"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
         }
 
         private void TrySessionAction(Action action)
@@ -258,7 +258,7 @@ namespace JVTWpf
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ArgumentException)
             {
                 sessionStatus.Text = ex.Message;
-                MessageBox.Show(this, ex.Message, "JVT session", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, ex.Message, UiText.Get("JVT session"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -281,7 +281,7 @@ namespace JVTWpf
         {
             SnapshotSession().Save(path);
             currentSessionPath = path;
-            sessionStatus.Text = "Saved " + Path.GetFileName(path);
+            sessionStatus.Text = UiText.Format("Saved {0}", Path.GetFileName(path));
         }
 
         private void WriteRecovery()
@@ -289,7 +289,7 @@ namespace JVTWpf
             if (videoClips == null || (videoClips.Count == 0 && !mediaReadyToPlay)) return;
             try { SnapshotSession().Save(EditingSession.RecoveryPath); RefreshRecoveryButton(); }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is InvalidOperationException || ex is ArgumentException)
-            { sessionStatus.Text = "Recovery copy not saved: " + ex.Message; }
+            { sessionStatus.Text = UiText.Get("Recovery copy not saved: ") + ex.Message; }
         }
 
         internal void OpenSessionFrom(string path)
@@ -298,7 +298,7 @@ namespace JVTWpf
             var saved = EditingSession.Load(path);
             var queue = new EditingQueue(editHistory, saved.Clips.Select(clip => clip.ToClip()));
             if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
-                throw new InvalidOperationException("Wait for the current export before opening another session.");
+                throw new InvalidOperationException(UiText.Get("Wait for the current export before opening another session."));
             ShowSourcePreview();
             managerWindow?.Close();
             highlightManager?.Close();
@@ -326,7 +326,7 @@ namespace JVTWpf
                 if (ffmePlayer.IsOpen) ffmePlayer.Close();
             }
             if (workspaceLayout.Unified) EnsureWorkspaceManager();
-            ShowSessionSummary(currentSessionPath == null ? "Recovered session" : "Opened " + Path.GetFileName(path));
+            ShowSessionSummary(currentSessionPath == null ? UiText.Get("Recovered session") : UiText.Format("Opened {0}", Path.GetFileName(path)));
         }
 
         private string[] MissingSessionSources()
@@ -340,8 +340,8 @@ namespace JVTWpf
         private void ShowSessionSummary(string prefix)
         {
             int missing = MissingSessionSources().Length;
-            sessionStatus.Text = prefix + " · " + (videoClips == null ? 0 : videoClips.Count) + " queued" +
-                (missing == 0 ? "" : " · " + missing + " missing recording(s)");
+            sessionStatus.Text = UiText.Format("{0} · {1} queued", prefix, videoClips == null ? 0 : videoClips.Count) +
+                (missing == 0 ? "" : UiText.Format(" · {0} missing recording(s)", missing));
         }
 
         private void RefreshRecoveryButton() { recoverSessionButton.IsEnabled = File.Exists(EditingSession.RecoveryPath); }
@@ -349,7 +349,7 @@ namespace JVTWpf
         private void RelinkSessionDialog()
         {
             var paths = MissingSessionSources();
-            if (paths.Length == 0) { sessionStatus.Text = "All session recordings are available."; return; }
+            if (paths.Length == 0) { sessionStatus.Text = UiText.Get("All session recordings are available."); return; }
             var window = new RelinkSourcesWindow(paths) { Owner = this };
             window.ShowDialog();
             TrySessionAction(() => ApplySessionRelinks(window.Replacements));
@@ -359,7 +359,7 @@ namespace JVTWpf
         {
             if (replacements.Count == 0) return;
             if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
-                throw new InvalidOperationException("Wait for the current export before relinking recordings.");
+                throw new InvalidOperationException(UiText.Get("Wait for the current export before relinking recordings."));
             foreach (var path in replacements.Values) EditingSession.ValidateRelink(path);
             string previousSelection = currentClip?.filePath;
             var items = videoClips.AsEnumerable();
@@ -380,7 +380,7 @@ namespace JVTWpf
                 restoredSelection = currentClip;
                 loadVideo(relinked);
             }
-            ShowSessionSummary("Relinked recordings");
+            ShowSessionSummary(UiText.Get("Relinked recordings"));
         }
 
         private void MainWindow_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -502,7 +502,7 @@ namespace JVTWpf
         internal static void UpdateHistoryButton(Button button, string verb, string label, string keys)
         {
             button.IsEnabled = label != null;
-            button.ToolTip = label == null ? keys : verb + ": " + label + " (" + keys + ")";
+            button.ToolTip = label == null ? keys : UiText.Get(verb) + ": " + UiText.Get(label) + " (" + keys + ")";
         }
 
         private void UpdateRangeMarkers()
@@ -549,7 +549,7 @@ namespace JVTWpf
                 var step = await Dispatcher.InvokeAsync(() =>
                 {
                     if (closing || !ffmePlayer.IsOpen) return Task.FromResult(false).ConfigureAwait(false);
-                    buttonPauseToggle.Content = "▶ Play";
+                    buttonPauseToggle.Content = UiText.Get("▶ Play");
                     return forward ? ffmePlayer.StepForward() : ffmePlayer.StepBackward();
                 }).Task.ConfigureAwait(false);
                 await step;
@@ -559,7 +559,7 @@ namespace JVTWpf
                 if (!Dispatcher.HasShutdownStarted)
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (!closing) highlightStatus.Text = "Couldn't step a frame: " + ex.Message;
+                        if (!closing) highlightStatus.Text = UiText.Get("Couldn't step a frame: ") + ex.Message;
                     }).Task.ConfigureAwait(false);
             }
             finally
@@ -574,13 +574,13 @@ namespace JVTWpf
             start = end = TimeSpan.Zero;
             if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null)
             {
-                highlightStatus.Text = "Open a recording first.";
+                highlightStatus.Text = UiText.Get("Open a recording first.");
                 return false;
             }
             if (!HighlightSelection.TryRange(ffmePlayer.MediaInfo.Duration, ffmePlayer.Position,
                 SelectedHighlightLength, out start, out end))
             {
-                highlightStatus.Text = "Move the playhead forward to mark a highlight.";
+                highlightStatus.Text = UiText.Get("Move the playhead forward to mark a highlight.");
                 return false;
             }
             return true;
@@ -592,8 +592,7 @@ namespace JVTWpf
             if (!TryGetHighlight(out start, out end)) return;
             currentClip.EditRange(start, end, currentStartThumbnail, editHistory, RestoreTrimView);
             UpdateRangeMarkers();
-            highlightStatus.Text = string.Format(CultureInfo.InvariantCulture,
-                "Marked {0:0.##} seconds · X to queue, or Ctrl+Shift+Enter to export.", (end - start).TotalSeconds);
+            highlightStatus.Text = UiText.Format("Marked {0:0.##} seconds · X to queue, or Ctrl+Shift+Enter to export.", (end - start).TotalSeconds);
         }
 
         private void ExportRecentHighlight()
@@ -601,7 +600,7 @@ namespace JVTWpf
             if (highlightManager != null)
             {
                 highlightManager.Activate();
-                highlightStatus.Text = "Close the current highlight export window before starting another.";
+                highlightStatus.Text = UiText.Get("Close the current highlight export window before starting another.");
                 return;
             }
             TimeSpan start, end;
@@ -620,7 +619,7 @@ namespace JVTWpf
                 managerWindow.ExportHighlight(clip);
                 return;
             }
-            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, sessionPreset) { Owner = this, Title = "Quick highlight export" };
+            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, sessionPreset) { Owner = this, Title = UiText.Get("Quick highlight export") };
             highlightManager = window;
             window.Closed += (sender, args) => highlightManager = null;
             window.Show();
@@ -635,10 +634,10 @@ namespace JVTWpf
             {
                 e.Cancel = true;
                 if (exitingAfterExports) return;
-                if (MessageBox.Show(this, "Cancel pending and running exports and exit? Completed files are kept.",
-                    "JVT exports", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (MessageBox.Show(this, UiText.Get("Cancel pending and running exports and exit? Completed files are kept."),
+                    UiText.Get("JVT exports"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                 exitingAfterExports = true;
-                recordingStatus.Text = "Stopping exports before closing…";
+                recordingStatus.Text = UiText.Get("Stopping exports before closing…");
                 await ExportQueue.Shared.CancelAll().ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(new Action(Close)).Task.ConfigureAwait(false);
                 return;
@@ -752,12 +751,12 @@ namespace JVTWpf
         {
             if(ffmePlayer.Volume == 1)
             {
-                buttonMuteToggle.Content = "🔊 Unmute";
+                buttonMuteToggle.Content = UiText.Get("🔊 Unmute");
                 ffmePlayer.Volume = 0;
             }
             else
             {
-                buttonMuteToggle.Content = "🔇 Mute";
+                buttonMuteToggle.Content = UiText.Get("🔇 Mute");
                 ffmePlayer.Volume = 1;
             }
         }
@@ -874,12 +873,12 @@ namespace JVTWpf
         {
             if(forcePause)
             {
-                buttonPauseToggle.Content = "▶️ Resume";
+                buttonPauseToggle.Content = UiText.Get("▶️ Resume");
                 ffmePlayer.Pause();
                 return;
             }
 
-            buttonPauseToggle.Content = (ffmePlayer.IsPaused) ? "⏸ Pause" : "▶️ Resume";
+            buttonPauseToggle.Content = (ffmePlayer.IsPaused) ? UiText.Get("⏸ Pause") : UiText.Get("▶️ Resume");
             if(ffmePlayer.IsPaused)
                 ffmePlayer.Play();
             else

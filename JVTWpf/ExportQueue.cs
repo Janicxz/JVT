@@ -44,7 +44,14 @@ namespace JVTWpf
         }
 
         internal bool AutomaticNames { get { return animation != null || naming?.Enabled == true; } }
-        internal string Title { get { return animation != null ? animation.Format + " · " + clips[0].OutputName : preset.Name + " · " + clips.Count(item => item.Encode || item.Merge) + " clip(s)"; } }
+        internal string Title
+        {
+            get
+            {
+                return animation != null ? animation.Format + " · " + clips[0].OutputName
+                    : UiText.Format("{0} · {1} clip(s)", UiText.Get(preset.Name), clips.Count(item => item.Encode || item.Merge));
+            }
+        }
         internal ExportPlan Plan(IEnumerable<string> reserved, bool retry)
         {
             return animation != null ? ExportPlan.CreateAnimation(clips[0], clipIndex, naming,
@@ -176,7 +183,7 @@ namespace JVTWpf
             dispatcher.VerifyAccess();
             if (!job.CanCancel) return;
             job.Cancellation.Cancel();
-            if (ReferenceEquals(job, active)) job.Change("Cancelling", "Stopping FFmpeg and cleaning up temporary files…");
+            if (ReferenceEquals(job, active)) job.Change("Cancelling", UiText.Get("Stopping FFmpeg and cleaning up temporary files…"));
             else FinishCancelled(job);
         }
 
@@ -200,8 +207,8 @@ namespace JVTWpf
 
         private void FinishCancelled(ExportJob job)
         {
-            job.Change("Cancelled", job.Outputs.Count == 0 ? "No files were published." :
-                "Kept " + job.Outputs.Count + " completed output(s).");
+            job.Change("Cancelled", job.Outputs.Count == 0 ? UiText.Get("No files were published.") :
+                UiText.Format("Kept {0} completed output(s).", job.Outputs.Count));
             job.Completion.TrySetCanceled();
             job.Cancellation.Dispose();
         }
@@ -229,7 +236,7 @@ namespace JVTWpf
                 })).ConfigureAwait(false);
                 await dispatcher.InvokeAsync(() =>
                 {
-                    job.Change("Completed", results.Count + " output(s) saved.");
+                    job.Change("Completed", UiText.Format("{0} output(s) saved.", results.Count));
                     job.Completion.TrySetResult(results);
                     job.Cancellation.Dispose();
                 }).Task.ConfigureAwait(false);
@@ -242,7 +249,7 @@ namespace JVTWpf
             {
                 await dispatcher.InvokeAsync(() =>
                 {
-                    job.Change("Failed", ex.Message + (job.Outputs.Count == 0 ? "" : " Completed outputs were kept."));
+                    job.Change("Failed", UiText.Get(ex.Message) + (job.Outputs.Count == 0 ? "" : UiText.Get(" Completed outputs were kept.")));
                     job.Completion.TrySetException(ex);
                     job.Cancellation.Dispose();
                 }).Task.ConfigureAwait(false);

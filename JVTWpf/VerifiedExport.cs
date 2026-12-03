@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 namespace JVTWpf
@@ -26,7 +27,13 @@ namespace JVTWpf
 
         public string Summary
         {
-            get { return string.Format("{0}    {1:N2} MiB ({2:N0} bytes)    {3}", System.IO.Path.GetFileName(Path), Bytes / 1048576d, Bytes, Mode); }
+            get
+            {
+                var displayMode = UiText.Language == UiText.English || Mode == null ? Mode
+                    : string.Join(" · ", Mode.Split(new[] { " · " }, StringSplitOptions.None).Select(UiText.Get));
+                return UiText.Format("{0}    {1:N2} MiB ({2:N0} bytes)    {3}",
+                    System.IO.Path.GetFileName(Path), Bytes / 1048576d, Bytes, displayMode);
+            }
         }
     }
 
