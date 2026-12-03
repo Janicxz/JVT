@@ -16,6 +16,8 @@ namespace JVTWpf
     {
         private readonly ObservableCollection<VideoClip> clips;
         private readonly ExportPreset preset;
+        private readonly AnimationOptions animation;
+        private readonly int clipIndex;
         private readonly ExportNaming naming;
         private readonly string hardware;
         private readonly bool retryOnCpu;
@@ -34,22 +36,32 @@ namespace JVTWpf
             this.notice = notice;
         }
 
-        internal bool AutomaticNames { get { return naming?.Enabled == true; } }
-        internal string Title { get { return preset.Name + " · " + clips.Count(item => item.Encode || item.Merge) + " clip(s)"; } }
+        internal ExportSnapshot(VideoClip clip, int clipIndex, AnimationOptions animation, ExportNaming naming)
+            : this(new ObservableCollection<VideoClip> { clip }, null, naming, null, false, null)
+        {
+            this.animation = animation;
+            this.clipIndex = clipIndex;
+        }
+
+        internal bool AutomaticNames { get { return animation != null || naming?.Enabled == true; } }
+        internal string Title { get { return animation != null ? animation.Format + " · " + clips[0].OutputName : preset.Name + " · " + clips.Count(item => item.Encode || item.Merge) + " clip(s)"; } }
         internal ExportPlan Plan(IEnumerable<string> reserved, bool retry)
         {
-            return ExportPlan.Create(clips, naming, ExportPlan.OutputFolder, queuedAt, reserved, retry);
+            return animation != null ? ExportPlan.CreateAnimation(clips[0], clipIndex, naming,
+                ExportPlan.OutputFolder, queuedAt, reserved, animation.Extension)
+                : ExportPlan.Create(clips, naming, ExportPlan.OutputFolder, queuedAt, reserved, retry);
         }
 
         internal List<ExportResult> Run(ExportPlan plan, ISet<string> approved, CancellationToken token,
             Action<EncoderProgressEventArgs> progress, Action<ExportResult> published)
         {
             var encoder = new FFmpegEncoder(clips) {
-                SoftwareCodec = preset.Codec == "HEVC" ? "libx265" : "libx264",
+                SoftwareCodec = preset?.Codec == "HEVC" ? "libx265" : "libx264",
                 HardwareCodec = hardware, RetryOnCpu = retryOnCpu, EncoderNotice = notice,
                 ApprovedOverwrites = approved, OutputPlan = plan, Cancellation = token, OutputPublished = published
             };
             encoder.OnEncodingProgress += (s, e) => progress(e);
+            if (animation != null) return encoder.EncodeAnimation(clips[0], animation, plan.Clips[clips[0]]);
             return encoder.Encode(preset.Width, preset.Height, preset.Bitrate, preset.Fps,
                 hardware != null, preset.LimitMiB * 1048576L, preset.Fast);
         }

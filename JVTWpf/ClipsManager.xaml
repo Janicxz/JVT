@@ -59,6 +59,7 @@
                             IsEnabled="False" ToolTip="Mix the selected clip's audio tracks."/>
                     <Button x:Name="cropClipButton" Content="Crop…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     <Button x:Name="effectsClipButton" Content="Effects…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
+                    <Button x:Name="animationClipButton" Content="GIF / WebP…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     <Button x:Name="sequencePreviewButton" Content="Sequence preview…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="outputNamingButton" Content="Output names…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="exportQueueButton" Content="Export queue…" Padding="10,3" Margin="0,0,8,0"/>

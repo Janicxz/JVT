@@ -83,6 +83,71 @@ namespace JVTWpf
             }
         }
 
+        internal List<ExportResult> EncodeAnimation(VideoClip clip, AnimationOptions options, string destination)
+        {
+            Cancellation.ThrowIfCancellationRequested();
+            options.Validate(clip);
+            if (options.WebP && !AnimationOptions.SupportsWebP(Cancellation))
+                throw new InvalidDataException("The selected FFmpeg build has no animated WebP encoder (libwebp_anim).");
+            var crop = clip.Crop;
+            if (crop != null)
+            {
+                var source = CropMedia.Probe(clip.filePath, Cancellation);
+                crop.ValidateFor(source.Width, source.Height);
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            string directory = null;
+            try
+            {
+                var effects = clip.Effects;
+                effects?.Validate();
+                string title = null;
+                if (effects?.HasText == true)
+                {
+                    directory = Path.Combine(Path.GetDirectoryName(destination), ".jvt-animation-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(directory);
+                    title = VideoEffects.CreateTextAsset(directory, 0, effects.Text);
+                }
+                double seconds = options.Duration(clip);
+                double sourceSeconds = seconds * (effects?.Speed ?? 1);
+                totalSeconds = seconds;
+                stageCount = 1;
+                stageIndex = 0;
+                completedSeconds = 0;
+                BeginStage(seconds);
+                const int initialBudget = 1000;
+                long cap = options.LimitMiB * 1048576L;
+                var result = VerifiedExport.WriteWithAudioTracks(destination, false, cap, seconds, initialBudget, 0, 1,
+                    (temporary, budget, audio) =>
+                    {
+                        double factor = Math.Sqrt((double)budget / initialBudget);
+                        int width = Math.Max(64, VideoCrop.Even(options.Width * factor));
+                        int height = Math.Max(64, VideoCrop.Even(options.Height * factor));
+                        int quality = Math.Max(1, (int)Math.Round(options.Quality * factor));
+                        var geometry = string.Format(CultureInfo.InvariantCulture,
+                            "scale={0}:{1}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                            width, height);
+                        if (crop != null)
+                            geometry = string.Format(CultureInfo.InvariantCulture, "crop={0}:{1}:{2}:{3}:exact=1,setsar=1,",
+                                crop.Width, crop.Height, crop.X, crop.Y) + geometry;
+                        string graph = (effects == null ? "trim=duration=" + VideoEffects.N(sourceSeconds) + ",setpts=PTS-STARTPTS," + geometry
+                            : effects.VideoGraph(sourceSeconds, geometry, height, title)) + ",fps=" +
+                            options.Fps.ToString(CultureInfo.InvariantCulture);
+                        string input = "-ss " + VideoEffects.N(clip.Start.TotalSeconds) + " -i \"" + clip.filePath + "\" ";
+                        ffmpegCommandExecute(input + options.OutputCommand(graph, temporary, quality), directory);
+                    }, Cancellation).WithMode(options.Format + (options.Loop ? " · loops forever" : " · plays once"));
+                var results = new List<ExportResult>();
+                Publish(results, result);
+                FinishStage();
+                return results;
+            }
+            finally
+            {
+                if (directory != null && Directory.Exists(directory)) Directory.Delete(directory, true);
+            }
+        }
+
         private List<ExportResult> EncodeCore(ExportPlan plan, string staging, int videoWidth, int videoHeight,
             int videoBitrate, int videoFramerate, bool hwAccel, long maxBytes, bool preferFast)
         {
@@ -148,7 +213,7 @@ namespace JVTWpf
                 string titleFile = effects?.HasText == true
                     ? VideoEffects.CreateTextAsset(staging, stageIndex, effects.Text) : null;
                 string videoFilter = effects == null ? "-vf " + geometry + " "
-                    : effects.VideoFilter(sourceSeconds, geometry, clip.Crop?.OutputHeight ?? videoHeight, titleFile);
+                    : "-vf \"" + effects.VideoGraph(sourceSeconds, geometry, clip.Crop?.OutputHeight ?? videoHeight, titleFile) + "\" ";
 
                 string fallback = null;
                 if (fast != null)

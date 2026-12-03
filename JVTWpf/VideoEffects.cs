@@ -45,7 +45,7 @@ namespace JVTWpf
             }
         }
 
-        internal string VideoFilter(double sourceSeconds, string geometry, int outputHeight, string titleFile)
+        internal string VideoGraph(double sourceSeconds, string geometry, int outputHeight, string titleFile)
         {
             var filters = new List<string> { "trim=duration=" + N(sourceSeconds), "setpts=(PTS-STARTPTS)/" + N(Speed), geometry };
             double duration = sourceSeconds / Speed, fadeIn = VideoIn, fadeOut = VideoOut;
@@ -63,7 +63,7 @@ namespace JVTWpf
                     ":fontcolor=white:borderw=2:bordercolor=black:x='" + x + "':y='" + y +
                     "':enable='between(t," + N(TextStart) + "," + N(Math.Min(TextEnd, duration)) + ")'");
             }
-            return "-vf \"" + string.Join(",", filters) + "\" ";
+            return string.Join(",", filters);
         }
 
         internal string AudioFilter(double sourceSeconds)

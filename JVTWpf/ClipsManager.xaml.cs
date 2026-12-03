@@ -82,6 +82,7 @@ namespace JVTWpf
             };
             dataGridClips.Unloaded += DataGridClips_Unloaded;
             dataGridClips.ItemsSource = videoClips;
+            animationClipButton.Click += async (sender, args) => await ShowAnimationAsync();
             cropClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(false);
             effectsClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(true);
             audioMixerButton.Click += async (sender, args) => await ShowAudioMixerAsync();
@@ -228,7 +229,55 @@ namespace JVTWpf
         private void RefreshAudioMixerButton()
         {
             audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItem is VideoClip;
-            cropClipButton.IsEnabled = effectsClipButton.IsEnabled = audioMixerButton.IsEnabled;
+            cropClipButton.IsEnabled = effectsClipButton.IsEnabled = animationClipButton.IsEnabled = audioMixerButton.IsEnabled;
+        }
+
+        private async Task ShowAnimationAsync()
+        {
+            if (loadingMixer || !CommitClipEdit()) return;
+            var clip = dataGridClips.SelectedItem as VideoClip;
+            if (clip == null) return;
+            var index = videoClips.IndexOf(clip) + 1;
+            var snapshot = clip.CopyForEditingOrExport();
+            var token = mixerLifetime.Token;
+            loadingMixer = true;
+            RefreshAudioMixerButton();
+            try
+            {
+                if (!File.Exists(snapshot.filePath)) throw new FileNotFoundException("Relink the recording before exporting.");
+                var webp = await Task.Run(() => AnimationOptions.SupportsWebP(token), token).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested) return;
+                    var dialog = new AnimationWindow(snapshot, webp) { Owner = this };
+                    if (dialog.ShowDialog() != true) return;
+                    var queue = ExportQueue.Shared;
+                    var batch = new ExportSnapshot(snapshot, index, dialog.Result, presets.Naming);
+                    var plan = batch.Plan(queue.Reservations, false);
+                    var submitted = queue.Enqueue(batch, plan, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                    ShowExportQueue();
+                    var running = ObserveExport(submitted);
+                    running.ContinueWith(task => GC.KeepAlive(task.Exception), TaskContinuationOptions.OnlyOnFaulted);
+                }).Task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!token.IsCancellationRequested) presetStatus.Text = ex.Message;
+                }).Task.ConfigureAwait(false);
+            }
+            finally
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested) return;
+                    loadingMixer = false;
+                    RefreshAudioMixerButton();
+                    CommandManager.InvalidateRequerySuggested();
+                }).Task.ConfigureAwait(false);
+            }
         }
 
         private async Task ShowVideoAdjustmentsAsync(bool effects)
@@ -615,6 +664,11 @@ namespace JVTWpf
 
             var approved = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
             var job = queue.Enqueue(snapshot, plan, approved);
+            return await ObserveExport(job).ConfigureAwait(false);
+        }
+
+        private async Task<List<ExportResult>> ObserveExport(ExportJob job)
+        {
             ownedJobs.Add(job);
             job.PropertyChanged += OwnedJobChanged;
             OwnedJobChanged(job, null);
