@@ -1779,7 +1779,11 @@ internal static class WindowsFFmpegSmoke
             var uiType = assembly.GetType("JVTWpf.MediaLibraryWindow", true);
             string queued = null;
             Func<string, bool, Task> action = (path, queueOnly) =>
-            { if (queueOnly) queued = path; return Task.FromResult(true); };
+            {
+                if (!window.Dispatcher.CheckAccess()) throw new InvalidOperationException("Library actions must run on the UI dispatcher.");
+                if (queueOnly) queued = path;
+                return Task.FromResult(true);
+            };
             window = (Window)Activator.CreateInstance(uiType, hidden, null, new object[] { config, action }, null);
             var rows = (DataGrid)uiType.GetField("Rows", hidden).GetValue(window);
             var search = (TextBox)uiType.GetField("Search", hidden).GetValue(window);
@@ -1792,7 +1796,11 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => rows.Items.Count == 1, "the searchable, favorite/duration-filtered media library");
             rows.SelectedIndex = 0;
             var queue = (Button)uiType.GetField("queue", hidden).GetValue(window);
-            queue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // The handler must dispatch explicitly even when called without a WPF synchronization context.
+            var context = System.Threading.SynchronizationContext.Current;
+            System.Threading.SynchronizationContext.SetSynchronizationContext(null);
+            try { queue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+            finally { System.Threading.SynchronizationContext.SetSynchronizationContext(context); }
             WaitForDispatcher(() => queued == moved, "queue full clip from the library");
             search.Text = "library-smoke";
             favorites.SelectedIndex = 0;
