@@ -328,6 +328,7 @@ namespace JVTWpf
                 workspaceStatus.Text = UiText.Get("Add a clip to preview a sequence.");
                 return;
             }
+            CancelSourceScrub();
             if (sourcePlayback.IsOpen) sourcePlayback.PauseAsync();
             dockedSequence = new SequencePreviewWindow(videoClips);
             managerWindow?.SetStoryboardSequence(dockedSequence);

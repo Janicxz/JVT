@@ -39,6 +39,7 @@ namespace JVTWpf
             InitializeComponent();
             sourcePlayback = new FfmeEditorPlayback(ffmePlayer);
             InitializeVisualTimeline();
+            InitializeSourceScrubbing();
             InitializePrecision();
             explorerSetupButton.IsEnabled = !AppPaths.IsX64Evaluation;
             InitializeProxy();
@@ -448,6 +449,8 @@ namespace JVTWpf
         {
             var command = ShortcutMap.Current.Find(e);
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Space && (SpaceBelongsToControl(e.OriginalSource as DependencyObject) ||
+                SpaceBelongsToControl(Keyboard.FocusedElement as DependencyObject))) return;
             e.Handled = HandleEditorShortcut(command, key, e.IsRepeat);
         }
 
@@ -950,6 +953,7 @@ namespace JVTWpf
 
         private void togglePlayerPause(bool forcePause)
         {
+            if (sourceScrub != null) return;
             if(forcePause)
             {
                 buttonPauseToggle.Content = UiText.Get("▶️ Resume");
@@ -987,19 +991,11 @@ namespace JVTWpf
                 }
             }
 
-            // ignore valuechanged event for player position update
-            playerTimeSliderCustom.CurrentSlider.ValueChanged -= CurrentSlider_ValueChanged;
-            playerTimeSliderCustom.CurrentSlider.Value = currentPosition;
-            playerTimeSliderCustom.CurrentSlider.ValueChanged += CurrentSlider_ValueChanged;
-            DrawTimelineMarkers(TimeSpan.FromMilliseconds(currentPosition));
+            if (sourceScrub == null)
+                DisplaySourcePlayhead(TimeSpan.FromMilliseconds(currentPosition));
             managerWindow?.UpdateStoryboardSource(currentClip?.filePath, position);
         }
 
-        private void CurrentSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        {
-            Console.WriteLine("Slider click at {0}, changing player position..", e.NewValue);
-            sourcePlayback.RequestSeek(TimeSpan.FromMilliseconds(e.NewValue));
-        }
         private void FfmePlayer_MediaReady(object sender, EventArgs e)
         {
             if (HandleProxyMediaReady()) return;
@@ -1051,14 +1047,7 @@ namespace JVTWpf
 
         private void UpdateInterface()
         {
-            playerTimeSliderCustom.CurrentSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
-            playerTimeSliderCustom.CurrentSlider.Minimum = 0;
-            playerTimeSliderCustom.Maximum = SourceTimelineDuration.TotalMilliseconds;
-            playerTimeSliderCustom.Minimum = 0;
-            playerTimeSliderCustom.EndSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
-            playerTimeSliderCustom.EndSlider.Minimum = 0;
-            playerTimeSliderCustom.StartSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
-            playerTimeSliderCustom.StartSlider.Minimum = 0;
+            UpdateSourceSliderBounds();
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
             DrawTimelineMarkers(sourcePlayback.Position);
@@ -1066,14 +1055,7 @@ namespace JVTWpf
         // Reset clip UI and prepare clip info
         private void resetInterface()
         {
-            playerTimeSliderCustom.CurrentSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
-            playerTimeSliderCustom.CurrentSlider.Minimum = 0;
-            playerTimeSliderCustom.Maximum = SourceTimelineDuration.TotalMilliseconds;
-            playerTimeSliderCustom.Minimum = 0;
-            playerTimeSliderCustom.EndSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
-            playerTimeSliderCustom.EndSlider.Minimum = 0;
-            playerTimeSliderCustom.StartSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
-            playerTimeSliderCustom.StartSlider.Minimum = 0;
+            UpdateSourceSliderBounds();
             playerTimeSliderCustom.EndSlider.Value = playerTimeSliderCustom.Maximum;
             playerTimeSliderCustom.StartSlider.Value = playerTimeSliderCustom.Minimum;
             currentClip = new VideoClip();
