@@ -38,6 +38,7 @@ namespace JVTWpf
         {
             InitializeComponent();
             InitializeVisualTimeline();
+            InitializePrecision();
             explorerSetupButton.Click += (sender, args) => new ExplorerSetupWindow { Owner = this }.ShowDialog();
             videoClips = new EditingQueue(editHistory, Enumerable.Empty<VideoClip>());
             editHistory.Changed += RefreshEditHistory;
@@ -316,12 +317,16 @@ namespace JVTWpf
             if (available != null)
             {
                 if (restoredSelection != null && string.Equals(available, previousSource, StringComparison.OrdinalIgnoreCase))
+                {
                     ApplyRestoredSelection();
+                    ReadPrecisionSource();
+                }
                 else loadVideo(available);
             }
             else
             {
                 mediaReadyToPlay = false;
+                ResetPrecision();
                 if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();
                 if (ffmePlayer.IsOpen) ffmePlayer.Close();
             }
@@ -510,6 +515,8 @@ namespace JVTWpf
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
             DrawTimelineMarkers(ffmePlayer.Position);
+            fastCheckDelay.Stop();
+            if (verifiedKeys != null) fastCheckDelay.Start();
         }
 
         private void RestoreTrimView(VideoClip clip)
@@ -653,6 +660,8 @@ namespace JVTWpf
             if (autoSaveSession.IsChecked == true) WriteRecovery();
             managerWindow?.Close();
             StopTimelineRequest();
+            ResetPrecision();
+            loopTimer.Stop();
             recoveryTimer.Stop();
             closing = true;
             recordingRequest++;
@@ -807,6 +816,7 @@ namespace JVTWpf
             }
             var end = ffmePlayer.Position;
             if (end <= currentClip.Start) return;
+            end = ResolveCut(end, false);
             currentClip.EditRange(currentClip.Start, end, currentClip.thumbnail, editHistory, RestoreTrimView);
             UpdateRangeMarkers();
         }
@@ -823,7 +833,9 @@ namespace JVTWpf
                 return;
             }
             var start = ffmePlayer.Position;
-            if (start >= currentClip.End || start == currentClip.Start) return;
+            if (start >= currentClip.End) return;
+            start = ResolveCut(start, true);
+            if (start == currentClip.Start) return;
             var thumbnail = CapturePlayerThumbnail() ?? currentClip.thumbnail;
             currentClip.EditRange(start, currentClip.End, thumbnail, editHistory, RestoreTrimView);
             UpdateRangeMarkers();
@@ -928,7 +940,7 @@ namespace JVTWpf
             Console.WriteLine("Media ready to play");
             mediaReadyToPlay = true;
             if (currentClip?.filePath != null) Title = "JVT WPF · " + Path.GetFileName(currentClip.filePath);
-            if (ApplyRestoredSelection()) { ReadVisualTimelineSource(); return; }
+            if (ApplyRestoredSelection()) { ReadVisualTimelineSource(); ReadPrecisionSource(); return; }
 
             if (requestClipLoad)
             {
@@ -941,6 +953,7 @@ namespace JVTWpf
                 // Console.WriteLine("Codec: " + ffmePlayer.VideoCodec);
             }
             ReadVisualTimelineSource();
+            ReadPrecisionSource();
         }
 
         private bool ApplyRestoredSelection()
@@ -1058,6 +1071,7 @@ namespace JVTWpf
             recordingRequest++;
             Console.WriteLine("Loading video: " + videoPath);
             mediaReadyToPlay = false;
+            ResetPrecision();
             if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();
             requestClipLoad = false;
 

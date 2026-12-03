@@ -147,6 +147,8 @@ namespace JVTWpf
         private static readonly Pen ClipLine = FrozenPen("#9CD971", 1.5);
         private static readonly Pen PlayLine = FrozenPen("#FBC35A", 2);
         private static readonly Pen Baseline = FrozenPen("#607389", 1);
+        private static readonly Brush KeyDiamond = FrozenBrush("#D8A5FF");
+        internal long[] KeyTicks;
         internal TimelinePreview Preview;
         internal long ViewStart, ViewEnd, PlayTicks, InTicks, OutTicks;
         internal event Action<TimeSpan> SeekRequested = delegate { };
@@ -196,6 +198,27 @@ namespace JVTWpf
             {
                 double left = X(InTicks, width), right = X(OutTicks, width);
                 if (right > left) dc.DrawRectangle(ClipShade, null, new Rect(left, 0, right - left, height));
+                if (KeyTicks != null)
+                {
+                    int from = Array.BinarySearch(KeyTicks, ViewStart);
+                    if (from < 0) from = ~from;
+                    double last = -10;
+                    for (int i = from; i < KeyTicks.Length && KeyTicks[i] <= ViewEnd; i++)
+                    {
+                        double x = Math.Max(3, Math.Min(width - 3, X(KeyTicks[i], width)));
+                        if (x - last < 7) continue;
+                        last = x;
+                        var diamond = new StreamGeometry();
+                        using (var shape = diamond.Open())
+                        {
+                            shape.BeginFigure(new Point(x, 1), true, true);
+                            shape.LineTo(new Point(x + 3, 5), true, false);
+                            shape.LineTo(new Point(x, 9), true, false);
+                            shape.LineTo(new Point(x - 3, 5), true, false);
+                        }
+                        dc.DrawGeometry(KeyDiamond, null, diamond);
+                    }
+                }
                 Marker(dc, ClipLine, InTicks, height, width);
                 Marker(dc, ClipLine, OutTicks, height, width);
                 Marker(dc, PlayLine, PlayTicks, height, width);

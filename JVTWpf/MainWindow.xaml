@@ -70,6 +70,15 @@
                     <Button x:Name="buttonClipAdd" Style="{StaticResource UiPrimaryButton}" Content="{local:UiTextExtension 'Add clip (X)'}" Padding="9,4" Margin="0,0,14,0"/>
                     <Button x:Name="buttonEncode" Content="{local:UiTextExtension 'Encode'}" Padding="9,4"/>
                 </WrapPanel>
+                <WrapPanel Orientation="Horizontal" Margin="0,6,0,2">
+                    <CheckBox x:Name="loopRange" Content="{local:UiTextExtension 'Loop range'}" Margin="0,2,12,0"/>
+                    <CheckBox x:Name="snapKeys" IsEnabled="False" Content="{local:UiTextExtension 'Snap to keyframes'}" Margin="0,2,12,0"/>
+                    <Button x:Name="previousKey" IsEnabled="False" Content="{local:UiTextExtension '◀ Previous key'}" Padding="6,1" Margin="0,0,5,0"/>
+                    <Button x:Name="nextKey" IsEnabled="False" Content="{local:UiTextExtension 'Next key ▶'}" Padding="6,1" Margin="0,0,8,0"/>
+                    <Button x:Name="checkFast" IsEnabled="False" Content="{local:UiTextExtension 'Check Fast'}" Padding="6,1"/>
+                </WrapPanel>
+                <TextBlock x:Name="fastStatus" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" Text="{local:UiTextExtension 'Open a recording to verify keyframes.'}"/>
+                <TextBlock x:Name="precisionCut" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap"/>
             </StackPanel>
         </ScrollViewer>
         <DockPanel Height="30" VerticalAlignment="Top" Margin="10,8,10,0" LastChildFill="True">
