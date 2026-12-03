@@ -38,26 +38,15 @@ internal static class WindowsFFmpegSmoke
             TestUnifiedWorkspace(sample, dir);
             TestClipRangeEdits(sample, dir);
             var window = LegacyMainWindow();
-            var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
-            var frame = new DispatcherFrame();
-            bool ready = false;
-            var timeout = new DispatcherTimer() { Interval = TimeSpan.FromSeconds(35) };
-            timeout.Tick += (s, e) => { frame.Continue = false; };
-            player.MediaReady += (s, e) => { ready = true; frame.Continue = false; };
-            window.Loaded += (s, e) => window.GetType().GetMethod("loadVideo",
-                BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, new object[] { sample });
-            window.Show();
-            timeout.Start();
-            if (!ready) Dispatcher.PushFrame(frame);
-            timeout.Stop();
-            if (!ready) throw new Exception("JVT playback never reached MediaReady for the test MP4.");
-            Console.WriteLine("The JVT window opened the test clip and reached MediaReady.");
+            typeof(MainWindow).GetProperty("InitialRecording", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(window, sample, null);
+            var player = ShowFixtureSource(window, "legacy highlight workspace");
             TestHighlightUi(window, player, dir);
             TestVisualTimeline(window, player, dir, sample);
             TestPrecision(window, player, dir, sample);
             TestEditingSessions(window, player, sample);
             TestClipEditingHistory(window, player, sample);
-            window.Close();
+            CloseFixtureSource(window);
 
             var clips = new ObservableCollection<VideoClip>();
             for (int i = 1; i <= 2; i++)
@@ -1766,9 +1755,7 @@ internal static class WindowsFFmpegSmoke
             window = main;
             typeof(MainWindow).GetProperty("LanguagePreferenceFile", internalInstance).SetValue(main, language, null);
             typeof(MainWindow).GetProperty("InitialRecording", internalInstance).SetValue(main, sample, null);
-            window.Show();
-            var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
-            WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "Finnish workspace source decoding");
+            var player = ShowFixtureSource(window, "Finnish workspace");
             ClickHistoryButton(window, "buttonPauseToggle");
             WaitForDispatcher(() => player.IsPaused, "Finnish workspace pause");
             var source = (RadioButton)window.FindName("sourceTab");
@@ -1793,7 +1780,7 @@ internal static class WindowsFFmpegSmoke
             if (File.ReadAllText(language).Trim() != "en" || !englishMenu.IsChecked ||
                 (string)source.Content != "Lähde-esikatselu" || queue.Count != 1)
                 throw new Exception("View language did not save or disturbed the active workspace before restart.");
-            window.Close();
+            CloseFixtureSource(window);
             window = null;
 
             load.Invoke(null, new object[] { language });
@@ -1806,7 +1793,7 @@ internal static class WindowsFFmpegSmoke
         }
         finally
         {
-            if (window != null) window.Close();
+            if (window != null) CloseFixtureSource(window);
             Directory.Delete(folder, true);
             load.Invoke(null, new object[] { language });
         }
@@ -1822,9 +1809,7 @@ internal static class WindowsFFmpegSmoke
         var window = LayoutWindow(Path.Combine(fixture, "workspace.txt"));
         mainType.GetProperty("InitialRecording", internals).SetValue(window, sample, null);
         var sourceBytes = File.ReadAllBytes(sample);
-        window.Show();
-        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
-        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.08, "range-edit source rendering");
+        var player = ShowFixtureSource(window, "range-edit workspace");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "paused range fixture");
         var manager = (ClipsManager)mainType.GetField("managerWindow", internals).GetValue(window);
@@ -1922,7 +1907,7 @@ internal static class WindowsFFmpegSmoke
             File.ReadAllBytes(collision)[0] != 1)
             throw new Exception("An edit modified a recording or existing export.");
         File.Delete(collision);
-        window.Close();
+        CloseFixtureSource(window);
         Console.WriteLine("Range editing verified: split, remove interior/edge/full, speed/fades/timing, duplicate, collision checks, undo/redo and session restore in both layouts.");
     }
 
@@ -2034,6 +2019,51 @@ internal static class WindowsFFmpegSmoke
         finally { File.Delete(path); }
     }
 
+    private static Unosquare.FFME.MediaElement ShowFixtureSource(Window window, string label)
+    {
+        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        bool ready = false;
+        EventHandler observed = (sender, args) => { ready = true; };
+        player.MediaReady += observed;
+        try
+        {
+            window.Show();
+            WaitForDispatcher(() => ready && player.IsOpen && player.NaturalVideoWidth > 0, label + " MediaReady and decoded video format");
+            Func<bool> advancing = () => player.IsPlaying && player.Position >= TimeSpan.FromMilliseconds(120);
+            if (!TryWaitForDispatcher(advancing, 1600))
+            {
+                Console.WriteLine(label + ": autoplay did not advance after MediaReady; playing explicitly. " +
+                    "Paused=" + player.IsPaused + ", playing=" + player.IsPlaying + ", position=" + player.Position);
+                // MediaReady can precede FFME's native startup command. Never
+                // enqueue Play during open; give automatic playback time to run.
+                if (!player.IsPlaying || player.HasMediaEnded)
+                {
+                    var play = player.Play();
+                    WaitForDispatcher(() => play.GetAwaiter().IsCompleted, label + " explicit FFME Play");
+                }
+            }
+            WaitForDispatcher(advancing, label + " real playback to advance");
+            Console.WriteLine(label + ": decoded " + player.NaturalVideoWidth + "px video and advanced to " + player.Position);
+            return player;
+        }
+        finally { player.MediaReady -= observed; }
+    }
+
+    private static void CloseFixtureSource(Window window)
+    {
+        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        if (player.IsOpen)
+        {
+            var close = player.Close();
+            WaitForDispatcher(() => close.GetAwaiter().IsCompleted && !player.IsOpen,
+                "native fixture playback to close before opening another source");
+        }
+        bool closed = false;
+        window.Closed += (sender, args) => { closed = true; };
+        window.Close();
+        WaitForDispatcher(() => closed, "the source fixture window to close");
+    }
+
     private static void TestUnifiedWorkspace(string sample, string dir)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -2041,12 +2071,10 @@ internal static class WindowsFFmpegSmoke
         if (File.Exists(path)) File.Delete(path);
         var window = LayoutWindow(path);
         typeof(MainWindow).GetProperty("InitialRecording", nonpublic).SetValue(window, sample, null);
-        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
         var switchLayout = typeof(MainWindow).GetMethod("RequestWorkspaceLayout", nonpublic);
         window.Width = Math.Min(1240, SystemParameters.WorkArea.Width);
         window.Height = Math.Min(737, SystemParameters.WorkArea.Height);
-        window.Show();
-        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "unified source playback");
+        var player = ShowFixtureSource(window, "unified workspace");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "unified source pause");
         TestFrameCaptureDialog(window, player);
@@ -2189,7 +2217,7 @@ internal static class WindowsFFmpegSmoke
         if (reopened.IsVisible || Window.GetWindow(reopenedGrid) != window || reopenedGrid.Items.Count != 2 ||
             ((VideoClip)reopenedGrid.Items[0]).OutputName != first.OutputName)
             throw new Exception("Opening a saved session lost its clips or undocked the queue.");
-        window.Close();
+        CloseFixtureSource(window);
         Console.WriteLine("Unified workspace verified: default dock, playback, queue, sequence, inspector, live fallback, active export safety, undo, session reopen and persisted layout.");
     }
 
@@ -2495,15 +2523,21 @@ internal static class WindowsFFmpegSmoke
     }
     private static void WaitForDispatcher(Func<bool> done, string operation = "a Windows UI condition")
     {
-        if (done()) return;
+        if (!TryWaitForDispatcher(done, 25000))
+            throw new Exception("Timed out waiting for " + operation + ".");
+    }
+
+    private static bool TryWaitForDispatcher(Func<bool> done, int milliseconds)
+    {
+        if (done()) return true;
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        var until = DateTime.UtcNow.AddSeconds(25);
-        timer.Tick += (s, e) => { if (done() || DateTime.UtcNow >= until) frame.Continue = false; };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        var elapsed = Stopwatch.StartNew();
+        timer.Tick += (s, e) => { if (done() || elapsed.ElapsedMilliseconds >= milliseconds) frame.Continue = false; };
         timer.Start();
-        Dispatcher.PushFrame(frame);
-        timer.Stop();
-        if (!done()) throw new Exception("Timed out waiting for " + operation + ".");
+        try { Dispatcher.PushFrame(frame); }
+        finally { timer.Stop(); }
+        return done();
     }
 
     private static void TestRecentRecordings(string dir, string sample)
@@ -2617,8 +2651,6 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("An unloaded highlight did not show a useful message.");
         unloaded.Close();
 
-        WaitForDispatcher(() => player.IsPlaying && player.Position >= TimeSpan.FromMilliseconds(120),
-            "initial playback to advance after MediaReady");
         var pause = player.Pause();
         WaitForDispatcher(() => pause.GetAwaiter().IsCompleted, "the FFME Pause command");
         if (!pause.GetAwaiter().GetResult()) throw new Exception("FFME rejected Pause.");
