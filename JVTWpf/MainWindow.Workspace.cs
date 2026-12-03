@@ -330,6 +330,7 @@ namespace JVTWpf
             }
             if (ffmePlayer.IsOpen) ffmePlayer.Pause();
             dockedSequence = new SequencePreviewWindow(videoClips);
+            managerWindow?.SetStoryboardSequence(dockedSequence);
             sequenceHost.Content = dockedSequence.TakeContentForDock();
             sourcePanel.Visibility = Visibility.Hidden;
             sequenceHost.Visibility = Visibility.Visible;
@@ -346,6 +347,7 @@ namespace JVTWpf
                 // Keep the sequence surface attached until the native player has stopped.
                 var sequence = dockedSequence;
                 dockedSequence = null;
+                managerWindow?.SetStoryboardSequence(null);
                 sequenceRelease = ReleaseSequenceAsync(sequence);
                 sequenceHost.Visibility = Visibility.Collapsed;
                 sourcePanel.Visibility = Visibility.Visible;

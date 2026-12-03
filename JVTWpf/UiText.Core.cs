@@ -367,6 +367,13 @@ namespace JVTWpf
             target["Loudness adjustments saved. Audio will be re-encoded."] = "Äänekkyyssäädöt tallennettu. Ääni koodataan uudelleen viennissä.";
             target["loudness normalization requires encoding"] = "äänekkyyden tasaus edellyttää uudelleenkoodausta";
             target["Encoded audio exceeded the true-peak ceiling or could not be measured. No file was published."] = "Koodattu ääni ylitti huippurajan tai sitä ei voitu mitata. Tiedostoa ei julkaistu.";
+            target["Storyboard"] = "Kuvasarja";
+            target["Clip list"] = "Leikeluettelo";
+            target["Clip storyboard"] = "Leikkeiden kuvasarja";
+            target["Switch between the clip list and storyboard"] = "Vaihda leikeluettelon ja kuvasarjan välillä";
+            target["Click the duration strip to seek"] = "Siirry kohtaan napsauttamalla kestopalkkia";
+            target["No thumbnail"] = "Ei pikkukuvaa";
+            target["Queue view could not be saved: {0}"] = "Jononäkymää ei voitu tallentaa: {0}";
         }
     }
 }

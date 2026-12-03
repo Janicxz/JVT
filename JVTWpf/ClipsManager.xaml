@@ -10,6 +10,7 @@
         Foreground="{DynamicResource UiText}" Background="{DynamicResource UiCanvas}">
     <Window.Resources>
         <local:UiTextConverter x:Key="TranslateText"/>
+        <local:StoryboardNumber x:Key="StoryboardNumber"/>
     </Window.Resources>
     <Grid x:Name="managerRoot" Margin="12">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -22,9 +23,14 @@
                 <Button x:Name="removeWorkspaceClip" Content="{local:UiTextExtension 'Remove'}" Visibility="Collapsed" Padding="8,4" Margin="0,0,8,0"/>
                 <Button x:Name="editSelectedRange" Content="{local:UiTextExtension 'Edit clip…'}" Padding="8,4" Margin="0,0,8,0"/>
                 <TextBlock x:Name="workspaceQueueTitle" DockPanel.Dock="Right" FontWeight="Bold" Visibility="Collapsed" Margin="8,0" VerticalAlignment="Center"/>
+                <ToggleButton x:Name="queueStoryboardToggle" DockPanel.Dock="Right" Content="{local:UiTextExtension 'Storyboard'}"
+                    ToolTip="{local:UiTextExtension 'Switch between the clip list and storyboard'}" Padding="8,4" Margin="4,0,0,0"/>
                 <TextBlock x:Name="queueHistoryStatus" Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"/>
             </DockPanel>
+            <local:StoryboardStrip x:Name="queueStoryboardStrip" Height="22" Margin="0,0,0,4" DockPanel.Dock="Top"
+                Visibility="Collapsed" ToolTip="{local:UiTextExtension 'Click the duration strip to seek'}"/>
+            <Grid>
             <DataGrid x:Name="dataGridClips" dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True" SelectionMode="Single" AutoGenerateColumns="False" CanUserSortColumns="False" CanUserAddRows="False" CanUserDeleteRows="False">
                 <DataGrid.ContextMenu>
                     <ContextMenu>
@@ -59,6 +65,85 @@
 
                 </DataGrid.Columns>
             </DataGrid>
+            <ListBox x:Name="queueStoryboardCards" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
+                dd:DragDrop.IsDragSource="True" dd:DragDrop.IsDropTarget="True" AlternationCount="2147483647"
+                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                AutomationProperties.Name="{local:UiTextExtension 'Clip storyboard'}">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="1"/>
+                        <Setter Property="Margin" Value="2,1"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Background" Value="{DynamicResource UiSurface}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+                        <Setter Property="BorderThickness" Value="1"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="card" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="card" Property="Background" Value="{DynamicResource UiHover}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="card" Property="Background" Value="{DynamicResource UiAccentTint}"/>
+                                            <Setter TargetName="card" Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Width="145" Margin="5,2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Border Background="{DynamicResource UiSubtle}" CornerRadius="3" MinHeight="19" MaxHeight="76">
+                                <Grid>
+                                    <Image Source="{Binding thumbnail}" Stretch="Uniform"/>
+                                    <TextBlock x:Name="cardPlaceholder" Visibility="Collapsed" Text="{local:UiTextExtension 'No thumbnail'}"
+                                        Foreground="{DynamicResource UiMuted}" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <DockPanel Grid.Row="1" LastChildFill="True" Margin="0,1">
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(ItemsControl.AlternationIndex), Converter={StaticResource StoryboardNumber}}"
+                                     Foreground="{DynamicResource UiMuted}" Margin="0,0,5,0"/>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding StoryboardDuration}" Margin="5,0,0,0"/>
+                                <TextBlock Text="{Binding OutputName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding OutputName}" FontWeight="SemiBold"/>
+                            </DockPanel>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal">
+                                <TextBlock x:Name="cardEncode" Visibility="Collapsed" Text="{local:UiTextExtension 'Encode'}"
+                                    Foreground="{DynamicResource UiMuted}" FontSize="10" Margin="0,0,6,0"/>
+                                <TextBlock x:Name="cardMerge" Visibility="Collapsed" Text="{local:UiTextExtension 'Merge'}"
+                                    Foreground="{DynamicResource UiMuted}" FontSize="10"/>
+                            </StackPanel>
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding thumbnail}" Value="{x:Null}">
+                                <Setter TargetName="cardPlaceholder" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding StoryboardMissing}" Value="True">
+                                <Setter TargetName="cardPlaceholder" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="cardPlaceholder" Property="Text" Value="{local:UiTextExtension 'Missing recording'}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Encode}" Value="True"><Setter TargetName="cardEncode" Property="Visibility" Value="Visible"/></DataTrigger>
+                            <DataTrigger Binding="{Binding Merge}" Value="True"><Setter TargetName="cardMerge" Property="Visibility" Value="Visible"/></DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            </Grid>
         </DockPanel>
         <Border x:Name="exportPanel" Grid.Row="1" Background="{DynamicResource UiSurface}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="5" Margin="0,10,0,0" Padding="12">
             <StackPanel>
