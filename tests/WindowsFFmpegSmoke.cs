@@ -3066,6 +3066,10 @@ internal static class WindowsFFmpegSmoke
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "paused storyboard source");
         ClickHistoryButton(window, "buttonEncode"); // Open the collapsed queue as a user would.
+        window.UpdateLayout();
+        var queueHost = (FrameworkElement)window.FindName("queueHost");
+        WaitForDispatcher(() => queueHost.IsVisible && queueHost.ActualHeight >= 94,
+            "the opened queue to complete layout before using the storyboard");
         var manager = (ClipsManager)mainType.GetField("managerWindow", internals).GetValue(window);
         var queue = (IList)mainType.GetField("videoClips", internals).GetValue(window);
         var grid = (DataGrid)manager.FindName("dataGridClips");
@@ -3086,10 +3090,15 @@ internal static class WindowsFFmpegSmoke
 
         toggle.IsChecked = true;
         toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        if (!cards.IsVisible || grid.IsVisible || cards.Items.Count != 4 ||
-            !object.ReferenceEquals(cards.ItemsSource, grid.ItemsSource) || File.ReadAllText(pref).Trim() != "storyboard" ||
-            first.StoryboardMissing || !third.StoryboardMissing || first.StoryboardDuration != second.StoryboardDuration)
-            throw new Exception("Storyboard did not use the single queue, duration, existing preview file checks or saved view.");
+        window.UpdateLayout();
+        WaitForDispatcher(() => cards.IsVisible && !grid.IsVisible,
+            "the storyboard to replace the clip list in the opened queue");
+        if (cards.Items.Count != 4 || !object.ReferenceEquals(cards.ItemsSource, grid.ItemsSource))
+            throw new Exception("Storyboard did not use the single shared four-clip queue.");
+        if (!File.Exists(pref) || File.ReadAllText(pref).Trim() != "storyboard")
+            throw new Exception("Storyboard did not save its selected queue view.");
+        if (first.StoryboardMissing || !third.StoryboardMissing || first.StoryboardDuration != second.StoryboardDuration)
+            throw new Exception("Storyboard did not report source presence and speed-adjusted clip durations.");
         cards.SelectedItem = second;
         if (!object.ReferenceEquals(grid.SelectedItem, second)) throw new Exception("Card did not select its queue item.");
         ClickHistoryButton(manager, "moveClipUpButton");
