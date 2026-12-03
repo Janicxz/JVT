@@ -44,6 +44,8 @@
                         <TextBox x:Name="fxEnd" Width="52"/>
                     </WrapPanel>
                     <TextBlock Text="{local:UiTextExtension 'Times are measured after the speed change.'}" TextWrapping="Wrap" Foreground="{DynamicResource UiMuted}"/>
+                    <Button x:Name="fxMasks" Content="{local:UiTextExtension 'Privacy masks…'}" HorizontalAlignment="Left"
+                            Margin="0,10,0,2" Padding="10,4"/>
                 </StackPanel>
             </ScrollViewer>
             <DockPanel Grid.Column="1">

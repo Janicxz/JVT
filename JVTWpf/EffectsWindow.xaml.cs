@@ -9,6 +9,7 @@ namespace JVTWpf
     public partial class EffectsWindow : Window
     {
         private readonly double seconds;
+        private PrivacyMask[] masks;
         internal VideoEffects Result { get; private set; }
 
         internal EffectsWindow(CropMedia media, ExportPreset preset, VideoClip clip)
@@ -19,6 +20,7 @@ namespace JVTWpf
             fxCanvas.Height = clip.Crop?.OutputHeight ?? preset.Height;
             fxImage.Source = media.CropImage(clip.Crop);
             var previous = clip.Effects ?? new VideoEffects { TextEnd = seconds };
+            masks = previous.Masks;
             fxSpeed.Text = VideoEffects.N(previous.Speed);
             fxVideoIn.Text = VideoEffects.N(previous.VideoIn);
             fxVideoOut.Text = VideoEffects.N(previous.VideoOut);
@@ -34,6 +36,12 @@ namespace JVTWpf
                 box.TextChanged += (s, e) => Refresh();
             fxPosition.SelectionChanged += (s, e) => Refresh();
             fxPreviewTime.ValueChanged += (s, e) => Draw();
+            fxMasks.Click += (s, e) =>
+            {
+                var dialog = new PrivacyMaskWindow((System.Windows.Media.Imaging.BitmapSource)fxImage.Source, (int)fxCanvas.Width,
+                    (int)fxCanvas.Height, fxPreviewTime.Maximum, masks) { Owner = this };
+                if (dialog.ShowDialog() == true) { masks = dialog.Result; Refresh(); }
+            };
             fxApply.Click += (s, e) => { if (Result != null) { if (Result.IsIdentity) Result = null; DialogResult = true; } };
             fxClear.IsEnabled = clip.Effects != null;
             fxClear.Click += (s, e) => { Result = null; DialogResult = true; };
@@ -54,7 +62,7 @@ namespace JVTWpf
             {
                 var fx = new VideoEffects { Speed = Read(fxSpeed), VideoIn = Read(fxVideoIn), VideoOut = Read(fxVideoOut),
                     AudioIn = Read(fxAudioIn), AudioOut = Read(fxAudioOut), Text = fxText.Text.Replace("\r\n", "\n").Replace('\r', '\n'),
-                    Position = (string)fxPosition.SelectedItem };
+                    Position = (string)fxPosition.SelectedItem, Masks = masks };
                 if (fx.HasText)
                 {
                     fx.TextStart = Read(fxStart);
@@ -71,6 +79,7 @@ namespace JVTWpf
                 Result = fx;
                 fxPreviewTime.Maximum = output;
                 fxApply.IsEnabled = true;
+                fxMasks.IsEnabled = true;
                 fxStatus.Text = fx.IsIdentity ? UiText.Get("No effects applied.") : UiText.Get("Effects re-encode. Overlapping fades shorten to fit.");
                 Draw();
             }
@@ -78,6 +87,7 @@ namespace JVTWpf
             {
                 Result = null;
                 fxApply.IsEnabled = false;
+                fxMasks.IsEnabled = false;
                 fxStatus.Text = UiText.Get(ex.Message);
                 Draw();
             }

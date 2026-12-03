@@ -30,6 +30,10 @@ Pääikkunassa ovat tallenteen ja leikejonon esikatselu, leikejono, valitun leik
 
 Pysäytä tallenne ja valitse **Ruutu…**. Valitse alkuperäinen tai käsitelty leikeruutu. Käsitelty ruutu käyttää leikkeen rajausta ja tehosteita, ja toistokohdan on oltava merkityn leikkeen sisällä. Kopioi kuva leikepöydälle tai tallenna PNG-tiedostoksi. Alkuperäinen tallenne ja toistokohta eivät muutu.
 
+## Tietosuojamaskit
+
+Avaa **Tehosteet… → Tietosuojamaskit…**. Lisää ja siirrä maski, muuta sen kokoa ja valitse alku- ja loppuaika nopeuden muutoksen jälkeen. Maski kohdistuu rajauksen ja reunusten jälkeen näkyvään kuvaan. Peittävä maski sopii piilotettaville yksityiskohdille; sumennus tai pikselöinti ei takaa anonymiteettiä. Tarkista koko vientitiedosto ennen jakamista.
+
 ## FFmpeg
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:
