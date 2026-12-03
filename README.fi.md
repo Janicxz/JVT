@@ -90,3 +90,7 @@ JVT mittaa vietävän miksauksen leikkausväliltä häivytysten ja nopeuden muut
 Valitse leikejonon yläpuolelta **Kuvasarja**, niin leikkeet näkyvät pikkukuvakortteina. Kortissa näkyvät järjestys, muokattu kesto sekä vienti- ja yhdistämismerkinnät. Voit vaihtaa järjestystä vetämällä tai näppäimillä **Alt+← / →**. Avaa leikkeen muokkaus Enterillä, kaksoisnapsauttamalla tai pikavalikosta.
 
 Kestopalkki huomioi nopeusmuutokset. Napsauta palkkia siirtyäksesi vastaavaan kohtaan lähdetallenteessa tai koosteen esikatselussa. **Leikeluettelo** palauttaa taulukon. Näkymä tallentuu ja toimii sekä yhdessä työtilassa että erillisissä ikkunoissa.
+
+### Pikanäppäimet
+
+Valitse **Asetukset → Pikanäppäimet…**. Etsi komento, valitse se ja anna uusi pikanäppäin. Muutokset tulevat käyttöön tallennettaessa. Voit palauttaa yhden komennon tai kaikki oletukset. Tekstikenttien ja valikoiden tavalliset näppäimet säilyvät ennallaan.

@@ -32,6 +32,7 @@ internal static class WindowsFFmpegSmoke
             Library.LoadFFmpeg();
             TestPortableSetup(sample);
             TestFFmpegSetupAssistant(dir);
+            TestShortcutPreferences(sample);
 
             TestFrameCaptureDecode(dir);
             TestRenderedPreview(dir, sample);
@@ -461,11 +462,9 @@ internal static class WindowsFFmpegSmoke
             ((ComboBox)manager.FindName("comboBoxFileSizeMax")).Text != "1" ||
             ((ComboBox)manager.FindName("codecPicker")).SelectedIndex != 1)
             throw new Exception("Active preset and edits did not persist.");
-        var binding = System.Linq.Enumerable.FirstOrDefault(
-            System.Linq.Enumerable.OfType<KeyBinding>(manager.InputBindings),
-            key => key.Key == Key.Enter && key.Modifiers == ModifierKeys.Control);
-        if (binding == null) throw new Exception("Ctrl+Enter is not bound to quick export.");
-        var command = (RoutedUICommand)binding.Command;
+        if (ShortcutCommand(Key.Enter, ModifierKeys.Control, null) != "QuickExport")
+            throw new Exception("Ctrl+Enter is not bound to quick export.");
+        var command = (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command;
         string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", "gameplay-highlight.mp4");
         var state = (TextBlock)manager.FindName("presetStatus");
         RunQuickCommand(manager, command, () => File.Exists(output) && state.Text.Contains("output(s) saved"));
@@ -2619,6 +2618,129 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Storyboard verified: shared selection/reorder/undo, virtualization, duration scaling, source seek, merge-only sync, missing frames and saved view.");
     }
 
+    private static string ShortcutCommand(Key key, ModifierKeys modifiers, DependencyObject focused)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(MainWindow).Assembly.GetType("JVTWpf.ShortcutMap", true);
+        var map = type.GetProperty("Current", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null, null);
+        return type.GetMethod("Find", members, null,
+            new[] { typeof(Key), typeof(ModifierKeys), typeof(DependencyObject), typeof(DependencyObject) }, null)
+            .Invoke(map, new object[] { key, modifiers, focused, null }).ToString();
+    }
+
+    private static void TestShortcutPreferences(string sample)
+    {
+        const BindingFlags statics = BindingFlags.Static | BindingFlags.NonPublic;
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assembly = typeof(MainWindow).Assembly;
+        var type = assembly.GetType("JVTWpf.ShortcutMap", true);
+        var commandType = assembly.GetType("JVTWpf.EditorCommand", true);
+        var defaultMap = type.GetMethod("DefaultMap", statics);
+        var apply = type.GetMethod("Apply", statics);
+        var replace = type.GetMethod("Replace", members);
+        var problem = type.GetMethod("Problem", members);
+        var draft = defaultMap.Invoke(null, new object[0]);
+        object undo = Enum.Parse(commandType, "Undo");
+        object add = Enum.Parse(commandType, "AddClip");
+        replace.Invoke(draft, new object[] { add, Key.O, ModifierKeys.None });
+        if (!((string)problem.Invoke(draft, new[] { add })).Contains("Conflicts"))
+            throw new Exception("Shortcut validation accepted a duplicate key.");
+        replace.Invoke(draft, new object[] { add, Key.F4, ModifierKeys.Alt });
+        if (!((string)problem.Invoke(draft, new[] { add })).Contains("Reserved"))
+            throw new Exception("Shortcut validation accepted an OS shortcut.");
+        replace.Invoke(draft, new object[] { add, Key.E, ModifierKeys.Control | ModifierKeys.Alt });
+        if (problem.Invoke(draft, new[] { add }) == null)
+            throw new Exception("Shortcut validation accepted AltGr-equivalent text entry.");
+        replace.Invoke(draft, new object[] { add, Key.F7, ModifierKeys.None });
+        replace.Invoke(draft, new object[] { undo, Key.F8, ModifierKeys.None });
+
+        string dir = Path.Combine(Path.GetTempPath(), "JVT-shortcuts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "shortcuts.txt");
+        Window modal = null;
+        try
+        {
+            type.GetMethod("Save", members).Invoke(draft, new object[] { file });
+            var loaded = type.GetMethod("Load", statics).Invoke(null, new object[] { file });
+            apply.Invoke(null, new[] { loaded });
+            if (ShortcutCommand(Key.F7, ModifierKeys.None, null) != "AddClip" ||
+                ShortcutCommand(Key.X, ModifierKeys.None, null) != "None" ||
+                ShortcutCommand(Key.F7, ModifierKeys.None, new TextBox()) != "None" ||
+                ShortcutCommand(Key.F8, ModifierKeys.None, new ComboBox()) != "None")
+                throw new Exception("Shortcut round-trip or the text-editor bypass did not work.");
+
+            var modalType = assembly.GetType("JVTWpf.ShortcutWindow", true);
+            modal = (Window)Activator.CreateInstance(modalType, members, null, new [] { loaded, (object)file }, null);
+            modal.Show();
+            CapturePresetWindow(modal, "jvt-issue-46.png");
+            modal.Close();
+            modal = null;
+
+            TestShortcutDispatch(sample, dir, true);
+            TestShortcutDispatch(sample, dir, false);
+            File.WriteAllText(file, "bad shortcut file");
+            var recovered = type.GetMethod("Load", statics).Invoke(null, new object[] { file });
+            apply.Invoke(null, new[] { recovered });
+            if (ShortcutCommand(Key.X, ModifierKeys.None, null) != "AddClip" ||
+                ShortcutCommand(Key.Z, ModifierKeys.Control | ModifierKeys.Shift, null) != "Redo")
+                throw new Exception("Corrupt preferences failed to restore all default shortcuts.");
+        }
+        finally
+        {
+            if (modal != null) modal.Close();
+            apply.Invoke(null, new[] { defaultMap.Invoke(null, new object[0]) });
+            Directory.Delete(dir, true);
+        }
+        Console.WriteLine("Custom shortcuts verified: duplicate/reserved validation, round-trip, both layouts, text input and default recovery.");
+    }
+
+    private static void TestShortcutDispatch(string sample, string dir, bool unified)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        string config = Path.Combine(dir, unified ? "unified-test.txt" : "legacy-test.txt");
+        if (!unified)
+            File.WriteAllLines(config, new[] { "JVT-workspace-1", "separate", "visible", "visible", "250", "155" });
+        var main = LayoutWindow(config);
+        typeof(MainWindow).GetProperty("InitialRecording", members).SetValue(main, sample, null);
+        var player = (Unosquare.FFME.MediaElement)main.FindName("ffmePlayer");
+        var queue = (IList)typeof(MainWindow).GetField("videoClips", members).GetValue(main);
+        var add = (Button)main.FindName("buttonClipAdd");
+        ClipsManager manager = null;
+        main.Show();
+        try
+        {
+            WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "shortcut workspace playback");
+            main.Activate();
+            add.Focus();
+            RaiseShortcut(add, Key.F7);
+            if (queue.Count != 1 || !((string)add.Content).Contains("F7"))
+                throw new Exception("The rebound Add Clip shortcut did not update or reach the editor.");
+            if (!unified)
+            {
+                ClickHistoryButton(main, "buttonEncode");
+                manager = (ClipsManager)typeof(MainWindow).GetField("managerWindow", members).GetValue(main);
+                var clear = (Button)manager.FindName("buttonClearClips");
+                manager.Activate();
+                clear.Focus();
+                RaiseShortcut(clear, Key.F8);
+            }
+            else RaiseShortcut(add, Key.F8);
+            if (queue.Count != 0) throw new Exception("The rebound Undo shortcut did not reach the workspace.");
+        }
+        finally
+        {
+            if (manager != null) manager.Close();
+            main.Close();
+        }
+    }
+
+    private static void RaiseShortcut(FrameworkElement source, Key key)
+    {
+        var evt = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(source), Environment.TickCount, key)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        source.RaiseEvent(evt);
+    }
+
     private static MainWindow LayoutWindow(string path)
     {
         return (MainWindow)Activator.CreateInstance(typeof(MainWindow),
@@ -2976,8 +3098,7 @@ internal static class WindowsFFmpegSmoke
         ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
         ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
         ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
-        var cmd = (RoutedUICommand)System.Linq.Enumerable.Single(
-            System.Linq.Enumerable.OfType<KeyBinding>(manager.InputBindings), key => key.Key == Key.Enter).Command;
+        var cmd = (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command;
         string[] names = { "Ranked_Final (2).mp4", "Ranked_Final (3).mp4", "Ranked_Final_merged (2).mp4" };
         var state = (TextBlock)manager.FindName("presetStatus");
         RunQuickCommand(manager, cmd, () => state.Text.Contains("3 output(s) saved"));
@@ -3230,11 +3351,8 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => list.Items.Count == 3 && ReadRecordingPath(list.Items[0]) == later);
             window.Close();
         }
-        var freshMain = LegacyMainWindow();
-        if (!System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<KeyBinding>(freshMain.InputBindings),
-            key => key.Key == Key.R && key.Modifiers == ModifierKeys.Control))
+        if (ShortcutCommand(Key.R, ModifierKeys.Control, null) != "LoadNewest")
             throw new Exception("Ctrl+R is not bound to Load newest.");
-        freshMain.Close();
         Console.WriteLine("Recording folders, filtering and ordering, real thumbnails and duration, opening, queueing, and watcher refresh passed.");
     }
 

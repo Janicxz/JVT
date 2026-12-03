@@ -149,7 +149,6 @@ namespace JVTWpf
                 moveClipUpButton.Click += (sender, args) => MoveSelectedClip(-1);
                 moveClipDownButton.Click += (sender, args) => MoveSelectedClip(1);
                 dataGridClips.SelectionChanged += (sender, args) => RefreshQueueActions();
-                PreviewKeyDown += QueuePreviewKeyDown;
                 editHistory.Changed += RefreshQueueActions;
                 Closed += (sender, args) => editHistory.Changed -= RefreshQueueActions;
                 RefreshQueueActions();
@@ -207,8 +206,11 @@ namespace JVTWpf
                 exportPanel.CommandBindings.Add(new CommandBinding(QuickExportCommand,
                     (sender, args) => RequestQuickExport(),
                     (sender, args) => { args.CanExecute = !loadingMixer; args.Handled = true; }));
-            InputBindings.Add(new KeyBinding(QuickExportCommand, Key.Enter, ModifierKeys.Control));
+            PreviewKeyDown += QueuePreviewKeyDown;
+            ShortcutMap.Changed += RefreshShortcutLabels;
+            Closed += (sender, args) => ShortcutMap.Changed -= RefreshShortcutLabels;
             quickExportButton.Command = QuickExportCommand;
+            RefreshShortcutLabels();
         }
 
         internal void DockIn(Window owner, ContentControl queue, ContentControl footer, Panel tools)
@@ -618,12 +620,26 @@ namespace JVTWpf
 
         private void QueuePreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
-            if (HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject) ||
-                HighlightSelection.IsTextOrPicker(e.OriginalSource as DependencyObject)) return;
-            var undo = ClipEditHistory.IsUndo(e.Key, Keyboard.Modifiers);
-            if (!undo && !ClipEditHistory.IsRedo(e.Key, Keyboard.Modifiers)) return;
-            if (!e.IsRepeat) ReplayHistory(undo);
-            e.Handled = true;
+            e.Handled = HandleQueueShortcut(ShortcutMap.Current.Find(e), e.IsRepeat);
+        }
+
+        private bool HandleQueueShortcut(EditorCommand command, bool repeat)
+        {
+            if (command == EditorCommand.QuickExport)
+            {
+                if (!repeat && !loadingMixer) RequestQuickExport();
+                return true;
+            }
+            if (editHistory == null || (command != EditorCommand.Undo && command != EditorCommand.Redo)) return false;
+            if (!repeat) ReplayHistory(command == EditorCommand.Undo);
+            return true;
+        }
+
+        private void RefreshShortcutLabels()
+        {
+            quickExportButton.Content = ShortcutMap.Current.PrimaryLabel(EditorCommand.QuickExport);
+            quickExportButton.ToolTip = ShortcutMap.Current.Label(EditorCommand.QuickExport);
+            RefreshQueueActions();
         }
 
         private void ReplayHistory(bool undo)
@@ -636,8 +652,8 @@ namespace JVTWpf
         private void RefreshQueueActions()
         {
             if (editHistory == null) return;
-            MainWindow.UpdateHistoryButton(undoQueueButton, "Undo", editHistory.UndoName, "Ctrl+Z");
-            MainWindow.UpdateHistoryButton(redoQueueButton, "Redo", editHistory.RedoName, "Ctrl+Y / Ctrl+Shift+Z");
+            MainWindow.UpdateHistoryButton(undoQueueButton, "Undo", editHistory.UndoName, ShortcutMap.Current.Describe(EditorCommand.Undo));
+            MainWindow.UpdateHistoryButton(redoQueueButton, "Redo", editHistory.RedoName, ShortcutMap.Current.Describe(EditorCommand.Redo));
             queueHistoryStatus.Text = editHistory.UndoName == null
                 ? (editHistory.RedoName == null ? UiText.Get("No edits yet") : UiText.Format("Next redo: {0}", UiText.Get(editHistory.RedoName)))
                 : UiText.Format("Last edit: {0}", UiText.Get(editHistory.UndoName));

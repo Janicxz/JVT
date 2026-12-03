@@ -44,6 +44,9 @@
             <MenuItem Header="{local:UiTextExtension '_Help'}">
                 <MenuItem x:Name="ffmpegSetupMenu" Header="{local:UiTextExtension 'FFmpeg setup and repair…'}"/>
             </MenuItem>
+            <MenuItem Header="{local:UiTextExtension '_Settings'}">
+                <MenuItem x:Name="keyboardShortcutsMenu" Header="{local:UiTextExtension 'Keyboard shortcuts…'}"/>
+            </MenuItem>
                 </Menu>
             </DockPanel>
         </Border>
@@ -115,7 +118,7 @@
                     <TextBlock x:Name="playbackSpeedLabel" Text="1×" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{local:UiTextExtension '← / → frame · + / − speed · 0 reset'}" Foreground="{DynamicResource UiMuted}"
+                    <TextBlock x:Name="playbackShortcutHint" Text="{local:UiTextExtension '← / → frame · + / − speed · 0 reset'}" Foreground="{DynamicResource UiMuted}"
                                FontSize="11" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="highlightStatus" Text="{local:UiTextExtension 'Alt+H mark last · Ctrl+Shift+Enter export last'}"
                                Foreground="{DynamicResource UiMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>

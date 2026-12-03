@@ -233,3 +233,9 @@ JVT does not download, extract, replace, or delete FFmpeg files. Review the dist
 Select one clip and use **Copy attributes** from its context menu. Select the destination clips with Ctrl-click or Shift-click, then open **Attributes…** and choose which settings to apply. A single undo restores the entire selection. The inspector reports mixed settings instead of treating one clip's settings as common.
 
 You can also save a named effect preset from a single clip. Effect presets have their own list and file, separate from export presets. Crop and audio settings are checked against the destination recordings before changes are made. Fades and text timings stay relative to each edited clip, and a text overlay that starts after a clip ends is rejected. A failed validation leaves all selected clips unchanged.
+
+### Keyboard shortcuts
+
+Open **Settings → Keyboard shortcuts…** to search and rebind the editor's existing commands. Select a row and choose **Capture shortcut**; the new binding replaces that command's former bindings. Use **Reset selected** to restore a single command and its aliases, or **Reset defaults** for the whole editor. Changes apply when you save and are kept in the current portable or standard settings location.
+
+Duplicate, reserved, and unsupported bindings are flagged before saving. Text fields, combo boxes, and menus retain their normal keyboard behavior. The same shortcuts are used in both workspace layouts; command availability still depends on the active editor.

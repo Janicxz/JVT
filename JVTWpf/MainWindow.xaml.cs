@@ -52,7 +52,6 @@ namespace JVTWpf
             CommandBindings.Add(new CommandBinding(LoadNewestRecordingCommand,
                 (sender, args) => LoadNewestRecording(true), (sender, args) =>
                 { args.CanExecute = !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
-            InputBindings.Add(new KeyBinding(LoadNewestRecordingCommand, Key.R, ModifierKeys.Control));
             highlightLength.ItemsSource = HighlightSelection.Lengths.Select(seconds => UiText.Format("{0} sec", seconds)).ToList();
             highlightLength.SelectedIndex = Array.IndexOf(HighlightSelection.Lengths, HighlightSelection.LoadLength());
             highlightLength.SelectionChanged += (sender, args) =>
@@ -85,6 +84,11 @@ namespace JVTWpf
             autoSaveSession.Unchecked += (sender, args) => recoveryTimer.Stop();
             RefreshRecoveryButton();
             InitializeWorkspace(layoutSettingsPath);
+            keyboardShortcutsMenu.Click += (sender, args) =>
+                new ShortcutWindow(ShortcutMap.Current, ShortcutMap.PreferencePath) { Owner = this }.ShowDialog();
+            ShortcutMap.Changed += RefreshShortcutLabels;
+            Closed += (sender, args) => ShortcutMap.Changed -= RefreshShortcutLabels;
+            RefreshShortcutLabels();
         }
 
         internal string InitialRecording { get; set; }
@@ -405,92 +409,85 @@ namespace JVTWpf
 
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject) ||
-                HighlightSelection.IsTextOrPicker(e.OriginalSource as DependencyObject)) return;
-
-            var modifiers = Keyboard.Modifiers;
+            var command = ShortcutMap.Current.Find(e);
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (ClipEditHistory.IsUndo(key, modifiers) || ClipEditHistory.IsRedo(key, modifiers))
+            e.Handled = HandleEditorShortcut(command, key, e.IsRepeat);
+        }
+
+        private bool HandleEditorShortcut(EditorCommand command, Key key, bool repeat)
+        {
+            switch (command)
             {
-                if (!e.IsRepeat && CommitQueueEdit())
-                {
-                    if (ClipEditHistory.IsUndo(key, modifiers)) editHistory.Undo();
-                    else editHistory.Redo();
-                }
-                e.Handled = true;
-                return;
+                case EditorCommand.Undo:
+                case EditorCommand.Redo:
+                    if (!repeat && CommitQueueEdit())
+                    {
+                        if (command == EditorCommand.Undo) editHistory.Undo();
+                        else editHistory.Redo();
+                    }
+                    return true;
+                case EditorCommand.ExportHighlight:
+                    if (!repeat) ExportRecentHighlight();
+                    return true;
+                case EditorCommand.MarkHighlight:
+                    if (!repeat) MarkRecentHighlight();
+                    return true;
+                case EditorCommand.QuickExport:
+                    if (!repeat)
+                    {
+                        ButtonEncode_Click(null, null);
+                        if (managerWindow != null) managerWindow.RequestQuickExport();
+                    }
+                    return true;
+                case EditorCommand.LoadNewest:
+                    if (!repeat) LoadNewestRecordingCommand.Execute(null, this);
+                    return true;
             }
-            if (key == Key.Enter && modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
-            {
-                if (!e.IsRepeat) ExportRecentHighlight();
-                e.Handled = true;
-                return;
-            }
-            if (key == Key.H && modifiers == ModifierKeys.Alt)
-            {
-                if (!e.IsRepeat) MarkRecentHighlight();
-                e.Handled = true;
-                return;
-            }
-            if (key == Key.Enter && modifiers == ModifierKeys.Control)
-            {
-                if (!e.IsRepeat)
-                {
-                    ButtonEncode_Click(null, null);
-                    if (managerWindow != null) managerWindow.RequestQuickExport();
-                }
-                e.Handled = true;
-                return;
-            }
-            if (key == Key.R && modifiers == ModifierKeys.Control)
-            {
-                if (!e.IsRepeat) LoadNewestRecordingCommand.Execute(null, this);
-                e.Handled = true;
-                return;
-            }
-            if (dockedSequence != null) return;
+            if (dockedSequence != null) return false;
             if (workspaceLayout.Unified && queueHost.IsKeyboardFocusWithin &&
                 (key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down || key == Key.Space ||
-                 key == Key.Home || key == Key.End || key == Key.Delete)) return;
-            if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null) return;
+                 key == Key.Home || key == Key.End || key == Key.Delete)) return false;
+            if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null) return false;
+            switch (command)
+            {
+                case EditorCommand.MarkIn: SetClipStart(); break;
+                case EditorCommand.MarkOut: SetClipEnd(); break;
+                case EditorCommand.AddClip: if (!repeat) AddClip(); break;
+                case EditorCommand.JumpStart: SeekClamped(TimeSpan.Zero); break;
+                case EditorCommand.JumpEnd: SeekClamped(ffmePlayer.MediaInfo.Duration); break;
+                case EditorCommand.SeekForward: SeekClamped(ffmePlayer.Position + TimeSpan.FromSeconds(1)); break;
+                case EditorCommand.SeekBackward: SeekClamped(ffmePlayer.Position - TimeSpan.FromSeconds(1)); break;
+                case EditorCommand.JumpIn: SeekClamped(currentClip.Start); break;
+                case EditorCommand.JumpOut: SeekClamped(currentClip.End); break;
+                case EditorCommand.StepBack: StepFrame(false); break;
+                case EditorCommand.StepForward: StepFrame(true); break;
+                case EditorCommand.Faster: ChangeSpeed(1); break;
+                case EditorCommand.Slower: ChangeSpeed(-1); break;
+                case EditorCommand.NormalSpeed: ChangeSpeed(0); break;
+                case EditorCommand.TogglePlayback: if (!repeat) togglePlayerPause(false); break;
+                default: return false;
+            }
+            return true;
+        }
 
-            if ((key == Key.Left || key == Key.Right) && (modifiers == ModifierKeys.None ||
-                modifiers == ModifierKeys.Shift || modifiers == ModifierKeys.Control))
-            {
-                bool forward = key == Key.Right;
-                if (modifiers == ModifierKeys.Shift) SeekClamped(forward ? currentClip.End : currentClip.Start);
-                else if (modifiers == ModifierKeys.Control)
-                {
-                    if (forward) SetClipEnd(); else SetClipStart();
-                }
-                else StepFrame(forward);
-                e.Handled = true;
-                return;
-            }
-            if ((key == Key.Add || key == Key.OemPlus) && (modifiers == ModifierKeys.None || modifiers == ModifierKeys.Shift))
-            {
-                ChangeSpeed(1);
-                e.Handled = true;
-                return;
-            }
-            if (modifiers != ModifierKeys.None) return;
-            switch (key)
-            {
-                case Key.I: SetClipStart(); break;
-                case Key.O: SetClipEnd(); break;
-                case Key.X: if (!e.IsRepeat) AddClip(); break;
-                case Key.Home: SeekClamped(TimeSpan.Zero); break;
-                case Key.End: SeekClamped(ffmePlayer.MediaInfo.Duration); break;
-                case Key.Up: SeekClamped(ffmePlayer.Position + TimeSpan.FromSeconds(1)); break;
-                case Key.Down: SeekClamped(ffmePlayer.Position - TimeSpan.FromSeconds(1)); break;
-                case Key.Subtract:
-                case Key.OemMinus: ChangeSpeed(-1); break;
-                case Key.D0:
-                case Key.NumPad0: ChangeSpeed(0); break;
-                case Key.Space: if (!e.IsRepeat) togglePlayerPause(false); break;
-                default: return;
-            }
-            e.Handled = true;
+        private void RefreshShortcutLabels()
+        {
+            var map = ShortcutMap.Current;
+            buttonClipStart.Content = map.PrimaryLabel(EditorCommand.MarkIn);
+            buttonClipStart.ToolTip = map.Label(EditorCommand.MarkIn);
+            buttonClipEnd.Content = map.PrimaryLabel(EditorCommand.MarkOut);
+            buttonClipEnd.ToolTip = map.Label(EditorCommand.MarkOut);
+            buttonClipAdd.Content = map.PrimaryLabel(EditorCommand.AddClip);
+            buttonClipAdd.ToolTip = map.Label(EditorCommand.AddClip);
+            buttonPauseToggle.ToolTip = map.Label(EditorCommand.TogglePlayback);
+            loadNewestButton.ToolTip = map.Label(EditorCommand.LoadNewest);
+            markHighlightButton.ToolTip = map.Label(EditorCommand.MarkHighlight);
+            exportHighlightButton.ToolTip = map.Label(EditorCommand.ExportHighlight);
+            playbackShortcutHint.Text = UiText.Format("Frame: {0} · speed: {1} / {2}",
+                map.Describe(EditorCommand.StepBack) + " / " + map.Describe(EditorCommand.StepForward),
+                map.Describe(EditorCommand.Faster), map.Describe(EditorCommand.Slower));
+            highlightStatus.Text = map.PrimaryLabel(EditorCommand.MarkHighlight) + " · " + map.PrimaryLabel(EditorCommand.ExportHighlight);
+            RefreshEditHistory();
         }
 
         private bool CommitQueueEdit()
@@ -500,8 +497,8 @@ namespace JVTWpf
 
         private void RefreshEditHistory()
         {
-            UpdateHistoryButton(undoEditButton, "Undo", editHistory.UndoName, "Ctrl+Z");
-            UpdateHistoryButton(redoEditButton, "Redo", editHistory.RedoName, "Ctrl+Y / Ctrl+Shift+Z");
+            UpdateHistoryButton(undoEditButton, "Undo", editHistory.UndoName, ShortcutMap.Current.Describe(EditorCommand.Undo));
+            UpdateHistoryButton(redoEditButton, "Redo", editHistory.RedoName, ShortcutMap.Current.Describe(EditorCommand.Redo));
             if (mediaReadyToPlay && currentClip != null) UpdateRangeMarkers();
         }
 
@@ -600,7 +597,8 @@ namespace JVTWpf
             if (!TryGetHighlight(out start, out end)) return;
             currentClip.EditRange(start, end, currentStartThumbnail, editHistory, RestoreTrimView);
             UpdateRangeMarkers();
-            highlightStatus.Text = UiText.Format("Marked {0:0.##} seconds · X to queue, or Ctrl+Shift+Enter to export.", (end - start).TotalSeconds);
+            highlightStatus.Text = UiText.Format("Marked {0:0.##} seconds.", (end - start).TotalSeconds) + " · "
+                + ShortcutMap.Current.PrimaryLabel(EditorCommand.AddClip) + " · " + ShortcutMap.Current.PrimaryLabel(EditorCommand.ExportHighlight);
         }
 
         private void ExportRecentHighlight()
