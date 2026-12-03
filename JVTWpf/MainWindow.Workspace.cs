@@ -156,6 +156,11 @@ namespace JVTWpf
             dockSourceButton.Click += (s, e) => DockSourcePreview();
             unifiedLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(true, true);
             separateLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(false, true);
+            recordingSetupMenu.Click += (s, e) =>
+            {
+                var wizard = new RecordingSetupWizard { Owner = this };
+                if (wizard.ShowDialog() == true) RefreshRecordingWatchers();
+            };
             ffmpegSetupMenu.Click += (s, e) => new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot) { Owner = this }.ShowDialog();
             preferredUiLanguage = UiText.Language;
             UpdateLanguageMenu();
