@@ -1,0 +1,60 @@
+name: Publish tested JVT 1.30.0
+on:
+  push:
+    branches: [release/publish-v1.30.0]
+    paths: [.github/workflows/publish-v1.30.0.yml]
+
+permissions: {}
+concurrency: jvt-publish-v1.30.0
+
+jobs:
+  publish:
+    if: github.repository == 'Janicxz/JVT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Janicxz/JVT
+      TARGET: 15313e15b8cac34c468faa8cda7c61681817ed5e
+      ARTIFACT: '15768778074'
+      RUN_ID: '47191564222'
+      TAG: v1.30.0
+    steps:
+      - name: Verify the exact tested build and its checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$TARGET" '.head_sha == $sha and .head_branch == "master" and .event == "push" and .conclusion == "success"'
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT" | jq -e --arg sha "$TARGET" --argjson run "$RUN_ID" '.workflow_run.id == $run and .workflow_run.head_sha == $sha and .name == "JVT-Windows-Portable" and (.expired | not)'
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip" > artifact.zip
+          echo '6a5e26b998a18bc52e536a88d03dac0b60fe41b13ea2bc191ea106b2eba4caa8  artifact.zip' | sha256sum -c
+          unzip -p artifact.zip JVT-Windows-Portable.zip > JVT-Windows-Portable.zip
+          unzip -p artifact.zip SHA256SUMS.txt | tr -d '\r' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          unzip -tq JVT-Windows-Portable.zip
+          unzip -Z1 JVT-Windows-Portable.zip > entries.txt
+          grep -Fx JVTWpf.exe entries.txt
+          grep -Fx JVT.portable entries.txt
+          grep -Fx THIRD-PARTY-NOTICES.md entries.txt
+      - name: Upload the tested ZIP and publish the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" | jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)'
+          cat > notes.md <<'EOF'
+          First workspace redesign milestone. On first launch, choose Simple for quick clipping or Advanced for more controls. Switch modes from the header without losing your playhead, queued clips, or undo history. This does not change your separate-window preference.
+          
+          Drop recordings onto the editor to open the first supported file and keep the others as project sources, without queuing them. Advanced includes a project source picker. Windows tests verified portable file launch through the chooser, both modes, saved preferences, and multi-file drops. See PR #101. The full Advanced workspaces will follow.
+          
+          **Install:** Download the Windows portable ZIP and extract it to a new writable folder. Native FFmpeg binaries aren't bundled. See the [FFmpeg setup guide](https://github.com/Janicxz/JVT/blob/v1.30.0/README.md#ffmpeg-setup). Verify the ZIP with SHA256SUMS.txt.
+          
+          [Windows build and smoke tests](https://github.com/Janicxz/JVT/actions/runs/47191564222).
+          EOF
+          gh release create "$TAG" JVT-Windows-Portable.zip SHA256SUMS.txt --draft --target "$TARGET" --title "JVT 1.30.0" --notes-file notes.md
+          gh release view "$TAG" --json isDraft,assets | jq -e '.isDraft and ([.assets[].name] | sort) == ["JVT-Windows-Portable.zip","SHA256SUMS.txt"]'
+          gh release edit "$TAG" --draft=false --latest
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$TAG" --arg sha "$TARGET" '.tag_name == $tag and .target_commitish == $sha and (.draft | not)'
+          gh api "repos/$GH_REPO/git/ref/tags/$TAG" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
