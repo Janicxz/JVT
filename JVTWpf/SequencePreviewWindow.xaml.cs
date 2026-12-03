@@ -364,6 +364,27 @@ namespace JVTWpf
             return row != null && row.Available ? MoveTo(row.Offset, playing) : Task.CompletedTask;
         }
 
+        private bool resumeAfterWorkspace;
+        private Task workspacePause = Task.CompletedTask;
+        private int workspaceRevision;
+
+        internal void PauseForWorkspace()
+        {
+            workspaceRevision++;
+            resumeAfterWorkspace = playing;
+            if (resumeAfterWorkspace) workspacePause = TogglePlayback();
+        }
+
+        internal async void ResumeForWorkspace()
+        {
+            int request = ++workspaceRevision;
+            if (!resumeAfterWorkspace) return;
+            resumeAfterWorkspace = false;
+            await workspacePause;
+            if (!closing && workspaceRevision == request && !playing)
+                await TogglePlayback();
+        }
+
         private async Task TogglePlayback()
         {
             if (moving || closing) return;

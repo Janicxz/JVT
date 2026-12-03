@@ -9,6 +9,14 @@ namespace JVTWpf
     public partial class ExportQueueWindow : Window
     {
         private readonly ExportQueue queue;
+        private Window dockedOwner;
+        internal FrameworkElement TakeContentForDock(Window owner)
+        {
+            dockedOwner = owner;
+            var view = (FrameworkElement)Content;
+            Content = null;
+            return view;
+        }
         private ExportJob selected;
 
         internal ExportQueueWindow(ExportQueue queue)
@@ -38,7 +46,7 @@ namespace JVTWpf
             jobOutputs.Click += (sender, args) =>
             {
                 if (selected == null || selected.Outputs.Count == 0) return;
-                new ExportResultsWindow(selected.Outputs.ToArray()) { Owner = this }.ShowDialog();
+                new ExportResultsWindow(selected.Outputs.ToArray()) { Owner = dockedOwner ?? this }.ShowDialog();
             };
             Closed += (sender, args) => Select(null);
             if (queue.Jobs.Count > 0) jobRows.SelectedIndex = queue.Jobs.Count - 1;

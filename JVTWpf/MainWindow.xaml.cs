@@ -946,7 +946,9 @@ namespace JVTWpf
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files == null || files.Length == 0) return;
             e.Handled = true;
-            OpenDroppedProjectSources(files);
+            if (currentDestination == WorkspaceDestination.Media)
+                ImportIntoProjectMedia(files);
+            else OpenDroppedProjectSources(files);
         }
 
         private void ButtonPauseToggle_Click(object sender, RoutedEventArgs e)
@@ -1013,6 +1015,7 @@ namespace JVTWpf
             UpdateProjectSourcePicker(currentClip?.filePath);
             RefreshEditorModeChrome();
             ReadOriginalSource();
+            PauseSourceIfNotInEditor();
             RefreshDetachMenu();
             if (currentClip?.filePath != null) Title = "JVT WPF · " + Path.GetFileName(currentClip.filePath);
             if (ApplyRestoredSelection()) { ReadVisualTimelineSource(); ReadPrecisionSource(); return; }
@@ -1125,6 +1128,11 @@ namespace JVTWpf
 
         private void loadVideo(string videoPath)
         {
+            if (currentDestination != WorkspaceDestination.Editor)
+            {
+                resumeSourceAfterNavigation = false;
+                ShowDestination(WorkspaceDestination.Editor);
+            }
             RegisterProjectSource(videoPath);
             UpdateProjectSourcePicker(videoPath);
             if (restoredSelection != null && !string.Equals(restoredSelection.filePath, videoPath, StringComparison.OrdinalIgnoreCase))

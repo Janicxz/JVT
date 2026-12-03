@@ -17,6 +17,16 @@ namespace JVTWpf
     internal sealed class MediaLibraryWindow : Window
     {
         private readonly string config;
+        private Window dockedOwner;
+        private Window DialogHost { get { return dockedOwner ?? this; } }
+        internal FrameworkElement TakeContentForDock(Window owner)
+        {
+            dockedOwner = owner;
+            var view = (FrameworkElement)Content;
+            Content = null;
+            view.Loaded += (s, e) => { if (!initialized) { initialized = true; LoadAndScan(); } };
+            return view;
+        }
         private readonly Func<string, bool, Task> send;
         private MediaLibrary model = new MediaLibrary();
         private CancellationTokenSource work;
@@ -240,7 +250,7 @@ namespace JVTWpf
             var picked = Selected;
             if (picked == null) return;
             var dialog = new Microsoft.Win32.OpenFileDialog { CheckFileExists = true, Title = UiText.Get("Relink moved clip…") };
-            if (dialog.ShowDialog(this) != true) return;
+            if (dialog.ShowDialog(DialogHost) != true) return;
             Change((snapshot, token) =>
             {
                 var row = snapshot.Items.Single(item => item.Path == picked.Path);
@@ -297,7 +307,7 @@ namespace JVTWpf
             var item = Selected;
             if (item == null || item.DuplicateKind == 0) { status.Text = UiText.Get("Select a duplicate candidate to compare."); return; }
             var candidates = model.Items.Where(row => !row.Missing && row.Bytes == item.Bytes).ToArray();
-            var dialog = new Window { Owner = this, Title = UiText.Get("Compare matches"), Width = 660, Height = 350,
+            var dialog = new Window { Owner = DialogHost, Title = UiText.Get("Compare matches"), Width = 660, Height = 350,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
             var box = new ListBox { ItemsSource = candidates.Select(row => row.FileState + " · " + row.Path).ToArray() };
             var group = new DockPanel { Margin = new Thickness(16) };
@@ -521,6 +531,7 @@ namespace JVTWpf
 
         private void OpenMediaLibrary(object sender, RoutedEventArgs args)
         {
+            if (TryShowAdvancedDestination(WorkspaceDestination.Media)) return;
             if (mediaLibraryWindow != null) { mediaLibraryWindow.Activate(); return; }
             mediaLibraryWindow = new MediaLibraryWindow(MediaLibrary.DefaultPath, async (path, queueOnly) =>
             {
