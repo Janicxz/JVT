@@ -104,6 +104,7 @@ namespace JVTWpf
 
         private void CancelSourceScrub()
         {
+            timelineSurface.CancelPointer();
             if (sourceScrub == null) return;
             sourceScrub = null;
             if (playerTimeSliderCustom.CurrentSlider.IsMouseCaptured)

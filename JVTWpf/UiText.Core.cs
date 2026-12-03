@@ -403,6 +403,8 @@ namespace JVTWpf
             target["Remove from (s)"] = "Poiston alku (s)";
             target["Remove to (s)"] = "Poiston loppu (s)";
             target["Source bounds: {0}–{1} s"] = "Lähteen aikaväli: {0}–{1} s";
+            target["Thumbnail and waveform seek area"] = "Pikkukuvien ja aaltomuodon aikajana";
+            target["Click or drag to seek. Drag the bottom handles to trim."] = "Siirry napsauttamalla tai vetämällä. Rajaa leike vetämällä alareunan kahvoja.";
             target["Playhead"] = "Toistokohta";
             target["Playhead: {0} s"] = "Toistokohta: {0} s";
             target["Return to source preview and load this clip to split at the playhead."] = "Palaa lähde-esikatseluun ja avaa tämä leike, jotta voit jakaa sen toistokohdasta.";

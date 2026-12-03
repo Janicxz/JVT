@@ -2358,9 +2358,16 @@ internal static class WindowsFFmpegSmoke
         if (frames.Length != 8 || frames.GetValue(0) == null ||
             !System.Linq.Enumerable.Any(peaks, value => value > 0.02))
             throw new Exception("The timeline did not populate thumbnails and audio peaks.");
-        var seek = typeof(TimelineSurface).GetMethod("Seek", nonpublic);
+        var begin = typeof(TimelineSurface).GetMethod("StartPointer", nonpublic);
+        var endPointer = typeof(TimelineSurface).GetMethod("EndPointer", nonpublic);
+        Action<double> seek = fraction =>
+        {
+            double x = surface.ActualWidth * fraction;
+            begin.Invoke(surface, new object[] { x, null });
+            endPointer.Invoke(surface, new object[] { x });
+        };
         surface.UpdateLayout();
-        seek.Invoke(surface, new object[] { surface.ActualWidth * 0.48, true });
+        seek(0.48);
         WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - 1.44) < 0.15,
             "a timeline click to seek through the real player");
         ClickHistoryButton(window, "buttonClipStart");
@@ -2373,7 +2380,7 @@ internal static class WindowsFFmpegSmoke
         long end = (long)typeof(TimelineSurface).GetField("ViewEnd", nonpublic).GetValue(surface);
         if (start <= 0 || Math.Abs(TimeSpan.FromTicks(end - start).TotalSeconds - 1.5) > 0.03)
             throw new Exception("The timeline did not zoom around the playhead.");
-        seek.Invoke(surface, new object[] { surface.ActualWidth * 0.75, true });
+        seek(0.75);
         double expected = TimeSpan.FromTicks(start + (end - start) * 3 / 4).TotalSeconds;
         WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - expected) < 0.15,
             "a timeline seek in the zoomed viewport");
@@ -3311,6 +3318,46 @@ internal static class WindowsFFmpegSmoke
         if (!player.IsPaused || !near(2.1) || start.Value != inMark || end.Value != outMark)
             throw new Exception("Rapid scrubbing lost the newest target, pause state, or clip markers.");
         if (unified) CapturePresetWindow(main, "jvt-issue-72.png");
+
+        var toggle = (System.Windows.Controls.Primitives.ToggleButton)main.FindName("visualTimelineToggle");
+        var surface = (TimelineSurface)main.FindName("timelineSurface");
+        var timelinePanel = (FrameworkElement)main.FindName("visualTimelinePanel");
+        toggle.IsChecked = true;
+        main.UpdateLayout();
+        if (sliderHost.Visibility != Visibility.Collapsed || !timelinePanel.IsVisible ||
+            !((Button)main.FindName("buttonClipAdd")).IsVisible || !near(2.1))
+            throw new Exception("Timeline mode left a duplicate bar, hid transport, or changed the preview position.");
+
+        var timelineBegin = typeof(TimelineSurface).GetMethod("StartPointer", members);
+        var timelineMove = typeof(TimelineSurface).GetMethod("MovePointer", members);
+        var timelineEnd = typeof(TimelineSurface).GetMethod("EndPointer", members);
+        double width = surface.ActualWidth;
+        timelineBegin.Invoke(surface, new object[] { width * 0.2, null });
+        timelineMove.Invoke(surface, new object[] { width * 0.4 });
+        timelineEnd.Invoke(surface, new object[] { width * 0.5 });
+        waitForScrub("visual timeline final seek");
+        if (!player.IsPaused || !near(1.5) || start.Value != inMark || end.Value != outMark)
+            throw new Exception("Visual timeline scrubbing changed playback state or clip markers.");
+
+        timelineBegin.Invoke(surface, new object[] { 0d, true });
+        timelineMove.Invoke(surface, new object[] { width * 0.25 });
+        if (start.Value != inMark) throw new Exception("Mark drag changed the clip before release.");
+        timelineEnd.Invoke(surface, new object[] { width * 0.25 });
+        if (!player.IsPaused || !near(1.5) || Math.Abs(start.Value - 750) > 40 || end.Value != outMark)
+            throw new Exception("Moving the in handle changed playback, the out mark, or did not commit on release.");
+        if (unified) CapturePresetWindow(main, "jvt-issue-73.png");
+
+        toggle.IsChecked = false;
+        main.UpdateLayout();
+        if (!sliderHost.IsVisible || timelinePanel.IsVisible || !player.IsPaused || !near(1.5) ||
+            Math.Abs(slider.Value - 1500) > 160 || Math.Abs(start.Value - 750) > 40)
+            throw new Exception("Returning to the standard seek bar lost shared state.");
+        Type windowType = typeof(MainWindow);
+        windowType.GetMethod("resetInterface", members).Invoke(main, new object[0]);
+        // Keep the surrounding Add/Undo shortcut test independent of the trim edit.
+        var history = windowType.GetField("editHistory", members).GetValue(main);
+        history.GetType().GetMethod("Clear", BindingFlags.Public | members).Invoke(history, new object[0]);
+        slider.Focus();
         RaiseShortcut(slider, Key.Space);
         WaitForDispatcher(() => player.IsPlaying, "Space resumes the preview");
         Console.WriteLine("Scrub and Space verified through the " + (unified ? "unified" : "legacy") + " preview.");
