@@ -35,9 +35,9 @@ namespace JVTWpf
 
             var root = new Grid { Margin = new Thickness(18) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridLengthUnitType.Star), MinHeight = 85 });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 85 });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.4, GridLengthUnitType.Star), MinHeight = 110 });
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.4, GridUnitType.Star), MinHeight = 110 });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Content = root;
 
@@ -54,7 +54,7 @@ namespace JVTWpf
             Add(global, "Remove rule", Remove);
 
             RuleRows = Table();
-            RuleRows.Columns.Add(Column("Input folder", "FolderLabel", new DataGridLength(1, DataGridLengthUnitType.Star)));
+            RuleRows.Columns.Add(Column("Input folder", "FolderLabel", new DataGridLength(1, DataGridUnitType.Star)));
             RuleRows.Columns.Add(Column("Filename pattern", "Pattern", new DataGridLength(140)));
             RuleRows.Columns.Add(Column("Action", "ActionLabel", new DataGridLength(175)));
             RuleRows.Columns.Add(Column("Preset", "PresetLabel", new DataGridLength(135)));
@@ -95,10 +95,10 @@ namespace JVTWpf
             Add(logActions, "Show watch log", Draw);
             retry = Add(logActions, "Retry selected recording", Retry);
             LogRows = Table();
-            LogRows.Columns.Add(Column("Recording", "Name", new DataGridLength(1, DataGridLengthUnitType.Star)));
+            LogRows.Columns.Add(Column("Recording", "Name", new DataGridLength(1, DataGridUnitType.Star)));
             LogRows.Columns.Add(Column("Status", "StateLabel", new DataGridLength(115)));
             LogRows.Columns.Add(Column("Date", "TimeLabel", new DataGridLength(138)));
-            LogRows.Columns.Add(Column("Expected or actual output", "Output", new DataGridLength(2, DataGridLengthUnitType.Star)));
+            LogRows.Columns.Add(Column("Expected or actual output", "Output", new DataGridLength(2, DataGridUnitType.Star)));
             logs.Children.Add(LogRows);
             status = Label("");
             status.Margin = new Thickness(0, 7, 0, 0);
