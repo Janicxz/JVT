@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -82,6 +82,7 @@ internal static class WindowsFFmpegSmoke
             }
             TestVerifiedRetries(typeof(VideoClip).Assembly);
             TestCopyPath(typeof(VideoClip).Assembly, results);
+            TestShareExportFiles(typeof(VideoClip).Assembly, results);
 
             foreach (var name in new[] { "segment-1.mp4", "segment-2.mp4", "segment-1.mp4_merged.mp4" })
             {
@@ -173,6 +174,116 @@ internal static class WindowsFFmpegSmoke
         if (Clipboard.GetText() != expected) throw new Exception("Copy output path did not copy the selected output.");
         dialog.Close();
         Console.WriteLine("Copy output path copied the selected file to the Windows clipboard.");
+    }
+
+
+    private static void TestShareExportFiles(Assembly assembly, IList results)
+    {
+        var type = assembly.GetType("JVTWpf.ExportResultsWindow", true);
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var sourceType = results[0].GetType();
+        var copiedResults = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(sourceType));
+        string directory = Path.Combine(Path.GetTempPath(), "JVT share test " + Guid.NewGuid().ToString("N"));
+        string[] names = { "Yöpelin huippuhetki äö 漢字.mp4", "Aavikon paluu.mp4", "Kohokohdat yhdistetty.mp4" };
+        string[] paths = new string[names.Length];
+        Directory.CreateDirectory(directory);
+        Window dialog = null;
+        try
+        {
+            for (int i = 0; i < names.Length; i++)
+            {
+                string original = (string)sourceType.GetProperty("Path").GetValue(results[i]);
+                paths[i] = Path.Combine(directory, names[i]);
+                File.Copy(original, paths[i]);
+                copiedResults.Add(Activator.CreateInstance(sourceType, flags, null,
+                    new object[] { paths[i], new FileInfo(paths[i]).Length, 1 }, null));
+            }
+            dialog = (Window)Activator.CreateInstance(type, new object[] { copiedResults });
+            var list = (ListBox)type.GetField("Outputs", flags).GetValue(dialog);
+            var copy = (Button)type.GetField("CopyFiles", flags).GetValue(dialog);
+            var status = (TextBlock)type.GetField("status", flags).GetValue(dialog);
+            dialog.Show();
+            dialog.UpdateLayout();
+
+            // File sharing starts with one selected published result, not a string or bitmap.
+            list.SelectedIndex = 0;
+            copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            AssertFileClipboard(new[] { paths[0] });
+            CapturePresetWindow(dialog, "jvt-issue-53.png");
+
+            list.SelectedItems.Add(copiedResults[1]);
+            copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            AssertFileClipboard(new[] { paths[0], paths[1] });
+
+            // Drive the same selection and distance gate as the WPF mouse handlers.
+            // Substitute only the OLE drop target, which CI cannot interactively automate.
+            var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+            var remember = type.GetMethod("RememberDrag", flags);
+            var drag = type.GetMethod("TryDragFiles", flags);
+            var finish = type.GetMethod("FinishSelection", flags);
+            IList<string> dragged = null;
+            DragDropEffects effects = DragDropEffects.None;
+            Func<DataObject, DragDropEffects, DragDropEffects> transfer = (payload, allowed) =>
+            {
+                dragged = (string[])payload.GetData(DataFormats.FileDrop, false);
+                effects = allowed;
+                return DragDropEffects.Copy;
+            };
+            var origin = new Point(5, 5);
+            if (!(bool)remember.Invoke(dialog, new object[] { row, origin, ModifierKeys.None }))
+                throw new Exception("Mouse-down discarded a multi-file drag selection.");
+            if ((bool)drag.Invoke(dialog, new object[] { origin, true, transfer }) || dragged != null)
+                throw new Exception("Drag began before moving past the Windows threshold.");
+            if (!(bool)drag.Invoke(dialog, new object[] { new Point(100, 100), true, transfer }) ||
+                effects != DragDropEffects.Copy || dragged == null || dragged.Count != 2 ||
+                !dragged.Contains(paths[0]) || !dragged.Contains(paths[1]))
+                throw new Exception("The extended selection did not drag both Unicode paths with copy semantics.");
+
+            if (!(bool)remember.Invoke(dialog, new object[] { row, origin, ModifierKeys.None }))
+                throw new Exception("Drag altered the selected rows.");
+            finish.Invoke(dialog, new object[0]);
+            if (list.SelectedItems.Count != 1 || list.SelectedItem != copiedResults[0])
+                throw new Exception("A simple click did not collapse the multi-selection.");
+
+            // A missing file neither reaches a drag recipient nor overwrites the clipboard.
+            list.SelectedItems.Add(copiedResults[1]);
+            File.Delete(paths[1]);
+            copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!status.Text.Contains(names[1])) throw new Exception("Missing-output warning was not visible.");
+            AssertFileClipboard(new[] { paths[0], paths[1] });
+            dragged = null;
+            remember.Invoke(dialog, new object[] { row, origin, ModifierKeys.None });
+            drag.Invoke(dialog, new object[] { new Point(100, 100), true, transfer });
+            if (dragged != null || !status.Text.Contains(names[1]))
+                throw new Exception("A stale export reached the drag recipient.");
+
+            // A truncated/overwritten result is not eligible even if it still exists.
+            list.SelectedItems.Clear();
+            list.SelectedItem = copiedResults[0];
+            File.AppendAllText(paths[0], "changed");
+            copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!status.Text.Contains("changed since export"))
+                throw new Exception("Sharing accepted a file whose published size changed.");
+            AssertFileClipboard(new[] { paths[0], paths[1] });
+
+            Console.WriteLine("Shared real exports through Windows FileDrop: Unicode, extended drag selection, copy-only flag, and missing/changed file rejection.");
+        }
+        finally
+        {
+            if (dialog != null) dialog.Close();
+            Clipboard.Clear();
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static void AssertFileClipboard(IList<string> expected)
+    {
+        var data = Clipboard.GetDataObject();
+        var files = data == null ? null : data.GetData(DataFormats.FileDrop, false) as string[];
+        if (files == null || files.Length != expected.Count || data.GetDataPresent(DataFormats.UnicodeText, false))
+            throw new Exception("The Windows clipboard did not contain exactly the expected file-drop format.");
+        foreach (var path in expected)
+            if (Array.IndexOf(files, path) < 0) throw new Exception("Clipboard lost or changed a Unicode file path.");
     }
 
     private static void TestFastExports(string dir, string sample, ObservableCollection<VideoClip> clips,

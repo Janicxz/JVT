@@ -6,6 +6,15 @@ namespace JVTWpf
     {
         static partial void AddDialogTranslations(Dictionary<string, string> target)
         {
+            target["Copy or drag completed files to an app that accepts files."] = "Kopioi tai vedä valmis tiedosto sovellukseen, joka ottaa vastaan tiedostoja.";
+            target["Copy video file"] = "Kopioi videotiedosto";
+            target["Video file copied."] = "Videotiedosto kopioitu.";
+            target["{0} video files copied."] = "Kopioitiin {0} videotiedostoa.";
+            target["Clipboard is busy. Try copying the video files again."] = "Leikepöytä on varattu. Yritä kopioida videotiedostot uudelleen.";
+            target["Couldn’t drag the video files. Try copying them instead."] = "Videotiedostoja ei voitu vetää. Yritä kopioida ne.";
+            target["Output no longer exists: {0}"] = "Vientitiedostoa ei enää ole: {0}";
+            target["Output has changed since export: {0}"] = "Tiedosto on muuttunut viennin jälkeen: {0}";
+            target["Output is busy or unavailable: {0}"] = "Vientitiedosto on käytössä tai ei ole saatavilla: {0}";
             target[" Completed outputs were kept."] = " Valmiit vientitiedostot säilytettiin.";
             target["A clip has invalid audio mixer settings."] = "Leikkeen ääniasetukset ovat virheelliset.";
             target["Accurate"] = "Tarkka";

@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend, feature/unified-workspace, feature/modern-ui-localization]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend, feature/unified-workspace, feature/modern-ui-localization, "feature/issue-*"]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -694,4 +694,39 @@ jobs:
           if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
           git commit -m "Capture the modern JVT workspace in English and Finnish"
           git push origin HEAD:refs/heads/preview/jvt-modern-ui
+          git rev-parse HEAD
+
+
+  publish-issue-screenshot:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/issue-')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: jvt-issue-screenshots
+    env:
+      FEATURE_REF: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/jvt-issue-screenshots
+      - uses: actions/download-artifact@v4
+        with:
+          name: preset-screenshots
+          path: screenshots
+      - name: Save actual Windows captures for the issue PR
+        run: |
+          set -euo pipefail
+          issue="${FEATURE_REF##*-}"
+          [[ "$issue" =~ ^[0-9]+$ ]]
+          files=(screenshots/jvt-issue-"$issue"*.png)
+          if [[ ! -e "${files[0]}" ]]; then echo 'No UI capture requested'; exit 0; fi
+          mkdir -p docs/screenshots
+          cp "${files[@]}" docs/screenshots/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/jvt-issue-"$issue"*.png
+          if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
+          git commit -m "Capture the JVT implementation for issue $issue"
+          git push origin HEAD:refs/heads/preview/jvt-issue-screenshots
           git rev-parse HEAD
