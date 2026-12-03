@@ -137,6 +137,10 @@
     <Compile Include="MainWindow.Timeline.cs" />
     <Compile Include="MainWindow.Precision.cs" />
     <Compile Include="KeyframeIndex.cs" />
+    <Compile Include="MainWindow.Proxy.cs" />
+    <Compile Include="ProxyCache.cs" />
+    <Compile Include="ProxySettingsWindow.xaml.cs"><DependentUpon>ProxySettingsWindow.xaml</DependentUpon></Compile>
+    <Page Include="ProxySettingsWindow.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Compile Include="UiText.cs" />
     <Compile Include="UiText.Updates.cs" />
     <Compile Include="UiText.Core.cs" />

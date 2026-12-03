@@ -128,6 +128,12 @@ Choose **Storyboard** above the clip queue to switch from the table to thumbnail
 
 The duration strip uses edited playback durations, including speed changes. Click a segment to seek within that clip. In sequence preview the strip tracks its playhead and follows the merge-only switch; the preview plays the original source speed, so the strip translates the position to the equivalent source frame. Choose **Clip list** to restore the table. Your choice is saved and works with either workspace layout.
 
+## Playback proxies
+
+Open **Settings → Playback performance** (or click the **Original / Proxy** badge) to set resolution, quality, cache folder and budget. Generate a proxy for the open recording, then choose **Use proxy**. Switch back to **Use original** at any time. Generation can be cancelled. Cache clearing removes only unused verified JVT cache entries; it does not delete source recordings.
+
+Proxies are for source preview, not exported video, clip/session paths, source thumbnails, visual timeline sampling or sequence preview. JVT verifies source and proxy packet timestamps (including variable frame timing), duration and two decoded seeks. It rejects unsupported or mismatched recordings rather than showing an unreliable timeline. Current generation requires a modern standalone FFmpeg/ffprobe with passthrough timestamps and supports AAC audio or silent recordings. Source files modified after generation need a new proxy.
+
 ## Multi-track audio
 
 In Clip Manager, select a clip and choose **Audio mixer…**. JVT lists the recording's audio streams and their layouts. Mute or solo tracks and set their gain from −24 to +12 dB. **Limit peaks** reduces clipping, and **Preview audio** plays up to eight seconds starting at the clip's in-point.

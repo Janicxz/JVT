@@ -1,0 +1,52 @@
+<Window x:Class="JVTWpf.ProxySettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:JVTWpf"
+        Title="{local:UiTextExtension 'Playback performance'}" Width="560" MinWidth="490" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource UiCanvas}">
+    <StackPanel Margin="18">
+        <TextBlock Text="{local:UiTextExtension 'Playback performance'}" FontSize="20" FontWeight="SemiBold"/>
+        <TextBlock Text="{local:UiTextExtension 'Proxies are only for source preview. Exports always use the original recording.'}"
+                   TextWrapping="Wrap" Foreground="{DynamicResource UiMuted}" Margin="0,5,0,14"/>
+        <Border Background="{DynamicResource UiSurface}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="7" Padding="12">
+            <StackPanel>
+                <WrapPanel>
+                    <StackPanel Margin="0,0,10,8">
+                        <TextBlock Text="{local:UiTextExtension 'Proxy resolution'}"/>
+                        <ComboBox x:Name="proxyHeight" MinWidth="120" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,10,8">
+                        <TextBlock Text="{local:UiTextExtension 'Proxy quality'}"/>
+                        <ComboBox x:Name="proxyQuality" MinWidth="135" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,8">
+                        <TextBlock Text="{local:UiTextExtension 'Cache budget (GiB)'}"/>
+                        <TextBox x:Name="proxyBudget" Width="100" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </WrapPanel>
+                <TextBlock Text="{local:UiTextExtension 'Cache folder'}"/>
+                <DockPanel Margin="0,4,0,0">
+                    <Button DockPanel.Dock="Right" x:Name="proxyBrowse" Content="{local:UiTextExtension 'Choose folder…'}" Margin="5,0,0,0"/>
+                    <TextBox x:Name="proxyFolder" MinWidth="210"/>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+        <Border Margin="0,10,0,0" Background="{DynamicResource UiSurface}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="7" Padding="12">
+            <StackPanel>
+                <TextBlock x:Name="proxySourceName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="proxyState" Margin="0,4,0,0" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap"/>
+                <ProgressBar x:Name="proxyProgress" Height="4" IsIndeterminate="True" Visibility="Collapsed" Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+        <WrapPanel Margin="0,12,0,0">
+            <Button x:Name="proxyGenerate" Style="{StaticResource UiPrimaryButton}" Content="{local:UiTextExtension 'Generate proxy'}" Margin="0,0,6,6"/>
+            <Button x:Name="proxyCancel" Content="{local:UiTextExtension 'Cancel generation'}" Margin="0,0,6,6"/>
+            <Button x:Name="proxySwitch" Content="{local:UiTextExtension 'Use proxy'}" Margin="0,0,6,6"/>
+            <Button x:Name="proxyClear" Content="{local:UiTextExtension 'Clear proxy cache'}" Margin="0,0,6,6"/>
+        </WrapPanel>
+        <WrapPanel HorizontalAlignment="Right" Margin="0,4,0,0">
+            <Button x:Name="proxySave" Content="{local:UiTextExtension 'Save settings'}" Margin="0,0,6,0"/>
+            <Button Content="{local:UiTextExtension 'Close'}" IsCancel="True"/>
+        </WrapPanel>
+    </StackPanel>
+</Window>
