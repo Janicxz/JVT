@@ -2943,6 +2943,34 @@ internal static class WindowsFFmpegSmoke
                 ((FrameworkElement)window.FindName("queueHost")).Visibility != Visibility.Collapsed)
                 throw new Exception("Mode switch changed playback/edit state or ignored the saved Advanced layout.");
             CapturePresetWindow(window, "jvt-issue-91-advanced.png");
+            var navigation = window.FindName("advancedNavigation") as FrameworkElement;
+            if (navigation == null || !navigation.IsVisible) throw new Exception("Advanced workspace tabs are missing.");
+            var editorTab = (RadioButton)window.FindName("editorWorkspace");
+            var mediaTab = (RadioButton)window.FindName("mediaWorkspace");
+            var exportsTab = (RadioButton)window.FindName("exportsWorkspace");
+            var settingsTab = (RadioButton)window.FindName("settingsWorkspace");
+            var host = (ContentControl)window.FindName("advancedWorkspaceHost");
+            mediaTab.IsChecked = true;
+            if (!(host.Content is TabControl) || !host.IsVisible)
+                throw new Exception("Media did not open inside the workspace.");
+            var media = host.Content;
+            typeof(MainWindow).GetMethod("ImportIntoProjectMedia", hidden).Invoke(window, new object[] { new[] { alternate } });
+            if (!window.Title.EndsWith(Path.GetFileName(sample)) || queue.Count != 1)
+                throw new Exception("Adding a project source from Media reopened playback or queued a clip.");
+            CapturePresetWindow(window, "jvt-issue-91-media.png");
+            exportsTab.IsChecked = true;
+            var exports = host.Content as TabControl;
+            if (exports == null || exports.Items.Count != 2)
+                throw new Exception("Exports did not dock jobs and history.");
+            CapturePresetWindow(window, "jvt-issue-91-exports.png");
+            settingsTab.IsChecked = true;
+            if (!(host.Content is ScrollViewer)) throw new Exception("Settings did not open inside the workspace.");
+            CapturePresetWindow(window, "jvt-issue-91-settings.png");
+            mediaTab.IsChecked = true;
+            if (!object.ReferenceEquals(media, host.Content)) throw new Exception("Navigating recreated Media unnecessarily.");
+            editorTab.IsChecked = true;
+            if (host.Content != null || !player.IsPaused || player.Position != pausedPosition || !object.ReferenceEquals(queued, queue[0]))
+                throw new Exception("Advanced navigation did not preserve paused media and edits.");
             simple.IsChecked = true;
             if (((FrameworkElement)window.FindName("queueHost")).Visibility != Visibility.Visible)
                 throw new Exception("Returning to Simple lost its independent queue preference.");

@@ -20,6 +20,16 @@
                         Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
                     <TextBlock Text="JVT" FontWeight="Bold" Foreground="White"/>
                 </Border>
+                <StackPanel x:Name="advancedNavigation" DockPanel.Dock="Bottom" Orientation="Horizontal" Visibility="Collapsed" Margin="0,3,0,2">
+                    <RadioButton x:Name="editorWorkspace" GroupName="EditorDestination" Style="{StaticResource UiPreviewTab}"
+                                 Content="{local:UiTextExtension 'Editor'}" IsChecked="True" Margin="0,0,5,0"/>
+                    <RadioButton x:Name="mediaWorkspace" GroupName="EditorDestination" Style="{StaticResource UiPreviewTab}"
+                                 Content="{local:UiTextExtension 'Media'}" Margin="0,0,5,0"/>
+                    <RadioButton x:Name="exportsWorkspace" GroupName="EditorDestination" Style="{StaticResource UiPreviewTab}"
+                                 Content="{local:UiTextExtension 'Exports'}" Margin="0,0,5,0"/>
+                    <RadioButton x:Name="settingsWorkspace" GroupName="EditorDestination" Style="{StaticResource UiPreviewTab}"
+                                 Content="{local:UiTextExtension 'Settings'}"/>
+                </StackPanel>
                 <StackPanel x:Name="workspaceModeToggle" DockPanel.Dock="Right" Orientation="Horizontal" Margin="4,0,0,0">
                     <RadioButton x:Name="simpleModeButton" GroupName="EditorMode" Style="{StaticResource UiPreviewTab}"
                                  Content="{local:UiTextExtension 'Simple'}" Margin="0,0,8,0"/>
@@ -78,7 +88,7 @@
                 </Menu>
             </DockPanel>
         </Border>
-        <Grid Grid.Row="1">
+        <Grid x:Name="editorWorkspaceBody" Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/><ColumnDefinition x:Name="inspectorDividerColumn" Width="0"/>
                 <ColumnDefinition x:Name="inspectorColumn" Width="0"/>
@@ -225,5 +235,7 @@
         <GridSplitter x:Name="queueSplitter" Grid.Row="2" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="{DynamicResource UiCanvas}" ResizeBehavior="PreviousAndNext" ResizeDirection="Rows"/>
         <ContentControl x:Name="queueHost" Grid.Row="3" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
         <ContentControl x:Name="exportHost" Grid.Row="4" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <ContentControl x:Name="advancedWorkspaceHost" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </Grid>
 </Window>

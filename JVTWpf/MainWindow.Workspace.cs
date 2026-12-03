@@ -92,6 +92,7 @@ namespace JVTWpf
             workspaceModePreferencePath = Path.Combine(Path.GetDirectoryName(workspaceSettingsPath), "workspace-mode.txt");
             workspaceMode = initialMode;
             workspaceLayout = ReadModeLayout(workspaceMode, WorkspaceLayout.Load(workspaceSettingsPath).Unified);
+            InitializeAdvancedDestinations();
             simpleModeButton.Checked += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Simple);
             advancedModeButton.Checked += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Advanced);
             simpleModeView.Click += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Simple);
@@ -248,11 +249,18 @@ namespace JVTWpf
             }
             if (next == workspaceMode) { RefreshModeChoices(); return; }
             bool unified = workspaceLayout.Unified;
+            if (next == WorkspaceMode.Simple && currentDestination != WorkspaceDestination.Editor)
+            {
+                rememberedAdvancedDestination = currentDestination;
+                ShowDestination(WorkspaceDestination.Editor);
+            }
             workspaceMode = next;
             workspaceLayout = ReadModeLayout(next, unified);
             compactSourceChrome = null;
             if (unified) managerWindow?.SetCompactColumns(!workspaceLayout.DetailedQueue);
             ApplyWorkspaceGeometry();
+            if (unified && next == WorkspaceMode.Advanced && rememberedAdvancedDestination != WorkspaceDestination.Editor)
+                ShowDestination(rememberedAdvancedDestination);
         }
 
         private void RefreshModeChoices()
@@ -269,6 +277,7 @@ namespace JVTWpf
             if (managerWindow == null) CreateWorkspaceManager();
             managerWindow.DockIn(this, queueHost, exportHost, workspaceClipTools);
             managerWindow.ShowDockedSequence = ShowDockedSequence;
+            managerWindow.ShowDockedExports = () => TryShowAdvancedDestination(WorkspaceDestination.Exports);
             managerWindow.SetCompactColumns(!workspaceLayout.DetailedQueue);
             workspaceInspector.SetBinding(FrameworkElement.DataContextProperty,
                 new Binding("SelectedItem") { Source = managerWindow.dataGridClips });
@@ -297,6 +306,7 @@ namespace JVTWpf
                 return false;
             }
 
+            if (!unified) ShowDestination(WorkspaceDestination.Editor);
             ResizeWorkspaceWindow(unified);
             workspaceLayout.Unified = unified;
             if (unified) EnsureWorkspaceManager();
@@ -364,6 +374,7 @@ namespace JVTWpf
             recentRecordingsButton.Visibility = explorerSetupButton.Visibility =
                 sourceProxyButton.Visibility = simple ? Visibility.Collapsed : Visibility.Visible;
             RefreshEditorModeChrome();
+            RefreshAdvancedDestinations();
             UpdateWorkspaceMinimums();
             UpdateWorkspaceMenu();
         }

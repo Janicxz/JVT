@@ -43,6 +43,7 @@ namespace JVTWpf
         private int originalFilenameIndex;
         private bool closed;
         internal Action ShowDockedSequence { get; set; }
+        internal Func<bool> ShowDockedExports { get; set; }
         internal bool CanChangeHost { get { return !loadingMixer && sequenceWindow == null && attributesDialog == null; } }
         private Window DialogOwner { get { return dockOwner ?? this; } }
         private bool HostVisible { get { return dockOwner == null ? IsLoaded && IsVisible : dockOwner.IsVisible; } }
@@ -543,6 +544,9 @@ namespace JVTWpf
             }
         }
 
+        internal void OpenDockedExportSettings() { exportSettingsToggle.IsChecked = true; }
+        internal void OpenDockedOutputNaming() { ShowOutputNaming(); }
+
         private void ShowOutputNaming()
         {
             if (!CommitClipEdit()) return;
@@ -887,6 +891,7 @@ namespace JVTWpf
 
         private void ShowExportQueue()
         {
+            if (ShowDockedExports?.Invoke() == true) return;
             if (exportQueueWindow != null) { exportQueueWindow.Activate(); return; }
             exportQueueWindow = new ExportQueueWindow(ExportQueue.Shared) { Owner = DialogOwner };
             exportQueueWindow.Closed += (sender, args) => exportQueueWindow = null;
@@ -907,7 +912,8 @@ namespace JVTWpf
                 if (results.Count > 0)
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (HostVisible) new ExportResultsWindow(results) { Owner = DialogOwner }.Show();
+                        if (dockOwner != null && quick) presetStatus.Text = UiText.Format("{0} output(s) saved.", results.Count);
+                        else if (HostVisible) new ExportResultsWindow(results) { Owner = DialogOwner }.Show();
                     }).Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }

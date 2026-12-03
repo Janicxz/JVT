@@ -15,6 +15,12 @@ namespace JVTWpf
     internal sealed class ExportHistoryWindow : Window
     {
         private readonly ExportHistory history;
+        internal FrameworkElement TakeContentForDock()
+        {
+            var view = (FrameworkElement)Content;
+            Content = null;
+            return view;
+        }
         internal readonly DataGrid Rows;
         internal readonly TextBox Search;
         internal readonly ComboBox StateFilter;
@@ -304,6 +310,7 @@ namespace JVTWpf
 
         private void OpenExportHistory(object sender, RoutedEventArgs args)
         {
+            if (TryShowAdvancedDestination(WorkspaceDestination.Exports)) return;
             if (exportHistoryWindow != null) { exportHistoryWindow.Activate(); return; }
             exportHistoryWindow = new ExportHistoryWindow(ExportHistory.Shared) { Owner = this };
             exportHistoryWindow.Closed += (s, e) => exportHistoryWindow = null;
