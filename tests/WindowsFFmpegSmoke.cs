@@ -3262,7 +3262,7 @@ internal static class WindowsFFmpegSmoke
         }
     }
 
-    private static void TestSourceScrubbing(MainWindow main, MediaElement player, bool unified)
+    private static void TestSourceScrubbing(MainWindow main, Unosquare.FFME.MediaElement player, bool unified)
     {
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         var begin = typeof(MainWindow).GetMethod("BeginSourceScrub", members);
