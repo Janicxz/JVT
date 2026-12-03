@@ -85,10 +85,9 @@ internal static class Program
         }
 
         string root = AppContext.BaseDirectory;
-        string? lib = Directory.EnumerateFiles(root, "libvlc.dll", SearchOption.AllDirectories)
-            .FirstOrDefault(path => path.Contains("x64", StringComparison.OrdinalIgnoreCase));
-        if (lib == null) throw new FileNotFoundException("The local x64 libvlc.dll was not copied to the build.");
-        string native = Path.GetDirectoryName(lib)!;
+        string native = Path.Combine(root, "libvlc", "win-x64");
+        var lib = Path.Combine(native, "libvlc.dll");
+        if (!File.Exists(lib)) throw new FileNotFoundException("The local x64 libvlc.dll was not copied to the build.", lib);
         // Explicit path verifies this prototype doesn't need a globally installed VLC or the runner's CWD.
         var start = Stopwatch.StartNew();
         Core.Initialize(native);
