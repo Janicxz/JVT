@@ -119,6 +119,7 @@ namespace JVTWpf
             };
             unifiedLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(true, true);
             separateLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(false, true);
+            ffmpegSetupMenu.Click += (s, e) => new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot) { Owner = this }.ShowDialog();
             preferredUiLanguage = UiText.Language;
             UpdateLanguageMenu();
             englishLanguageMenu.Click += (s, e) => SelectLanguage(UiText.English);

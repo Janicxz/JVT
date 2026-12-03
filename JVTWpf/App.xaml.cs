@@ -36,7 +36,7 @@ namespace JVTWpf
             {
                 string details = UiText.Get("JVT could not initialize FFmpeg.\n\n") + ex.Message;
                 if (!checkOnly)
-                    MessageBox.Show(details, UiText.Get("FFmpeg setup"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot, details).ShowDialog();
                 Console.Error.WriteLine(details);
                 Shutdown(2);
                 return;
@@ -54,13 +54,20 @@ namespace JVTWpf
             var window = new MainWindow { InitialRecording = initialRecording, EncoderWarning = encoderWarning };
             MainWindow = window;
             window.Show();
+            if (encoderWarning != null && FFmpegSetupWindow.TakeEncoderSetupHint())
+            {
+                var guide = new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot,
+                    UiText.Get("You can close this assistant and use playback without the export tools."))
+                    { Owner = window };
+                guide.Show();
+            }
         }
     }
 
     internal static class FFmpegRuntime
     {
-        private static readonly string Root = Path.Combine(AppPaths.Root, "ffmpeg");
-        private static readonly string[] PlaybackDlls =
+        internal static readonly string InstallationRoot = Path.Combine(AppPaths.Root, "ffmpeg");
+        internal static readonly string[] PlaybackDlls =
         {
             "avcodec-58.dll", "avdevice-58.dll", "avfilter-7.dll", "avformat-58.dll",
             "avutil-56.dll", "postproc-55.dll", "swresample-3.dll", "swscale-5.dll"
@@ -68,8 +75,7 @@ namespace JVTWpf
 
         internal static string GetPlaybackDirectory()
         {
-            string separate = Path.Combine(Root, "playback");
-            string directory = Directory.Exists(separate) ? separate : Root;
+            string directory = PlaybackPath(InstallationRoot);
             foreach (string dll in PlaybackDlls)
             {
                 if (!File.Exists(Path.Combine(directory, dll)))
@@ -84,27 +90,42 @@ namespace JVTWpf
         {
             string exe = GetEncoderPath();
             string probe = Path.Combine(Path.GetDirectoryName(exe), "ffprobe.exe");
-            CheckBinary(exe, "ffmpeg");
+            CheckBinary(exe, "ffmpeg", CancellationToken.None);
             if (!File.Exists(probe)) throw new FileNotFoundException("Put ffprobe.exe beside the standalone ffmpeg.exe.");
-            CheckBinary(probe, "ffprobe");
+            CheckBinary(probe, "ffprobe", CancellationToken.None);
         }
 
-        private static void CheckBinary(string file, string program)
+        internal static string CheckBinary(string file, string program, CancellationToken token)
         {
-            var data = RecentRecordings.Run(file, "-version", 32768, CancellationToken.None);
-            if (!Encoding.UTF8.GetString(data).StartsWith(program + " version ", StringComparison.OrdinalIgnoreCase))
+            var data = RecentRecordings.Run(file, "-version", 32768, token);
+            string prefix = program + " version ";
+            string output = Encoding.UTF8.GetString(data);
+            if (!output.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Couldn't run " + program + ". Use a standalone Windows build compatible with this PC.");
+            var fields = output.Substring(prefix.Length).Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length == 0) throw new InvalidDataException("Missing version details from " + program + ".");
+            return fields[0];
+        }
+
+        internal static string PlaybackPath(string root)
+        {
+            string separate = Path.Combine(root, "playback");
+            return Directory.Exists(separate) ? separate : root;
+        }
+
+        internal static string EncoderPath(string root)
+        {
+            string preferred = Path.Combine(root, "encoder", "ffmpeg.exe");
+            if (File.Exists(preferred)) return preferred;
+            string legacy = Path.Combine(root, "ffmpeg.exe");
+            return File.Exists(legacy) ? legacy : preferred;
         }
 
         internal static string GetEncoderPath()
         {
-            string preferred = Path.Combine(Root, "encoder", "ffmpeg.exe");
-            if (File.Exists(preferred))
-                return preferred;
-            string legacy = Path.Combine(Root, "ffmpeg.exe");
-            if (File.Exists(legacy))
-                return legacy;
-            throw new FileNotFoundException("Put a standalone ffmpeg.exe in " + Path.GetDirectoryName(preferred) + ".");
+            string path = EncoderPath(InstallationRoot);
+            if (File.Exists(path)) return path;
+            throw new FileNotFoundException("Put a standalone ffmpeg.exe in " + Path.GetDirectoryName(path) + ".");
         }
     }
 }
