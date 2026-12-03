@@ -87,7 +87,7 @@ namespace JVTWpf
             {
                 string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
                 var existing = new[] { "arial.ttf", "segoeui.ttf", "tahoma.ttf" }
-                    .Select(name => Path.Combine(fonts, name)).FirstOrDefault(File.Exists);
+                    .Select(candidate => Path.Combine(fonts, candidate)).FirstOrDefault(File.Exists);
                 if (existing == null) throw new FileNotFoundException("No supported Windows font was found for the overlay.");
                 File.Copy(existing, font);
             }
