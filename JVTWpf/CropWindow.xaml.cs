@@ -66,7 +66,7 @@ namespace JVTWpf
             double ratio;
             if (!TryRatio(out ratio))
             {
-                cropStatus.Text = "Enter a ratio such as 4:3, from 1:16 to 16:1.";
+                cropStatus.Text = UiText.Get("Enter a ratio such as 4:3, from 1:16 to 16:1.");
                 cropApply.IsEnabled = false;
                 Result = null;
                 return;
@@ -96,10 +96,10 @@ namespace JVTWpf
             int w = Math.Min(imageWidth - x, Math.Max(1, (int)((long)box.Width * imageWidth / media.Width)));
             int h = Math.Min(imageHeight - y, Math.Max(1, (int)((long)box.Height * imageHeight / media.Height)));
             croppedPreview.Source = new CroppedBitmap(media.Image, new Int32Rect(x, y, w, h));
-            cropSize.Text = string.Format(CultureInfo.InvariantCulture, "Crop {0} × {1} → output {2} × {3}",
+            cropSize.Text = string.Format(CultureInfo.InvariantCulture, UiText.Get("Crop {0} × {1} → output {2} × {3}"),
                 box.Width, box.Height, output.Width, output.Height);
-            cropStatus.Text = merging ? "Re-encodes. Merged video uses the export preset's common resolution."
-                : "Re-encodes. Black edges in the output preview are padding.";
+            cropStatus.Text = merging ? UiText.Get("Re-encodes. Merged video uses the export preset's common resolution.")
+                : UiText.Get("Re-encodes. Black edges in the output preview are padding.");
         }
     }
 }

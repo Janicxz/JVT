@@ -16,6 +16,7 @@ namespace JVTWpf
         internal ExportNamingWindow(ExportNaming saved, IList<VideoClip> clips, string outputFolder)
         {
             InitializeComponent();
+            namePlaceholderHint.Text = UiText.Get("Placeholders: {source}, {index}, {date}, {time}, {label}");
             this.clips = clips;
             this.outputFolder = outputFolder;
             automaticNames.IsChecked = saved != null && saved.Enabled;
@@ -48,17 +49,17 @@ namespace JVTWpf
                 }
                 var plan = ExportPlan.Create(clips, Options, outputFolder, previewTime);
                 var names = clips.Where(clip => clip.Encode).Select(clip => Path.GetFileName(plan.Clips[clip])).ToList();
-                if (plan.Merged != null) names.Add("Merged: " + Path.GetFileName(plan.Merged));
+                if (plan.Merged != null) names.Add(UiText.Format("Merged: {0}", Path.GetFileName(plan.Merged)));
                 namePreviewList.ItemsSource = names;
-                namePreviewStatus.Text = names.Count == 0 ? "Queue a clip to preview its name."
-                    : Options.Enabled ? "Preview · Existing names get a number. Date and time use the local export time."
-                    : "Preview · Uses the queue filenames. Replacing an existing file requires approval.";
+                namePreviewStatus.Text = names.Count == 0 ? UiText.Get("Queue a clip to preview its name.")
+                    : Options.Enabled ? UiText.Get("Preview · Existing names get a number. Date and time use the local export time.")
+                    : UiText.Get("Preview · Uses the queue filenames. Replacing an existing file requires approval.");
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException ||
                 ex is InvalidDataException)
             {
                 namePreviewList.ItemsSource = null;
-                namePreviewStatus.Text = ex.Message;
+                namePreviewStatus.Text = UiText.Get(ex.Message);
             }
             saveNamingButton.IsEnabled = validSettings;
             return validSettings;

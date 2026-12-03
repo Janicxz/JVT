@@ -33,7 +33,7 @@ namespace JVTWpf
                 }
                 catch (Exception ex) when (ex is IOException || ex is InvalidDataException ||
                     ex is ArgumentException || ex is InvalidOperationException || ex is UnauthorizedAccessException)
-                { jobDetails.Text = ex.Message; }
+                { jobDetails.Text = UiText.Get(ex.Message); }
             };
             jobOutputs.Click += (sender, args) =>
             {
@@ -58,7 +58,7 @@ namespace JVTWpf
             cancelJob.IsEnabled = selected?.CanCancel == true;
             retryJob.IsEnabled = selected?.CanRetry == true;
             jobOutputs.IsEnabled = selected != null && selected.Outputs.Count > 0;
-            jobDetails.Text = selected?.Details ?? "No export selected.";
+            jobDetails.Text = UiText.Get(selected?.Details ?? "No export selected.");
             jobBar.Value = selected?.Fraction ?? 0;
         }
     }

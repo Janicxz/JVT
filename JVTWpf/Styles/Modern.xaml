@@ -1,0 +1,185 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:JVTWpf">
+    <local:UiTextConverter x:Key="TranslateText"/>
+    <SolidColorBrush x:Key="UiCanvas" Color="#EFF3F9"/>
+    <SolidColorBrush x:Key="UiSurface" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="UiSubtle" Color="#F3F6FB"/>
+    <SolidColorBrush x:Key="UiBorder" Color="#D4DDEB"/>
+    <SolidColorBrush x:Key="UiText" Color="#18243C"/>
+    <SolidColorBrush x:Key="UiMuted" Color="#4A5D7B"/>
+    <SolidColorBrush x:Key="UiAccent" Color="#3348BD"/>
+    <SolidColorBrush x:Key="UiAccentHover" Color="#293AA2"/>
+    <SolidColorBrush x:Key="UiAccentPressed" Color="#22318A"/>
+    <SolidColorBrush x:Key="UiAccentTint" Color="#E4EAFF"/>
+    <SolidColorBrush x:Key="UiHover" Color="#ECF1FF"/>
+    <SolidColorBrush x:Key="UiPressed" Color="#DDE6FA"/>
+    <SolidColorBrush x:Key="UiDisabled" Color="#65738A"/>
+    <SolidColorBrush x:Key="UiVideo" Color="#111A2B"/>
+
+    <Style x:Key="UiFocus">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Stroke="{DynamicResource UiAccent}" StrokeThickness="1.5" StrokeDashArray="1.5 2" RadiusX="5" RadiusY="5" Margin="2"
+                               SnapsToDevicePixels="True"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <ControlTemplate x:Key="UiButtonTemplate" TargetType="{x:Type ButtonBase}">
+        <Border x:Name="Chrome" Padding="{TemplateBinding Padding}"
+                BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"
+                Background="{TemplateBinding Background}" CornerRadius="5" SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RecognizesAccessKey="True" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Chrome" Property="Opacity" Value="0.62"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="UiButtonBase" TargetType="{x:Type ButtonBase}">
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+        <Setter Property="Background" Value="{DynamicResource UiSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="9,4"/>
+        <Setter Property="MinHeight" Value="24"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource UiFocus}"/>
+        <Setter Property="Template" Value="{StaticResource UiButtonTemplate}"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource UiHover}"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource UiPressed}"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource UiDisabled}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type Button}" BasedOn="{StaticResource UiButtonBase}"/>
+    <Style x:Key="UiPrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource UiButtonBase}">
+        <Setter Property="Background" Value="{DynamicResource UiAccent}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource UiAccentHover}"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource UiAccentPressed}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="White"/></Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style TargetType="{x:Type ToggleButton}" BasedOn="{StaticResource UiButtonBase}">
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource UiAccentTint}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="UiPreviewTab" TargetType="{x:Type RadioButton}" BasedOn="{StaticResource UiButtonBase}">
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="12,4"/>
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
+                <Setter Property="Background" Value="{DynamicResource UiAccentTint}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type Menu}">
+        <Setter Property="Background" Value="{DynamicResource UiSurface}"/>
+        <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+        <Setter Property="Padding" Value="4,2"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+    </Style>
+    <Style TargetType="{x:Type ComboBox}">
+        <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+        <Setter Property="Background" Value="{DynamicResource UiSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+        <Setter Property="Padding" Value="6,3"/>
+        <Setter Property="MinHeight" Value="23"/>
+    </Style>
+    <Style TargetType="{x:Type TextBox}">
+        <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+        <Setter Property="Background" Value="{DynamicResource UiSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+        <Setter Property="Padding" Value="4,2"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource UiAccent}"/>
+    </Style>
+    <Style TargetType="{x:Type ListBox}">
+        <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+        <Setter Property="Background" Value="{DynamicResource UiSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style TargetType="{x:Type DataGrid}">
+        <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+        <Setter Property="Background" Value="{DynamicResource UiSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="RowBackground" Value="{DynamicResource UiSurface}"/>
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource UiSubtle}"/>
+        <Setter Property="AlternationCount" Value="2"/>
+        <Setter Property="RowHeight" Value="29"/>
+        <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource UiBorder}"/>
+        <Setter Property="HeadersVisibility" Value="Column"/>
+        <Setter Property="UseLayoutRounding" Value="True"/>
+    </Style>
+    <Style TargetType="{x:Type DataGridRow}">
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource UiHover}"/></Trigger>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{DynamicResource UiAccentTint}"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style TargetType="{x:Type DataGridCell}">
+        <Setter Property="Padding" Value="5,1"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Style.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Background" Value="{DynamicResource UiAccentTint}"/>
+                <Setter Property="Foreground" Value="{DynamicResource UiText}"/>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource UiAccent}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style TargetType="{x:Type DataGridColumnHeader}">
+        <Setter Property="Background" Value="{DynamicResource UiSubtle}"/>
+        <Setter Property="Foreground" Value="{DynamicResource UiMuted}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="6,4"/>
+        <Setter Property="MinHeight" Value="25"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+    </Style>
+    <Style TargetType="{x:Type ProgressBar}">
+        <Setter Property="Foreground" Value="{DynamicResource UiAccent}"/>
+        <Setter Property="Background" Value="{DynamicResource UiSubtle}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource UiBorder}"/>
+    </Style>
+</ResourceDictionary>

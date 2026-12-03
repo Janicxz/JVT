@@ -100,23 +100,23 @@ namespace JVTWpf
         internal ExplorerSetupWindow()
         {
             executable = Path.Combine(AppPaths.Root, "JVTWpf.exe");
-            Title = "Windows Explorer integration";
+            Title = UiText.Get("Windows Explorer integration");
             Width = 560; Height = 260;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
             var panel = new StackPanel { Margin = new Thickness(20) };
             Content = panel;
-            panel.Children.Add(new TextBlock { Text = "Windows Explorer integration", FontSize = 20,
+            panel.Children.Add(new TextBlock { Text = UiText.Get("Windows Explorer integration"), FontSize = 20,
                 FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
-            panel.Children.Add(new TextBlock { Text = "Add Open with JVT for your Windows account. No administrator access needed. JVT will not take over your default player.",
+            panel.Children.Add(new TextBlock { Text = UiText.Get("Add Open with JVT for your Windows account. No administrator access needed. JVT will not take over your default player."),
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             status = new TextBlock { Name = "explorerState", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
             panel.Children.Add(status);
             var buttons = new WrapPanel();
             panel.Children.Add(buttons);
-            var install = AddButton(buttons, "Add / update");
-            var remove = AddButton(buttons, "Remove");
-            AddButton(buttons, "Close").IsCancel = true;
+            var install = AddButton(buttons, UiText.Get("Add / update"));
+            var remove = AddButton(buttons, UiText.Get("Remove"));
+            AddButton(buttons, UiText.Get("Close")).IsCancel = true;
             install.Click += (s, e) => Change(true);
             remove.Click += (s, e) => Change(false);
             Refresh();
@@ -129,14 +129,14 @@ namespace JVTWpf
                 using (var classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes"))
                 {
                     var path = classes == null ? null : ExplorerIntegration.RegisteredCopy(classes);
-                    status.Text = path == null ? "Not registered. On Windows 11, the verb may appear under Show more options."
+                    status.Text = path == null ? UiText.Get("Not registered. On Windows 11, the verb may appear under Show more options.")
                         : string.Equals(path, executable, StringComparison.OrdinalIgnoreCase)
-                        ? "This copy is registered. Remove the entry before deleting the portable folder."
-                        : "Another JVT copy is registered. Add / update will point Explorer to this copy.";
+                        ? UiText.Get("This copy is registered. Remove the entry before deleting the portable folder.")
+                        : UiText.Get("Another JVT copy is registered. Add / update will point Explorer to this copy.");
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
-            { status.Text = ex.Message; }
+            { status.Text = UiText.Get(ex.Message); }
         }
 
         private void Change(bool enable)
@@ -153,7 +153,7 @@ namespace JVTWpf
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                 ex is InvalidOperationException || ex is System.Security.SecurityException)
-            { status.Text = ex.Message; }
+            { status.Text = UiText.Get(ex.Message); }
         }
 
         private static Button AddButton(Panel panel, string text)

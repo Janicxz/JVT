@@ -68,15 +68,15 @@ namespace JVTWpf
         {
             try { settings.Save(settingsFile); return true; }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            { status.Text = "Couldn't save recording folders: " + ex.Message; return false; }
+            { status.Text = UiText.Get("Couldn't save recording folders: ") + ex.Message; return false; }
         }
 
         private void AddFolder(object sender, RoutedEventArgs e)
         {
-            if (settings.Paths.Count >= 20) { status.Text = "Remove a folder before adding another (maximum 20)."; return; }
+            if (settings.Paths.Count >= 20) { status.Text = UiText.Get("Remove a folder before adding another (maximum 20)."); return; }
             using (var dialog = new System.Windows.Forms.FolderBrowserDialog
             {
-                Description = "Pick a recording folder such as your OBS, NVIDIA, Steam, or Videos folder.",
+                Description = UiText.Get("Pick a recording folder such as your OBS, NVIDIA, Steam, or Videos folder."),
                 ShowNewFolderButton = false
             })
             {
@@ -165,7 +165,7 @@ namespace JVTWpf
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
             {
-                await Dispatcher.InvokeAsync(() => { if (!closed) status.Text = "Couldn't refresh recordings: " + ex.Message; }).Task.ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => { if (!closed) status.Text = UiText.Get("Couldn't refresh recordings: ") + ex.Message; }).Task.ConfigureAwait(false);
             }
             finally
             {
@@ -195,9 +195,9 @@ namespace JVTWpf
                 recordingList.SelectedItem = selected == null ? items.FirstOrDefault()
                     : items.FirstOrDefault(item => item.Path == selected.Path) ?? items.FirstOrDefault();
             }
-            status.Text = settings.Paths.Count == 0 ? "Add a recording folder to get started."
-                : items.Count == 0 ? "No finished recordings found. Files still being written are hidden."
-                : items.Count + " finished recording(s) · newest first";
+            status.Text = settings.Paths.Count == 0 ? UiText.Get("Add a recording folder to get started.")
+                : items.Count == 0 ? UiText.Get("No finished recordings found. Files still being written are hidden.")
+                : UiText.Format("{0} finished recording(s) · newest first", items.Count);
         }
 
         private void RowLoaded(object sender, RoutedEventArgs e) { LoadRow(((FrameworkElement)sender).DataContext as RecordingItem); }
@@ -231,7 +231,7 @@ namespace JVTWpf
         {
             var item = recordingList.SelectedItem as RecordingItem;
             if (item == null) return;
-            if (!RecentRecordings.Ready(item.Path)) { status.Text = "That recording is no longer ready to open."; Refresh(); return; }
+            if (!RecentRecordings.Ready(item.Path)) { status.Text = UiText.Get("That recording is no longer ready to open."); Refresh(); return; }
             open(item.Path);
         }
 
@@ -242,11 +242,11 @@ namespace JVTWpf
             try
             {
                 await queue(item.Path).ConfigureAwait(false);
-                await Dispatcher.InvokeAsync(() => { if (!closed) status.Text = "Queued " + item.Name + "."; }).Task.ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => { if (!closed) status.Text = UiText.Format("Queued {0}.", item.Name); }).Task.ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                await Dispatcher.InvokeAsync(() => { if (!closed) status.Text = ex.Message; }).Task.ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => { if (!closed) status.Text = UiText.Get(ex.Message); }).Task.ConfigureAwait(false);
             }
         }
 

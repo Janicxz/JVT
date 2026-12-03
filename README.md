@@ -1,5 +1,7 @@
 # JVT
 
+[Suomenkielinen pikaopas](README.fi.md)
+
 JVT is a Windows desktop tool for turning longer recordings into short MP4 clips. Drop in a recording, mark the moments you want to keep, and export them individually or combine them into one video. For uploads with a size limit, JVT can verify that the finished file fits before saving it.
 
 ## Get started
@@ -12,6 +14,10 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 **Max size (MiB)** applies to each output, including the merged video. Use `0` for no cap. If an export is too large, JVT retries at a lower bitrate. If it still cannot fit, JVT reports the failure and leaves any existing copy of that output intact.
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
+
+## Interface language
+
+Choose **View → Language → English** or **Suomi**. JVT saves the setting and applies it the next time it opens. English is the default. Changing the interface language does not rename presets, clips, source files, or outputs.
 
 ## Workspace layout
 

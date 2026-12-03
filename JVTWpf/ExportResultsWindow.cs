@@ -17,7 +17,7 @@ namespace JVTWpf
 
         public ExportResultsWindow(IList<ExportResult> results)
         {
-            Title = "Export results";
+            Title = UiText.Get("Export results");
             Width = 620;
             Height = 355;
             MinWidth = 390;
@@ -27,7 +27,7 @@ namespace JVTWpf
 
             var body = new DockPanel { Margin = new Thickness(18), LastChildFill = true };
             Content = body;
-            var heading = new TextBlock { Text = "Completed exports", FontSize = 19, Margin = new Thickness(0, 0, 0, 10) };
+            var heading = new TextBlock { Text = UiText.Get("Completed exports"), FontSize = 19, Margin = new Thickness(0, 0, 0, 10) };
             DockPanel.SetDock(heading, Dock.Top);
             body.Children.Add(heading);
             var footer = new StackPanel();
@@ -39,9 +39,9 @@ namespace JVTWpf
             footer.Children.Add(path);
             var buttons = new WrapPanel();
             footer.Children.Add(buttons);
-            CopyPath = AddButton(buttons, "Copy output path");
-            var open = AddButton(buttons, "Open output folder");
-            var close = AddButton(buttons, "Close");
+            CopyPath = AddButton(buttons, UiText.Get("Copy output path"));
+            var open = AddButton(buttons, UiText.Get("Open output folder"));
+            var close = AddButton(buttons, UiText.Get("Close"));
             close.IsCancel = true;
             close.Click += (sender, args) => Close();
             status = new TextBlock { Margin = new Thickness(0, 7, 0, 0), TextWrapping = TextWrapping.Wrap, MinHeight = 24 };
@@ -60,15 +60,15 @@ namespace JVTWpf
             {
                 var selected = Outputs.SelectedItem as ExportResult;
                 if (selected == null) return;
-                try { Clipboard.SetDataObject(selected.Path, true); status.Text = "Path copied."; }
-                catch (ExternalException) { status.Text = "Clipboard is busy. Try again or copy from the path field."; }
+                try { Clipboard.SetDataObject(selected.Path, true); status.Text = UiText.Get("Path copied."); }
+                catch (ExternalException) { status.Text = UiText.Get("Clipboard is busy. Try again or copy from the path field."); }
             };
             open.Click += (sender, args) =>
             {
                 var selected = Outputs.SelectedItem as ExportResult;
                 if (selected == null) return;
                 try { Process.Start(new ProcessStartInfo { FileName = Path.GetDirectoryName(selected.Path), UseShellExecute = true }); }
-                catch (System.ComponentModel.Win32Exception ex) { status.Text = ex.Message; }
+                catch (System.ComponentModel.Win32Exception ex) { status.Text = UiText.Get(ex.Message); }
             };
             Outputs.SelectedIndex = 0;
         }

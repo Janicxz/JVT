@@ -63,7 +63,7 @@ namespace JVTWpf
             timelineSurface.ViewStart = timelineSurface.ViewEnd = timelineSurface.PlayTicks = 0;
             timelineSurface.InvalidateVisual();
             RefreshTimelineControls();
-            timelineStatus.Text = "Open a recording to see thumbnails and its waveform.";
+            timelineStatus.Text = UiText.Get("Open a recording to see thumbnails and its waveform.");
         }
 
         private void ReadVisualTimelineSource()
@@ -126,7 +126,7 @@ namespace JVTWpf
             timelineSurface.InvalidateVisual();
             RefreshTimelineControls();
             if (string.IsNullOrEmpty(timelinePath) || end <= start) return;
-            timelineStatus.Text = "Loading timeline preview…";
+            timelineStatus.Text = UiText.Get("Loading timeline preview…");
             timelineDelay.Start();
         }
 
@@ -161,12 +161,12 @@ namespace JVTWpf
                     timelineSurface.InvalidateVisual();
                     bool thumbnails = preview.Frames.Any(frame => frame != null);
                     bool measured = preview.Peaks.Any(peak => peak >= 0);
-                    timelineStatus.Text = !thumbnails && !measured ? "No preview samples could be decoded."
-                        : !audio ? "No audio stream · click or drag to seek"
-                        : !measured ? "No audio samples decoded · click or drag to seek"
-                        : preview.Peaks.All(peak => peak <= 0) ? "Silent waveform · click or drag to seek"
-                        : end - start > TimeSpan.FromSeconds(24).Ticks ? "Sampled waveform · zoom in for detail"
-                        : "Click or drag to seek · green = cut range";
+                    timelineStatus.Text = !thumbnails && !measured ? UiText.Get("No preview samples could be decoded.")
+                        : !audio ? UiText.Get("No audio stream · click or drag to seek")
+                        : !measured ? UiText.Get("No audio samples decoded · click or drag to seek")
+                        : preview.Peaks.All(peak => peak <= 0) ? UiText.Get("Silent waveform · click or drag to seek")
+                        : end - start > TimeSpan.FromSeconds(24).Ticks ? UiText.Get("Sampled waveform · zoom in for detail")
+                        : UiText.Get("Click or drag to seek · green = cut range");
                 }).Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
@@ -176,7 +176,7 @@ namespace JVTWpf
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (ReferenceEquals(timelineRequest, request) && !closing)
-                        timelineStatus.Text = "Couldn't load timeline: " + ex.Message;
+                        timelineStatus.Text = UiText.Get("Couldn't load timeline: ") + ex.Message;
                 }).Task.ConfigureAwait(false);
             }
             finally

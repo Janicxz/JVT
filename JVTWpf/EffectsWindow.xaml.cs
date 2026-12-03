@@ -45,7 +45,7 @@ namespace JVTWpf
         {
             double value;
             if (double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)) return value;
-            throw new InvalidDataException("Enter times and speed as numbers, using a decimal point.");
+            throw new InvalidDataException(UiText.Get("Enter times and speed as numbers, using a decimal point."));
         }
 
         private void Refresh()
@@ -60,25 +60,25 @@ namespace JVTWpf
                     fx.TextStart = Read(fxStart);
                     fx.TextEnd = Read(fxEnd);
                     int size;
-                    if (!int.TryParse(fxSize.Text, out size)) throw new InvalidDataException("Enter a whole number for text size.");
+                    if (!int.TryParse(fxSize.Text, out size)) throw new InvalidDataException(UiText.Get("Enter a whole number for text size."));
                     fx.SizePercent = size;
                 }
                 fx.Validate();
-                if (seconds <= 0) throw new InvalidDataException("Trim the clip to a positive length first.");
+                if (seconds <= 0) throw new InvalidDataException(UiText.Get("Trim the clip to a positive length first."));
                 double output = seconds / fx.Speed;
                 if (fx.HasText && fx.TextStart >= output)
-                    throw new InvalidDataException("Start the overlay before the end of the output clip.");
+                    throw new InvalidDataException(UiText.Get("Start the overlay before the end of the output clip."));
                 Result = fx;
                 fxPreviewTime.Maximum = output;
                 fxApply.IsEnabled = true;
-                fxStatus.Text = fx.IsIdentity ? "No effects applied." : "Effects re-encode. Overlapping fades shorten to fit.";
+                fxStatus.Text = fx.IsIdentity ? UiText.Get("No effects applied.") : UiText.Get("Effects re-encode. Overlapping fades shorten to fit.");
                 Draw();
             }
             catch (InvalidDataException ex)
             {
                 Result = null;
                 fxApply.IsEnabled = false;
-                fxStatus.Text = ex.Message;
+                fxStatus.Text = UiText.Get(ex.Message);
                 Draw();
             }
         }
@@ -95,7 +95,7 @@ namespace JVTWpf
             VideoEffects.FitFades(ref fadeIn, ref fadeOut, end);
             fxImage.Opacity = Math.Max(0, Math.Min(1, Math.Min(fadeIn > 0 ? t / fadeIn : 1,
                 fadeOut > 0 ? (end - t) / fadeOut : 1)));
-            fxPreviewLabel.Text = "Still preview · " + VideoEffects.N(t) + " / " + VideoEffects.N(end) + " s";
+            fxPreviewLabel.Text = UiText.Get("Still preview · ") + VideoEffects.N(t) + " / " + VideoEffects.N(end) + " s";
             if (!fx.HasText || t < fx.TextStart || t > fx.TextEnd) return;
             fxOverlay.Visibility = Visibility.Visible;
             fxOverlay.Text = fx.Text;
