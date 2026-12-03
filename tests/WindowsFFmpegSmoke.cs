@@ -1327,10 +1327,10 @@ internal static class WindowsFFmpegSmoke
             for (int i = 0; i < seed.Length; i++)
             {
                 string id = (i == 0 ? firstOld : Guid.NewGuid()).ToString();
-                seed[i] = "{"Id":"" + id + "","JobId":"" + id +
-                    "","CreatedUtc":"/Date(1577836800000)/","State":"Failed","SourceCount":1,"Bytes":0}";
+                seed[i] = ("{'Id':'" + id + "','JobId':'" + id +
+                    "','CreatedUtc':'/Date(1577836800000)/','State':'Failed','SourceCount':1,'Bytes':0}").Replace((char)39, (char)34);
             }
-            File.WriteAllText(path, "{"Version":1,"Entries":[" + string.Join(",", seed) + "]}");
+            File.WriteAllText(path, "{'Version':1,'Entries':[".Replace((char)39, (char)34) + string.Join(",", seed) + "]}");
             record.Invoke(isolated, new object[] { partialJob });
             var reopened = Activator.CreateInstance(historyType, internalInstance, null, new object[] { path }, null);
             var persisted = (IList)read.Invoke(reopened, new object[0]);
@@ -1346,7 +1346,7 @@ internal static class WindowsFFmpegSmoke
 
             // Unknown versions are not overwritten.
             string futurePath = Path.Combine(testPath, "future.json");
-            const string future = "{"Version":99,"Entries":[]}";
+            string future = "{'Version':99,'Entries':[]}".Replace((char)39, (char)34);
             File.WriteAllText(futurePath, future);
             var futureHistory = Activator.CreateInstance(historyType, internalInstance, null, new object[] { futurePath }, null);
             record.Invoke(futureHistory, new object[] { partialJob });
