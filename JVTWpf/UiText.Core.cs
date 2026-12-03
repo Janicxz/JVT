@@ -329,6 +329,44 @@ namespace JVTWpf
             target["Move the source playhead inside the selected clip to split."] = "Siirrä toistokohta valitun leikkeen sisälle, jotta voit jakaa sen.";
             target["Could not edit this clip: {0}"] = "Leikkeen muokkaaminen ei onnistunut: {0}";
             target["Keep"] = "Säilytä";
+            target["Change clip loudness"] = "Muuta leikkeen äänekkyyttä";
+            target["Invalid saved loudness settings."] = "Tallennetut äänekkyysasetukset eivät kelpaa.";
+            target["Use a target from −30 to −10 LUFS and a ceiling from −9 to −1 dBTP."] = "Anna tavoite väliltä −30…−10 LUFS ja huippuraja väliltä −9…−1 dBTP.";
+            target["Audio or the clip range changed. Re-analyze loudness or clear its saved adjustment."] = "Ääni tai leikkausväli muuttui. Analysoi äänekkyys uudelleen tai poista tallennettu säätö.";
+            target["No enabled audio."] = "Ei käytössä olevaa ääntä.";
+            target["Too short for integrated loudness (minimum 0.4 s)."] = "Liian lyhyt äänekkyyden mittaamiseen (vähintään 0,4 s).";
+            target["Analyze at most 16 enabled output tracks."] = "Analysoi enintään 16 käytössä olevaa vientiraitaa.";
+            target["Output mix"] = "Vientimiksaus";
+            target["Output track {0}"] = "Vientiraita {0}";
+            target["Silent, gated out, or too little usable audio."] = "Äänetön, mittauskynnyksen alla tai liian vähän mitattavaa ääntä.";
+            target["Peak ceiling limits gain."] = "Huippuraja rajoittaa vahvistusta.";
+            target["Ready"] = "Valmis";
+            target["The recording changed during analysis. Try again."] = "Tallenne muuttui analyysin aikana. Yritä uudelleen.";
+            target["Loudness analysis timed out."] = "Äänekkyysanalyysi aikakatkaistiin.";
+            target["FFmpeg could not measure this audio."] = "FFmpeg ei voinut mitata äänekkyyttä.";
+            target["Analyze loudness"] = "Analysoi äänekkyys";
+            target["Analyze loudness…"] = "Analysoi äänekkyys…";
+            target["Analyze queue loudness…"] = "Analysoi jonon äänekkyys…";
+            target["Measure the audio that will be exported from {0} selected clip(s)."] = "Mittaa vietävä ääni valituista leikkeistä ({0} kpl).";
+            target["Target (LUFS)"] = "Tavoite (LUFS)";
+            target["Ceiling (dBTP)"] = "Huippuraja (dBTP)";
+            target["Analyze"] = "Analysoi";
+            target["Apply gain"] = "Käytä vahvistusta";
+            target["Clear gain"] = "Poista vahvistus";
+            target["The gain is limited by the true peak, with 1.5 dB of AAC headroom. It may fall short of the target."] = "Huippuraja rajoittaa vahvistusta, ja AAC-koodaukselle jätetään 1,5 dB varaa. Tavoite ei aina täyty.";
+            target["Clip"] = "Leike";
+            target["Track"] = "Raita";
+            target["Integrated LUFS"] = "Kokonaisäänekkyys (LUFS)";
+            target["True peak (dBTP)"] = "Todellinen huippu (dBTP)";
+            target["Gain (dB)"] = "Vahvistus (dB)";
+            target["Measuring selected audio…"] = "Mitataan valittua ääntä…";
+            target["Review the measured values. Applying gain requires re-encoding on export."] = "Tarkista mitatut arvot. Vahvistuksen käyttö edellyttää äänen uudelleenkoodausta viennissä.";
+            target["No new adjustment is available. The saved gain was not changed."] = "Uutta säätöä ei voitu määrittää. Tallennettu vahvistus säilyi ennallaan.";
+            target["Analysis canceled. No settings were changed."] = "Analyysi peruutettiin. Asetuksia ei muutettu.";
+            target["Apply the mixer to save the mix and loudness adjustment together."] = "Ota miksaus käyttöön, jotta miksaus ja äänekkyyssäätö tallentuvat yhdessä.";
+            target["Loudness adjustments saved. Audio will be re-encoded."] = "Äänekkyyssäädöt tallennettu. Ääni koodataan uudelleen viennissä.";
+            target["loudness normalization requires encoding"] = "äänekkyyden tasaus edellyttää uudelleenkoodausta";
+            target["Encoded audio exceeded the true-peak ceiling or could not be measured. No file was published."] = "Koodattu ääni ylitti huippurajan tai sitä ei voitu mitata. Tiedostoa ei julkaistu.";
         }
     }
 }

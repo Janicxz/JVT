@@ -178,6 +178,21 @@ namespace JVTWpf
             }
         }
 
+        internal void ApplyMixAndLoudness(AudioMix nextMix, ClipLoudness nextLoudness)
+        {
+            nextMix?.Validate();
+            nextLoudness?.Validate();
+            var oldMix = customAudio;
+            var oldLoudness = loudness;
+            Action<AudioMix, ClipLoudness> set = (mix, gain) =>
+            {
+                customAudio = mix;
+                SetLoudness(gain);
+            };
+            set(nextMix, nextLoudness);
+            History?.Record("Change clip loudness", () => set(oldMix, oldLoudness), () => set(nextMix, nextLoudness));
+        }
+
         public string AudioMixSummary
         {
             get { return customAudio == null ? "Legacy" : customAudio.Separate ? "Separate" : "Mixed"; }
@@ -216,6 +231,23 @@ namespace JVTWpf
         }
 
         public string EffectsSummary { get { return effects == null ? "" : "Effects"; } }
+
+        private ClipLoudness loudness;
+        internal ClipLoudness Loudness
+        {
+            get { return loudness; }
+            set
+            {
+                value?.Validate();
+                EditSetting(loudness, value, "Change clip loudness", SetLoudness);
+            }
+        }
+
+        internal void SetLoudness(ClipLoudness value)
+        {
+            loudness = value;
+            NotifyPropertyChanged(nameof(AudioMixSummary));
+        }
 
         internal ClipEditHistory History { get; set; }
 

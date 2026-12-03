@@ -96,6 +96,8 @@ namespace JVTWpf
             animationClipButton.Click += async (sender, args) => await ShowAnimationAsync();
             cropClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(false);
             effectsClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(true);
+            loudnessButton.Click += (sender, args) => ShowLoudness(false);
+            loudnessQueueButton.Click += (sender, args) => ShowLoudness(true);
             audioMixerButton.Click += async (sender, args) => await ShowAudioMixerAsync();
             dataGridClips.SelectionChanged += (sender, args) => RefreshAudioMixerButton();
             Closed += (sender, args) =>
@@ -342,6 +344,7 @@ namespace JVTWpf
         {
             audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count == 1 && dataGridClips.SelectedItem is VideoClip;
             cropClipButton.IsEnabled = effectsClipButton.IsEnabled = animationClipButton.IsEnabled = audioMixerButton.IsEnabled;
+            loudnessButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count > 0;
         }
 
         private async Task ShowAnimationAsync()
@@ -449,6 +452,26 @@ namespace JVTWpf
             }
         }
 
+        private void ShowLoudness(bool queue)
+        {
+            if (loadingMixer || !CommitClipEdit()) return;
+            var selected = new HashSet<VideoClip>(dataGridClips.SelectedItems.OfType<VideoClip>());
+            var clips = queue ? videoClips.Where(c => c.Encode || c.Merge).ToArray()
+                : videoClips.Where(selected.Contains).ToArray();
+            if (clips.Length == 0) { presetStatus.Text = UiText.Get("Add a clip and select it for export or merge."); return; }
+            PauseForMixer?.Invoke();
+            var dialog = new LoudnessWindow(clips) { Owner = DialogOwner };
+            if (dialog.ShowDialog() != true || dialog.Changes == null) return;
+            var changes = dialog.Changes.Where(entry => videoClips.Contains(entry.Key)).ToArray();
+            if (changes.Length == 0) return;
+            var before = changes.Select(c => c.Key.Loudness).ToArray();
+            Action apply = () => { foreach (var entry in changes) entry.Key.SetLoudness(entry.Value); };
+            Action undo = () => { for (int i = 0; i < changes.Length; i++) changes[i].Key.SetLoudness(before[i]); };
+            apply();
+            editHistory?.Record("Change clip loudness", undo, apply);
+            presetStatus.Text = UiText.Get("Loudness adjustments saved. Audio will be re-encoded.");
+        }
+
         private async Task ShowAudioMixerAsync()
         {
             if (loadingMixer || !CommitClipEdit()) return;
@@ -470,7 +493,8 @@ namespace JVTWpf
                     presetStatus.Text = "";
                     var mixer = new AudioMixerWindow(snapshot, streams) { Owner = DialogOwner };
                     if (mixer.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
-                    clip.CustomAudio = mixer.Result;
+                    if (mixer.LoudnessChanged) clip.ApplyMixAndLoudness(mixer.Result, mixer.LoudnessResult);
+                    else clip.CustomAudio = mixer.Result;
                     presetStatus.Text = clip.CustomAudio == null ? UiText.Get("Legacy audio settings restored.") : UiText.Get("Audio mix applied to the selected clip.");
                 }).Task.ConfigureAwait(false);
             }

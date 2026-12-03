@@ -1,4 +1,4 @@
-<Window x:Class="JVTWpf.AudioMixerWindow"
+﻿<Window x:Class="JVTWpf.AudioMixerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:JVTWpf"
@@ -46,6 +46,7 @@
         </WrapPanel>
         <TextBlock Grid.Row="4" x:Name="mixStatus" Foreground="{DynamicResource UiMuted}" TextWrapping="Wrap" MinHeight="35"/>
         <DockPanel Grid.Row="5" Margin="0,10,0,0" LastChildFill="False">
+            <Button x:Name="mixLoudness" Content="{local:UiTextExtension 'Analyze loudness…'}" Padding="10,4" Margin="0,0,8,0"/>
             <Button x:Name="mixPreview" Content="{local:UiTextExtension 'Preview audio'}" Padding="12,4" Margin="0,0,8,0"/>
             <Button x:Name="mixStop" Content="{local:UiTextExtension 'Stop'}" Padding="9,4" IsEnabled="False"/>
             <Button x:Name="mixApply" Style="{StaticResource UiPrimaryButton}" Content="{local:UiTextExtension 'Apply to clip'}" DockPanel.Dock="Right" IsDefault="True" Padding="12,4"/>

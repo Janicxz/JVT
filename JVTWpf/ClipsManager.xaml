@@ -74,12 +74,14 @@
                     <WrapPanel x:Name="clipTools">
                     <Button x:Name="audioMixerButton" Content="{local:UiTextExtension 'Audio mixer…'}" Padding="10,3" Margin="0,0,8,0"
                             IsEnabled="False" ToolTip="{local:UiTextExtension &quot;Mix the selected clip's audio tracks.&quot;}"/>
+                    <Button x:Name="loudnessButton" Content="{local:UiTextExtension 'Analyze loudness…'}" Padding="10,3" Margin="0,0,8,2"/>
                     <Button x:Name="cropClipButton" Content="{local:UiTextExtension 'Crop…'}" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     <Button x:Name="effectsClipButton" Content="{local:UiTextExtension 'Effects…'}" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     <Button x:Name="animationClipButton" Content="{local:UiTextExtension 'GIF / WebP…'}" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     </WrapPanel>
                     <Button x:Name="sequencePreviewButton" Content="{local:UiTextExtension 'Sequence preview…'}" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="outputNamingButton" Content="{local:UiTextExtension 'Output names…'}" Padding="10,3" Margin="0,0,8,0"/>
+                    <Button x:Name="loudnessQueueButton" Content="{local:UiTextExtension 'Analyze queue loudness…'}" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="exportQueueButton" Content="{local:UiTextExtension 'Export queue…'}" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="buttonClearClips" Content="{local:UiTextExtension 'Clear clips'}" Padding="10,3"/>
                 </WrapPanel>

@@ -43,6 +43,8 @@ namespace JVTWpf
         {
             var result = CloneSettings(clip);
             result.SetRange(from, to, from == clip.Start ? clip.thumbnail : null);
+            // Loudness was measured for the original range, not this fragment.
+            result.SetLoudness(null);
             if (result.Effects != null) Retime(result.Effects, clip, from, to);
             GiveName(clip, result, names);
             return result;

@@ -157,7 +157,7 @@ namespace JVTWpf
             var merge = videoClips.Where(clip => clip.Merge).ToList();
             var graphs = new Dictionary<VideoClip, AudioGraph>();
             var sourcesByFile = new Dictionary<string, AudioStream[]>(StringComparer.OrdinalIgnoreCase);
-            foreach (var clip in videoClips.Where(item => (item.Encode || item.Merge) && item.CustomAudio != null))
+            foreach (var clip in videoClips.Where(item => (item.Encode || item.Merge) && (item.CustomAudio != null || item.Loudness != null)))
             {
                 AudioStream[] streams;
                 if (!sourcesByFile.TryGetValue(clip.filePath, out streams))
@@ -166,7 +166,8 @@ namespace JVTWpf
                     sourcesByFile.Add(clip.filePath, streams);
                 }
                 var mix = clip.CustomAudio;
-                var graph = AudioGraph.Create(mix.Active(streams), mix.Separate, mix.LimitPeaks);
+                var graph = clip.Loudness == null ? AudioGraph.Create(mix.Active(streams), mix.Separate, mix.LimitPeaks)
+                    : ClipLoudness.ExportGraph(clip, streams);
                 if (clip.Merge && graph.Outputs > 1)
                     throw new InvalidDataException(clip.OutputName +
                         ": merged videos need one audio track. Choose Mix in Audio mixer, or turn off Merge for this clip.");
@@ -208,7 +209,7 @@ namespace JVTWpf
                 effects?.Validate();
                 double sourceSeconds = (clip.End - clip.Start).TotalSeconds;
                 string effectAudio = effects?.AudioFilter(sourceSeconds);
-                if (graph != null && effectAudio != null) graph = graph.WithFilter(effectAudio);
+                if (graph != null && effectAudio != null && clip.Loudness == null) graph = graph.WithFilter(effectAudio);
                 string geometry = clip.Crop?.Geometry() ?? scale;
                 string titleFile = effects?.HasText == true
                     ? VideoEffects.CreateTextAsset(staging, stageIndex, effects.Text) : null;
@@ -253,8 +254,15 @@ namespace JVTWpf
                             "{0}{1}{2}{3} -r {4} {5} -t {6:c} -y \"{7}\"",
                             input, codec, videoFilter, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary),
                             titleFile == null ? null : staging);
+                        if (audio != 0 && clip.Loudness != null)
+                            ClipLoudness.ValidateEncodedPeak(temporary, audioTracks, clip.Loudness.Ceiling, Cancellation);
                     }, Cancellation));
-                if (clip.Encode) Publish(results, rendered);
+                if (clip.Encode)
+                {
+                    if (clip.Loudness != null && !rendered.Mode.Contains(UiText.Get("loudness normalization requires encoding")))
+                        rendered.WithMode(rendered.Mode + " · " + UiText.Get("loudness normalization requires encoding"));
+                    Publish(results, rendered);
+                }
                 FinishStage();
             }
             if (merge.Count > 0)

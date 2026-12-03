@@ -65,3 +65,9 @@ Samankokoiset tiedostot ovat vain kopioehdokkaita. **Tarkista kaksoiskappaleet**
 ## Leikkeiden ominaisuuksien kopiointi
 
 Valitse yksi leike ja valitse pikavalikosta **Kopioi ominaisuudet**. Valitse kohdeleikkeet Ctrl- tai Shift-näppäimellä ja avaa **Ominaisuudet…**. Voit valita, mitkä ominaisuudet kopioidaan, tai tallentaa nimettyjä tehoste-esiasetuksia. Yksi kumoaminen palauttaa kaikkien kohdeleikkeiden asetukset.
+
+## Leikkeiden äänekkyyden tasaus
+
+Avaa **Analysoi äänekkyys…** leikkeen tiedoista tai äänimikseristä. **Analysoi jonon äänekkyys…** mittaa kaikki vietäviksi tai yhdistettäviksi merkityt leikkeet. Valitse tavoite (−30…−10 LUFS) ja huippuraja (−9…−1 dBTP). Tarkista mittaukset ja ehdotettu vahvistus ennen hyväksymistä. Analyysin voi peruuttaa ja vahvistuksen kumota tai poistaa.
+
+JVT mittaa vietävän miksauksen leikkausväliltä häivytysten ja nopeuden muutoksen jälkeen. Se jättää AAC-koodaukselle 1,5 dB varaa ja tarkistaa koodatun leikkeen ennen julkaisua. Hiljaisesta tai alle 0,4 sekunnin leikkeestä ei välttämättä saada tulosta. Vahvistus ei muuta lähdetiedostoa, mutta edellyttää uudelleenkoodausta. Analysoi uudelleen, jos tallenne, leikkausväli tai ääniasetukset muuttuvat.
