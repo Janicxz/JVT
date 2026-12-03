@@ -115,6 +115,7 @@ internal static class WindowsFFmpegSmoke
             TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
             TestRecentRecordings(dir, sample);
+            TestLocalMediaLibrary(sample);
             app.Shutdown();
             return 0;
         }
@@ -1397,6 +1398,155 @@ internal static class WindowsFFmpegSmoke
             Directory.Delete(testPath, true);
         }
         Console.WriteLine("Export history verified: terminal partial/retry records, Unicode clipboard, filters, missing files, retention and metadata-only removal.");
+    }
+
+    private static void TestLocalMediaLibrary(string sample)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags publicProp = BindingFlags.Instance | BindingFlags.Public;
+        var assembly = typeof(VideoClip).Assembly;
+        var type = assembly.GetType("JVTWpf.MediaLibrary", true);
+        var itemType = assembly.GetType("JVTWpf.LibraryItem", true);
+        var pathOf = itemType.GetProperty("Path", publicProp);
+        var kind = itemType.GetProperty("DuplicateKind", publicProp);
+        var flag = itemType.GetProperty("Favorite", publicProp);
+        var tags = itemType.GetProperty("Tags", publicProp);
+        var duration = itemType.GetProperty("DurationTicks", publicProp);
+        var scan = type.GetMethod("Scan", hidden);
+        var list = type.GetField("Items", hidden);
+        var verify = type.GetMethod("VerifyDuplicates", hidden);
+        var folders = type.GetField("Folders", hidden);
+        var token = System.Threading.CancellationToken.None;
+        string root = Path.Combine(Path.GetTempPath(), "JVT catalog " + Guid.NewGuid().ToString("N"));
+        string captures = Path.Combine(root, "Selected recordings");
+        string offLimits = Path.Combine(root, "Not selected");
+        string large = Path.Combine(root, "Large");
+        Directory.CreateDirectory(captures);
+        Directory.CreateDirectory(offLimits);
+        Directory.CreateDirectory(large);
+        Window window = null;
+        try
+        {
+            string first = Path.Combine(captures, "library-smoke ranked yö.mp4");
+            string identical = Path.Combine(captures, "library-smoke identical.mp4");
+            string falseCandidate = Path.Combine(captures, "library-smoke same size.mp4");
+            string outside = Path.Combine(offLimits, "not-opted-in.mp4");
+            foreach (var output in new[] { first, identical, falseCandidate, outside })
+            {
+                File.Copy(sample, output);
+                File.SetLastWriteTimeUtc(output, DateTime.UtcNow.AddMinutes(-2));
+            }
+            using (var stream = new FileStream(falseCandidate, FileMode.Open, FileAccess.ReadWrite))
+            {
+                stream.Seek(-1, SeekOrigin.End);
+                int last = stream.ReadByte();
+                stream.Seek(-1, SeekOrigin.End);
+                stream.WriteByte((byte)(last ^ 1));
+            }
+            File.SetLastWriteTimeUtc(falseCandidate, DateTime.UtcNow.AddMinutes(-2));
+            var index = Activator.CreateInstance(type, true);
+            ((IList)folders.GetValue(index)).Add(captures);
+            scan.Invoke(index, new object[] { new string[0], token });
+            var items = (IList)list.GetValue(index);
+            if (items.Count != 3) throw new Exception("Opt-in indexing did not respect the selected folder.");
+            var edited = FindLibraryItem(items, pathOf, first);
+            var candidate = FindLibraryItem(items, pathOf, falseCandidate);
+            if ((int)kind.GetValue(edited, null) != 1 || (int)kind.GetValue(candidate, null) != 1)
+                throw new Exception("Same-size files must start as possible duplicate candidates only.");
+            verify.Invoke(index, new object[] { token });
+            if ((int)kind.GetValue(edited, null) != 2 || (int)kind.GetValue(candidate, null) != 1 ||
+                (int)kind.GetValue(FindLibraryItem(items, pathOf, identical), null) != 2)
+                throw new Exception("Full hashing confused a same-size mismatch with byte-identical copies.");
+            flag.SetValue(edited, true, null);
+            tags.SetValue(edited, "Ranked, Boss fight", null);
+            duration.SetValue(edited, TimeSpan.FromSeconds(3).Ticks, null);
+
+            string config = Path.Combine(root, "index.json");
+            var save = type.GetMethod("Save", hidden);
+            var load = type.GetMethod("Load", BindingFlags.Static | BindingFlags.NonPublic);
+            save.Invoke(index, new object[] { config });
+            var reloaded = load.Invoke(null, new object[] { config });
+            scan.Invoke(reloaded, new object[] { new[] { identical }, token });
+            edited = FindLibraryItem((IList)list.GetValue(reloaded), pathOf, first);
+            if (!(bool)flag.GetValue(edited, null) || (string)tags.GetValue(edited, null) != "Ranked, Boss fight" ||
+                (long)duration.GetValue(edited, null) != TimeSpan.FromSeconds(3).Ticks)
+                throw new Exception("A fresh scan did not reuse saved tags, favorites and valid cached duration.");
+
+            // Relink an actual move inside a chosen folder; the new path already exists in the index.
+            string moved = Path.Combine(captures, "library-smoke moved yö.mp4");
+            File.Move(first, moved);
+            scan.Invoke(reloaded, new object[] { new string[0], token });
+            edited = FindLibraryItem((IList)list.GetValue(reloaded), pathOf, first);
+            if (!(bool)itemType.GetProperty("Missing").GetValue(edited, null))
+                throw new Exception("A tagged identity did not remain relinkable after its source moved.");
+            var relink = type.GetMethod("Relink", hidden);
+            if (relink.Invoke(reloaded, new object[] { edited, falseCandidate, token }) != null)
+                throw new Exception("Relink accepted different bytes with the same size.");
+            var linked = relink.Invoke(reloaded, new object[] { edited, moved, token });
+            if (linked == null || !(bool)flag.GetValue(linked, null) || (string)tags.GetValue(linked, null) != "Ranked, Boss fight" ||
+                File.Exists(first) || !File.Exists(moved))
+                throw new Exception("Verified relink did not preserve user labels or touched the source files.");
+            save.Invoke(reloaded, new object[] { config });
+
+            // Prove bounds and cooperative cancellation without parsing a thousand videos.
+            for (int c = 0; c < 1012; c++) File.WriteAllText(Path.Combine(large, c + ".mp4"), "index-only fixture");
+            var bounded = Activator.CreateInstance(type, true);
+            ((IList)folders.GetValue(bounded)).Add(large);
+            scan.Invoke(bounded, new object[] { new string[0], token });
+            if (((IList)list.GetValue(bounded)).Count != 1000)
+                throw new Exception("Large library retained more than its documented limit.");
+            ((IList)folders.GetValue(bounded)).Clear();
+            scan.Invoke(bounded, new object[] { new[] { outside }, token });
+            if (((IList)list.GetValue(bounded)).Count != 1)
+                throw new Exception("Folder removal did not drop old rows or a known export could not be indexed.");
+            using (var cancel = new System.Threading.CancellationTokenSource())
+            {
+                cancel.Cancel();
+                try
+                {
+                    scan.Invoke(bounded, new object[] { new[] { outside }, cancel.Token });
+                    throw new Exception("Library scan did not honor cancellation.");
+                }
+                catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+            }
+
+            var uiType = assembly.GetType("JVTWpf.MediaLibraryWindow", true);
+            string queued = null;
+            Func<string, bool, Task> action = (path, queueOnly) =>
+            { if (queueOnly) queued = path; return Task.FromResult(true); };
+            window = (Window)Activator.CreateInstance(uiType, hidden, null, new object[] { config, action }, null);
+            var rows = (DataGrid)uiType.GetField("Rows", hidden).GetValue(window);
+            var search = (TextBox)uiType.GetField("Search", hidden).GetValue(window);
+            var favorites = (ComboBox)uiType.GetField("Favorites", hidden).GetValue(window);
+            var lengths = (ComboBox)uiType.GetField("Lengths", hidden).GetValue(window);
+            window.Show();
+            search.Text = "boss fight";
+            favorites.SelectedIndex = 1;
+            lengths.SelectedIndex = 1;
+            WaitForDispatcher(() => rows.Items.Count == 1, "the searchable, favorite/duration-filtered media library");
+            rows.SelectedIndex = 0;
+            var queue = (Button)uiType.GetField("queue", hidden).GetValue(window);
+            queue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitForDispatcher(() => queued == moved, "queue full clip from the library");
+            search.Text = "library-smoke";
+            favorites.SelectedIndex = 0;
+            lengths.SelectedIndex = 0;
+            rows.SelectedIndex = 0;
+            CapturePresetWindow(window, "jvt-issue-55.png");
+        }
+        finally
+        {
+            if (window != null) window.Close();
+            Directory.Delete(root, true);
+        }
+        Console.WriteLine("Media library verified: opt-in and known files, cache and bounds, real duplicate hashing, mismatch/moved-file handling, filters and full-clip queuing.");
+    }
+
+    private static object FindLibraryItem(IList items, PropertyInfo pathOf, string path)
+    {
+        foreach (var item in items)
+            if (string.Equals((string)pathOf.GetValue(item, null), path, StringComparison.OrdinalIgnoreCase)) return item;
+        throw new Exception("Library was missing " + path);
     }
 
     private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)

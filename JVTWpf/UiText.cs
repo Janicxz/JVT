@@ -23,11 +23,13 @@ namespace JVTWpf
             AddDialogTranslations(target);
             AddCoreTranslations(target);
             AddHistoryTranslations(target);
+            AddLibraryTranslations(target);
             return target;
         }
 
         static partial void AddDialogTranslations(Dictionary<string, string> target);
         static partial void AddHistoryTranslations(Dictionary<string, string> target);
+        static partial void AddLibraryTranslations(Dictionary<string, string> target);
 
         internal static string Get(string english)
         {

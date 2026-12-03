@@ -102,6 +102,9 @@
     <Compile Include="RelinkSourcesWindow.cs" />
     <Compile Include="HighlightSelection.cs" />
     <Compile Include="RecentRecordings.cs" />
+    <Compile Include="MediaLibrary.cs" />
+    <Compile Include="MediaLibraryWindow.cs" />
+    <Compile Include="UiText.Library.cs" />
     <Compile Include="RecentRecordingsWindow.xaml.cs">
       <DependentUpon>RecentRecordingsWindow.xaml</DependentUpon>
     </Compile>

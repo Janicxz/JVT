@@ -55,3 +55,9 @@ Avaa **Ohje → FFmpegin asennus ja korjaus…** nähdäksesi esikatselukirjasto
 Avaa **Kirjasto → Vientihistoria**. Etsi aiempia vientejä nimellä tai polulla, rajaa luetteloa tilan tai päivämäärän mukaan ja lajittele napsauttamalla sarakeotsikkoa. Voit avata tiedoston Windowsin oletussovelluksessa, kopioida tiedoston tai polun tai avata kansion. Puuttuvat tiedostot merkitään luetteloon. Myös keskeytyneen viennin valmiit tiedostot näkyvät.
 
 JVT pitää paikallisissa asetuksissa enintään 500 uusinta merkintää. Lähdetiedostoista tallennetaan vain lukumäärä, ei nimiä tai polkuja. Historiasta poistaminen ei poista mediatiedostoja.
+
+## Mediakirjasto
+
+Avaa **Kirjasto → Mediakirjasto**. Vientitiedostot näkyvät automaattisesti ja muut tallennekansiot vain, jos lisäät ne itse. Hae nimistä ja tunnisteista, merkitse suosikkeja ja rajaa luetteloa päivämäärän tai keston mukaan. **Lue kestot** hakee keston myös muille kuin parhaillaan näkyville tallenteille.
+
+Samankokoiset tiedostot ovat vain kopioehdokkaita. **Tarkista kaksoiskappaleet** vertaa koko tiedoston SHA-256-tarkisteita ja merkitsee täsmäävän sisällön erikseen. Tallenna tiedoston tarkiste ennen siirtoa, jotta voit linkittää puuttuvan merkinnän uudelleen ja säilyttää sen tunnisteet ja suosikkitilan. Piilottaminen tai lähdekansion poistaminen luettelosta ei poista mediatiedostoja.

@@ -142,6 +142,14 @@ Open **Library → Export history** to find exports from previous runs. Search b
 
 History is stored locally with your JVT settings (including in a portable install). It keeps the newest 500 entries, recording actual output sizes and how many source recordings were used, not their names or locations. **Forget selected** and **Forget entries older than 30 days** remove history entries without deleting any media.
 
+## Media library
+
+Open **Library → Media library** to browse the exports and any local recording folders you explicitly add. Search filenames or tags, mark favorites, and filter by date and duration. Visible recordings get thumbnails when FFmpeg can decode them. Choose **Read durations** to fill the duration filter for more recordings. Select a video and choose **Open clip** or **Queue full clip**.
+
+Same-size files are only candidates. **Verify duplicates** compares full SHA-256 hashes and marks exact matches separately. It checks at most 256 files and reads up to 4 GiB per pass. Use **Compare matches** to review paths and open files separately. Before moving a file, choose **Remember exact identity** (or verify it in a duplicate group). To restore a missing entry, select it and choose **Relink moved clip…**; JVT checks the full hash before carrying over tags and favorites.
+
+The local cache keeps up to 1,000 clips from at most 16 chosen folders plus known exports. Refresh to detect file changes. Removing a folder or hiding an index entry never deletes files. No media or library metadata leaves the computer.
+
 ## Automatic output filenames
 
 In Clip Manager, select **Output names…** to preview both individual and merged filenames. Enable a template to use `{source}` (recording name), `{index}` (position in the queue), `{date}` (YYYY-MM-DD), `{time}` (local HHmmss), and an optional `{label}`. For example, `{source}-{label}-{index}` with the label `ranked` gives `capture-ranked-01.mp4`.
