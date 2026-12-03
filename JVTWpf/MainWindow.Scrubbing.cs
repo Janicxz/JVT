@@ -61,8 +61,12 @@ namespace JVTWpf
 
         private bool TryReadSliderPoint(MouseEventArgs e, out TimeSpan target)
         {
+            return TryReadSliderPoint(playerTimeSliderCustom.CurrentSlider, e, out target);
+        }
+
+        private static bool TryReadSliderPoint(System.Windows.Controls.Slider slider, MouseEventArgs e, out TimeSpan target)
+        {
             target = TimeSpan.Zero;
-            var slider = playerTimeSliderCustom.CurrentSlider;
             var track = slider.Template?.FindName("PART_Track", slider) as Track;
             if (track == null || track.ActualWidth <= 0) return false;
             double ms = track.ValueFromPoint(e.GetPosition(track));
@@ -236,6 +240,7 @@ namespace JVTWpf
             try { playerTimeSliderCustom.CurrentSlider.Value = position.TotalMilliseconds; }
             finally { updatingPlayhead = false; }
             DrawTimelineMarkers(position);
+            SyncDetachedPlayhead(position);
         }
 
         private static bool SpaceBelongsToControl(DependencyObject source)

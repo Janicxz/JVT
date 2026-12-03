@@ -34,6 +34,7 @@
                     <MenuItem x:Name="unifiedLayoutMenu" Header="{local:UiTextExtension '_Unified workspace'}" IsCheckable="True"/>
                     <MenuItem x:Name="separateLayoutMenu" Header="{local:UiTextExtension '_Separate windows'}" IsCheckable="True"/>
                 </MenuItem>
+                <MenuItem x:Name="detachSourceMenu" Header="{local:UiTextExtension 'Undock source preview…'}" IsEnabled="False"/>
                 <MenuItem x:Name="toggleInspectorMenu" Header="{local:UiTextExtension 'Show _inspector'}" IsCheckable="True"/>
                 <MenuItem x:Name="toggleQueueMenu" Header="{local:UiTextExtension 'Show clip _queue'}" IsCheckable="True"/>
                 <MenuItem x:Name="detailedQueueMenu" Header="{local:UiTextExtension 'Show _detailed queue columns'}" IsCheckable="True"/>
@@ -73,7 +74,17 @@
                     <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
         <DockPanel x:Name="dockPanelPlayerContainer" Grid.Row="3" LastChildFill="True" Margin="10,4,10,4" Background="{DynamicResource UiVideo}">
-            <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="{DynamicResource UiVideo}" Stretch="Uniform"/>
+            <Grid>
+                <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="{DynamicResource UiVideo}" Stretch="Uniform"/>
+                <Border x:Name="detachedSourcePlaceholder" Visibility="Collapsed" Background="{DynamicResource UiVideo}">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="{local:UiTextExtension 'Source preview is open in another window.'}"
+                                   Foreground="White" TextWrapping="Wrap" TextAlignment="Center" Margin="10,0,10,8"/>
+                        <Button x:Name="dockSourceButton" Content="{local:UiTextExtension 'Dock back'}"
+                                HorizontalAlignment="Center" Padding="10,4"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
         </DockPanel>
         <ScrollViewer x:Name="scrollViewerControls" Grid.Row="5" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto">
             <StackPanel x:Name="dockPanelPlayerControls" Margin="10,1,10,5">
