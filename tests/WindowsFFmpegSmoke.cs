@@ -3096,6 +3096,39 @@ internal static class WindowsFFmpegSmoke
             string wholeOutput = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", full.OutputName);
             if (wholeJob.State != "Completed" || !File.Exists(wholeOutput) || queue.Count != 0)
                 throw new Exception("Whole-recording export altered the queue or did not finish: " + wholeJob.Details);
+            var editedClip = FastClip(dropped, "mode-equivalence-advanced.mp4", 0.1, 1.8, false);
+            var effectsProperty = typeof(VideoClip).GetProperty("Effects", hidden);
+            var effects = Activator.CreateInstance(effectsProperty.PropertyType, true);
+            effects.GetType().GetProperty("Speed").SetValue(effects, 1.5d, null);
+            effects.GetType().GetProperty("VideoIn").SetValue(effects, 0.2d, null);
+            effectsProperty.SetValue(editedClip, effects, null);
+            queue.Add(editedClip);
+            Action<string> exportAndCheck = name =>
+            {
+                editedClip.OutputName = name;
+                int priorJobs = jobs.Count;
+                requestExport();
+                WaitForDispatcher(() => jobs.Count > priorJobs, "the current mode's edited clip export");
+                var modeJob = (ExportJob)jobs[jobs.Count - 1];
+                WaitForDispatcher(() => modeJob.State == "Completed" || modeJob.State == "Failed", "the edited clip to finish");
+                if (modeJob.State != "Completed") throw new Exception("The edited clip could not be exported: " + modeJob.Details);
+            };
+            advanced.IsChecked = true;
+            editorTab.IsChecked = true;
+            exportAndCheck("mode-equivalence-advanced.mp4");
+            simple.IsChecked = true;
+            if (!((Button)window.FindName("workspaceAdvancedEdits")).IsVisible)
+                throw new Exception("Simple hid the indication that this clip has advanced edits.");
+            exportAndCheck("mode-equivalence-simple.mp4");
+            string outputFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+            string advancedFrames = Path.Combine(folder, "advanced.md5");
+            string simpleFrames = Path.Combine(folder, "simple.md5");
+            RunFfmpeg(ffmpeg, "-y -i \"" + Path.Combine(outputFolder, "mode-equivalence-advanced.mp4") + "\" -map 0:v:0 -f framemd5 \"" + advancedFrames + "\"");
+            RunFfmpeg(ffmpeg, "-y -i \"" + Path.Combine(outputFolder, "mode-equivalence-simple.mp4") + "\" -map 0:v:0 -f framemd5 \"" + simpleFrames + "\"");
+            var advancedHashes = File.ReadAllLines(advancedFrames).Where(line => !line.StartsWith("#", StringComparison.Ordinal)).ToArray();
+            var simpleHashes = File.ReadAllLines(simpleFrames).Where(line => !line.StartsWith("#", StringComparison.Ordinal)).ToArray();
+            if (advancedHashes.Length == 0 || !advancedHashes.SequenceEqual(simpleHashes) || queue.Count != 1)
+                throw new Exception("The advanced edit's exported frames or queue changed in Simple.");
         }
         finally { CloseFixtureSource(window); }
         Console.WriteLine("Workspace modes verified: chooser dismissal, confirmed preference, Finnish UI, paused state and undo across mode switches, and multi-file drops.");
