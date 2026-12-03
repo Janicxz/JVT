@@ -31,6 +31,8 @@
             <Button x:Name="undoEditButton" DockPanel.Dock="Right" Content="Undo" Padding="10,4" Margin="8,0,6,0" IsEnabled="False"/>
             <ToggleButton x:Name="visualTimelineToggle" Content="Timeline" DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0"
                           ToolTip="Show thumbnail and waveform seeking"/>
+            <Button x:Name="explorerSetupButton" Content="Explorer…" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0"
+                    ToolTip="Optional Windows Explorer Open with JVT command"/>
             <TextBlock x:Name="recordingStatus" Foreground="#475569" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
         <Border x:Name="highlightToolbar" Height="46" VerticalAlignment="Top" Margin="10,45,10,0"

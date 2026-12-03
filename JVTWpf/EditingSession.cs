@@ -79,7 +79,7 @@ namespace JVTWpf
 
         internal static string RecoveryPath
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JVT", "recovery.jvt.json"); }
+            get { return Path.Combine(AppPaths.Settings, "recovery.jvt.json"); }
         }
 
         internal static EditingSession Capture(IEnumerable<VideoClip> queue, VideoClip selection, TimeSpan position, ExportPreset preset)

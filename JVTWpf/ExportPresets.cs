@@ -54,7 +54,7 @@ namespace JVTWpf
 
         internal static string DefaultPath
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JVT", "export-presets.json"); }
+            get { return Path.Combine(AppPaths.Settings, "export-presets.json"); }
         }
 
         internal static ExportPresets Defaults()

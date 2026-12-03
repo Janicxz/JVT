@@ -36,6 +36,7 @@ namespace JVTWpf
         {
             InitializeComponent();
             InitializeVisualTimeline();
+            explorerSetupButton.Click += (sender, args) => new ExplorerSetupWindow { Owner = this }.ShowDialog();
             videoClips = new EditingQueue(editHistory, Enumerable.Empty<VideoClip>());
             editHistory.Changed += RefreshEditHistory;
             undoEditButton.Click += (sender, args) => { if (CommitQueueEdit()) editHistory.Undo(); };
@@ -81,6 +82,9 @@ namespace JVTWpf
             autoSaveSession.Unchecked += (sender, args) => recoveryTimer.Stop();
             RefreshRecoveryButton();
         }
+
+        internal string InitialRecording { get; set; }
+        internal string EncoderWarning { get; set; }
 
         private bool mediaReadyToPlay = false;
         private VideoClip currentClip;
@@ -134,15 +138,19 @@ namespace JVTWpf
             this.AllowDrop = true;
             //playerTimeSlider.IsMoveToPointEnabled = true;
             ffmePlayer.LoopingBehavior = Unosquare.FFME.Common.MediaPlaybackState.Play;
-            LoadNewestRecording(false);
+            if (InitialRecording != null) loadVideo(InitialRecording);
+            else LoadNewestRecording(false);
+            if (!string.IsNullOrEmpty(EncoderWarning))
+            {
+                recordingStatus.Text = "Encoder setup needed. Preview still works.";
+                recordingStatus.ToolTip = EncoderWarning;
+            }
 
 
             //managerWindow = new ClipsManager(videoClips);
 
 
-#if DEBUG
-            loadVideo(Environment.CurrentDirectory + @"\test2.webm");
-#endif
+
         }
 
         private void ShowRecentRecordings()
@@ -871,6 +879,7 @@ namespace JVTWpf
         {
             Console.WriteLine("Media ready to play");
             mediaReadyToPlay = true;
+            if (currentClip?.filePath != null) Title = "JVT WPF · " + Path.GetFileName(currentClip.filePath);
             if (ApplyRestoredSelection()) { ReadVisualTimelineSource(); return; }
 
             if (requestClipLoad)
@@ -973,11 +982,10 @@ namespace JVTWpf
             }
             Console.WriteLine("Checking name for duplicate {0}", clip.OutputName);
 
-            string directoryName = Environment.CurrentDirectory; //System.IO.Path.GetDirectoryName(clip.filePath);
-            directoryName += "\\videos";
+            string directoryName = AppPaths.Output;
 
             int fileCount = 1;
-            while(File.Exists(directoryName + "\\" + clip.OutputName))
+            while(File.Exists(Path.Combine(directoryName, clip.OutputName)))
             {
                 Console.WriteLine("File exists: {0}, renaming to {1}", clip.OutputName, fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(clip.filePath) + outputFormat);
                 clip.OutputName = fileCount + "_" + System.IO.Path.GetFileNameWithoutExtension(clip.filePath) + outputFormat;

@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -35,15 +35,32 @@ jobs:
         run: |
           $bin = 'JVTWpf/bin/Release'
           New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item "$bin/*.exe","$bin/*.dll","$bin/*.config",README.md,DEVELOPMENT.md package
-          Compress-Archive -Path 'package/*' -DestinationPath JVT-1.0.1-Windows.zip
-          $hash = (Get-FileHash JVT-1.0.1-Windows.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  JVT-1.0.1-Windows.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
+          Copy-Item "$bin/JVTWpf.exe","$bin/*.dll","$bin/*.config",README.md,DEVELOPMENT.md package
+          Copy-Item -Recurse packaging/* package
+          Copy-Item -Recurse licenses package/licenses
+          $autogenSource = 'package/licenses/FFmpeg.AutoGen-4.1.0.5-source.zip'
+          Invoke-WebRequest 'https://codeload.github.com/Ruslan-B/FFmpeg.AutoGen/zip/a326a3f83edfbd582e66b75c8f9091ba4ba79598' -OutFile $autogenSource -MaximumRetryCount 3
+          if ((Get-FileHash $autogenSource -Algorithm SHA256).Hash.ToLowerInvariant() -ne '456231d218a5171ddfad4512e9d8dbfc99cb871b9c8e2b23e5af16ca417c1be1') {
+            throw 'Unexpected AutoGen source archive checksum.'
+          }
+          if (Get-ChildItem package/ffmpeg -Recurse -File -Include '*.dll','*.exe') { throw 'Native FFmpeg must not be in the portable distribution.' }
+          Compress-Archive -Path 'package/*' -DestinationPath JVT-Windows-Portable.zip
+          $hash = (Get-FileHash JVT-Windows-Portable.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  JVT-Windows-Portable.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
       - name: Check startup and exercise the real preview and software encoder
         timeout-minutes: 5
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          function Invoke-JvtDependencyCheck($executable, $label) {
+            Write-Host "Checking dependencies: $label"
+            $process = Start-Process $executable -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -PassThru
+            if (!$process.WaitForExit(20000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "JVT dependency check timed out: $label."
+            }
+            return $process.ExitCode
+          }
           $bin = (Resolve-Path JVTWpf/bin/Release).Path
           $app = Join-Path $bin 'JVTWpf.exe'
           $playback = Join-Path $bin 'ffmpeg/playback'
@@ -52,24 +69,59 @@ jobs:
           # Marker with the newer ABI's actual filename. The full newer build was
           # exercised against the unpatched loader on the reproduction branch.
           New-Item -ItemType File -Path (Join-Path $playback 'avcodec-63.dll') | Out-Null
-          $bad = Start-Process $app -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
-          if ($bad.ExitCode -ne 2) { throw "Invalid DLL set should exit 2, got $($bad.ExitCode)" }
+          $bad = Invoke-JvtDependencyCheck $app 'reject an incompatible playback ABI'
+          if ($bad -ne 2) { throw "Invalid DLL set should exit 2, got $bad" }
           Remove-Item (Join-Path $playback 'avcodec-63.dll')
           git restore --source 985437c2fd821df6a5a0df2450cd3c71ec0d34ba -- JVTWpf/ffmpeg
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item 'JVTWpf/ffmpeg/*.dll' $playback
-          Invoke-WebRequest 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z' -OutFile modern.7z
+          Write-Host 'Downloading pinned FFmpeg test build'
+          & curl.exe --location --fail --silent --show-error --retry 2 --retry-max-time 85 --connect-timeout 10 --max-time 40 --output modern.7z 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z'
+          if ($LASTEXITCODE) { throw "Could not download the FFmpeg test build: curl exit $LASTEXITCODE" }
+          Write-Host 'Extracting FFmpeg test build'
           & 7z x modern.7z -omodern -y | Out-Null
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $ffmpeg = Get-ChildItem modern -Filter ffmpeg.exe -Recurse | Select-Object -First 1
           if (!$ffmpeg) { throw 'Standalone encoder missing' }
           Copy-Item $ffmpeg.FullName $encode
           Copy-Item (Join-Path $ffmpeg.DirectoryName 'ffprobe.exe') $encode
-          $good = Start-Process $app -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -Wait -PassThru
-          if ($good.ExitCode -ne 0) { throw "Valid installation should exit 0, got $($good.ExitCode)" }
+          $good = Invoke-JvtDependencyCheck $app 'accept the matched playback and encoder tools'
+          if ($good -ne 0) { throw "Valid installation should exit 0, got $good" }
           $sample = Join-Path $env:RUNNER_TEMP 'jvt-sample.mp4'
           & (Join-Path $encode 'ffmpeg.exe') -hide_banner -loglevel error -f lavfi -i testsrc2=s=320x240:r=24 -f lavfi -i sine=frequency=400 -t 3 -c:v libx264 -pix_fmt yuv420p -g 24 -keyint_min 24 -sc_threshold 0 -bf 0 -c:a aac -y $sample
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $portable = Join-Path $env:RUNNER_TEMP 'JVT Portable Smoke'
+          Expand-Archive -Path JVT-Windows-Portable.zip -DestinationPath $portable -Force
+          $portableApp = Join-Path $portable 'JVTWpf.exe'
+          if (!(Test-Path (Join-Path $portable 'JVT.portable')) -or !(Test-Path (Join-Path $portable 'THIRD-PARTY-NOTICES.md'))) {
+            throw 'Portable package is missing its marker or notices.'
+          }
+          Copy-Item (Join-Path $playback '*.dll') (Join-Path $portable 'ffmpeg/playback')
+          Copy-Item (Join-Path $encode 'ffmpeg.exe') (Join-Path $portable 'ffmpeg/encoder')
+          $missingProbe = Invoke-JvtDependencyCheck $portableApp 'reject a missing ffprobe.exe'
+          if ($missingProbe -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }
+          Copy-Item (Join-Path $encode 'ffprobe.exe') (Join-Path $portable 'ffmpeg/encoder')
+          $startup = Invoke-JvtDependencyCheck $portableApp 'start the extracted portable runtime'
+          if ($startup -ne 0) { throw "Extracted portable dependency check failed: $startup" }
+          $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
+          Copy-Item $sample $spaced
+          Write-Host 'Launching extracted app on a spaced media path'
+          $gui = Start-Process $portableApp -ArgumentList @('--open', ('"{0}"' -f $spaced)) -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            do {
+              Start-Sleep -Milliseconds 250
+              $gui.Refresh()
+              if ($gui.HasExited) { throw "Portable UI exited unexpectedly: $($gui.ExitCode)" }
+              if ($gui.MainWindowTitle -like '*recording with spaces.mp4*') { break }
+            } while ((Get-Date) -lt $deadline)
+            if ($gui.MainWindowTitle -notlike '*recording with spaces.mp4*') { throw 'Portable UI did not open the spaced recording.' }
+            Write-Host "Extracted portable app opened media from a different working directory: $($gui.MainWindowTitle)"
+            [void]$gui.CloseMainWindow()
+            [void]$gui.WaitForExit(5000)
+          } finally {
+            if (!$gui.HasExited) { Stop-Process -Id $gui.Id -Force }
+          }
           $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework/v4.0.30319/csc.exe'
           $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.7.2'
           $smoke = Join-Path $bin 'WindowsFFmpegSmoke.exe'
@@ -79,6 +131,7 @@ jobs:
           Push-Location $env:RUNNER_TEMP
           try {
             $env:JVT_PRESET_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "preset-screenshots"
+            Write-Host 'Running Windows WPF and encoding smoke suite'
             & $smoke $sample
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } finally {
@@ -86,9 +139,9 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: JVT-1.0.1-Windows
+          name: JVT-Windows-Portable
           path: |
-            JVT-1.0.1-Windows.zip
+            JVT-Windows-Portable.zip
             SHA256SUMS.txt
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -113,6 +166,12 @@ jobs:
         with:
           name: highlight-shortcuts-screenshot
           path: preset-screenshots/jvt-highlight-shortcuts.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/portable-package'
+        with:
+          name: portable-explorer-screenshot
+          path: preset-screenshots/jvt-portable-explorer.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/animated-exports'
@@ -510,4 +569,28 @@ jobs:
           if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
           git commit -m "Capture the animated export settings from Windows"
           git push origin HEAD:refs/heads/preview/jvt-animated-exports
+          git rev-parse HEAD
+
+  publish-portable-explorer-screenshot:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/portable-package'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/jvt-portable-package
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable-explorer-screenshot
+          path: docs/screenshots
+      - name: Publish only captured screenshots to the preview branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/jvt-portable-explorer.png
+          if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
+          git commit -m "Capture the optional Windows Explorer setup"
+          git push origin HEAD:refs/heads/preview/jvt-portable-package
           git rev-parse HEAD

@@ -13,7 +13,7 @@ namespace JVTWpf
         private static readonly double[] Speeds = { 0.5, 0.75, 1, 1.25, 1.5, 2 };
         private static string PreferencePath
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JVT", "highlight-length.txt"); }
+            get { return Path.Combine(AppPaths.Settings, "highlight-length.txt"); }
         }
 
         internal static int LoadLength()
