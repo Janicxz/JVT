@@ -65,7 +65,7 @@ namespace JVTWpf
             var fx = clip.Effects;
             if (fx != null) copy.Effects = new VideoEffects { Speed = fx.Speed, VideoIn = fx.VideoIn, VideoOut = fx.VideoOut,
                 AudioIn = fx.AudioIn, AudioOut = fx.AudioOut, Text = fx.Text, Position = fx.Position,
-                SizePercent = fx.SizePercent, TextStart = fx.TextStart, TextEnd = fx.TextEnd };
+                SizePercent = fx.SizePercent, TextStart = fx.TextStart, TextEnd = fx.TextEnd, Masks = fx.Masks };
             return copy;
         }
 
@@ -83,6 +83,11 @@ namespace JVTWpf
             fx.AudioIn = Overlap(start, end, 0, ai);
             fx.VideoOut = Overlap(start, end, length - vo, length);
             fx.AudioOut = Overlap(start, end, length - ao, length);
+            // Keep each mask over the same surviving source frames after a split.
+            fx.Masks = fx.Masks.Where(mask => Math.Max(mask.Start, start) < Math.Min(mask.End, end))
+                .Select(mask => new PrivacyMask(mask.X, mask.Y, mask.Width, mask.Height,
+                    Math.Max(mask.Start, start) - start, Math.Min(mask.End, end) - start,
+                    mask.Mode, mask.Strength)).ToArray();
             if (!fx.HasText) return;
             double textIn = Math.Max(start, fx.TextStart), textOut = Math.Min(end, fx.TextEnd);
             if (textOut <= textIn) { fx.Text = null; fx.TextStart = fx.TextEnd = 0; }

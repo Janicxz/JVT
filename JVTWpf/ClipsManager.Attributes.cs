@@ -84,7 +84,13 @@ namespace JVTWpf
             {
                 var old = value.Effects ?? new VideoEffects();
                 var source = Effects ?? new VideoEffects();
-                if ((parts & AttributeParts.Speed) != 0) old.Speed = source.Speed;
+                if ((parts & AttributeParts.Speed) != 0)
+                {
+                    var timeScale = old.Speed / source.Speed;
+                    old.Masks = old.Masks.Select(mask => new PrivacyMask(mask.X, mask.Y, mask.Width, mask.Height,
+                        mask.Start * timeScale, mask.End * timeScale, mask.Mode, mask.Strength)).ToArray();
+                    old.Speed = source.Speed;
+                }
                 if ((parts & AttributeParts.Fades) != 0)
                 {
                     old.VideoIn = source.VideoIn; old.VideoOut = source.VideoOut;

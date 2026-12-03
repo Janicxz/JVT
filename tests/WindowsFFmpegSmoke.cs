@@ -100,6 +100,7 @@ internal static class WindowsFFmpegSmoke
             TestBackgroundExportQueue(dir, sample);
             TestExportHistory(dir, sample);
             TestVideoCrop(dir, sample);
+            TestPrivacyMaskOutput(dir);
             TestClipEffects(dir);
             TestAnimatedExports(dir, sample);
             TestSequencePreview(dir, sample);
@@ -852,6 +853,98 @@ internal static class WindowsFFmpegSmoke
         return job;
     }
 
+    private static void TestPrivacyMaskOutput(string dir)
+    {
+        const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        var assembly = typeof(VideoClip).Assembly;
+        var maskType = assembly.GetType("JVTWpf.PrivacyMask", true);
+        var fxType = assembly.GetType("JVTWpf.VideoEffects", true);
+        var masks = Array.CreateInstance(maskType, 3);
+        string[] labels = { "Blur", "Pixelate", "Solid" };
+        for (int i = 0; i < labels.Length; i++)
+            masks.SetValue(Activator.CreateInstance(maskType, all, null, new object[] { .11d, .17d, .62d, .53d, .2d, .5d, labels[i], 20 }, null), i);
+        var fx = Activator.CreateInstance(fxType, true);
+        fxType.GetProperty("Masks", all).SetValue(fx, masks, null);
+        if ((bool)fxType.GetProperty("IsIdentity", all).GetValue(fx, null))
+            throw new Exception("Privacy masks must disable fast stream copy.");
+        fxType.GetProperty("Speed", all).SetValue(fx, 2d, null);
+        fxType.GetMethod("Validate", all).Invoke(fx, new object[0]);
+        var clone = (Array)fxType.GetProperty("Masks", all).GetValue(fx, null);
+        clone.SetValue(null, 0);
+        if (((Array)fxType.GetProperty("Masks", all).GetValue(fx, null)).GetValue(0) == null)
+            throw new Exception("Mask arrays were not copied across export snapshots.");
+
+        string tmp = Path.Combine(Path.GetTempPath(), "JVT masks " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            string path = Path.Combine(tmp, "effects.jvt.json");
+            var clip = new VideoClip { filePath = Path.Combine(tmp, "recording.mp4"), OutputName = "mask.mp4",
+                Start = TimeSpan.Zero, End = TimeSpan.FromSeconds(2), Encode = true };
+            typeof(VideoClip).GetProperty("Effects", all).SetValue(clip, fx, null);
+            var presets = assembly.GetType("JVTWpf.ExportPresets", true);
+            var defaults = presets.GetMethod("Defaults", all).Invoke(null, new object[0]);
+            var preset = ((IList)presets.GetProperty("Items", all).GetValue(defaults, null))[0];
+            var sessions = assembly.GetType("JVTWpf.EditingSession", true);
+            var editing = sessions.GetMethod("Capture", all).Invoke(null, new object[] { new[] { clip }, clip, TimeSpan.Zero, preset });
+            sessions.GetMethod("Save", all).Invoke(editing, new object[] { path });
+            var loaded = sessions.GetMethod("Load", all).Invoke(null, new object[] { path });
+            var savedClips = (IList)sessions.GetProperty("Clips", all).GetValue(loaded, null);
+            var restored = (VideoClip)savedClips[0].GetType().GetMethod("ToClip", all).Invoke(savedClips[0], new object[0]);
+            var restoredFx = typeof(VideoClip).GetProperty("Effects", all).GetValue(restored, null);
+            if (((Array)fxType.GetProperty("Masks", all).GetValue(restoredFx, null)).Length != 3)
+                throw new Exception("Mask settings did not survive session round trip.");
+            string graph = (string)fxType.GetMethod("VideoGraph", all).Invoke(restoredFx, new object[] { 2d, "scale=160:96", 96, null });
+            string rgb = Path.Combine(tmp, "pixels.rgb");
+            RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
+                "-y -f lavfi -i color=red:s=160x96:r=20:d=2 -vf \"" + graph + ",fps=10\" -an -c:v rawvideo -threads:v 1 -pix_fmt rgb24 -f rawvideo \"" + rgb + "\"");
+            byte[] data = File.ReadAllBytes(rgb);
+            int bytesPerFrame = 160 * 96 * 3;
+            int center = (48 * 160 + 48) * 3;
+            if (data.Length < 7 * bytesPerFrame || data[center] < 180 || data[bytesPerFrame * 3 + center] > 45 ||
+                data[bytesPerFrame * 3] < 180 || data[bytesPerFrame * 6 + center] < 180)
+                throw new Exception("Timed render did not cover the expected pixels in the expected output interval.");
+            Console.WriteLine("Privacy masks verified through FFmpeg: overlap, timed bounds after speed, red outside, black inside and saved-session round trip.");
+        }
+        finally { Directory.Delete(tmp, true); }
+    }
+
+    private static void CapturePrivacyMaskEditor(Window effects)
+    {
+        Exception error = null;
+        bool passed = false;
+        int visits = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (s, e) =>
+        {
+            Window dialog = null;
+            foreach (Window entry in Application.Current.Windows)
+                if (entry.Title == "Privacy masks") { dialog = entry; break; }
+            visits++;
+            if (dialog == null)
+            {
+                if (visits > 80) timer.Stop();
+                return;
+            }
+            timer.Stop();
+            try
+            {
+                ClickHistoryButton(dialog, "addPrivacyMask");
+                if (((Canvas)dialog.FindName("privacyMaskPreview")).Children.Count < 2)
+                    throw new Exception("Mask preview did not display the editable rectangle and its handle.");
+                CapturePresetWindow(dialog, "jvt-issue-51.png");
+                dialog.Close();
+                passed = true;
+            }
+            catch (Exception ex) { error = ex; dialog.Close(); }
+        };
+        timer.Start();
+        try { ClickHistoryButton(effects, "fxMasks"); }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+        if (!passed) throw new Exception("Privacy mask settings did not open.");
+    }
+
     private static void TestClipEffects(string dir)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -902,6 +995,7 @@ internal static class WindowsFFmpegSmoke
                     Math.Abs(slider.Maximum - 1) > 0.01)
                     throw new Exception("Overlay preview or speed-adjusted timing was wrong.");
                 CapturePresetWindow(dialog, "jvt-clip-effects.png");
+                CapturePrivacyMaskEditor(dialog);
                 ClickHistoryButton(dialog, "fxApply");
                 if (dialog.IsVisible) throw new Exception("The effects dialog did not save its settings.");
                 applied = true;

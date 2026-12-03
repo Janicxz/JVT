@@ -23,13 +23,27 @@ namespace JVTWpf
         [DataMember] public double TextStart { get; set; }
         [DataMember] public double TextEnd { get; set; }
 
+        [DataMember(Name = "Masks", EmitDefaultValue = false)]
+        private PrivacyMask[] masks;
+        internal PrivacyMask[] Masks
+        {
+            get { return masks == null ? new PrivacyMask[0] : (PrivacyMask[])masks.Clone(); }
+            set { masks = value == null || value.Length == 0 ? null : (PrivacyMask[])value.Clone(); }
+        }
+
         internal bool HasText { get { return !string.IsNullOrWhiteSpace(Text); } }
-        internal bool IsIdentity { get { return Speed == 1 && VideoIn == 0 && VideoOut == 0 && AudioIn == 0 && AudioOut == 0 && !HasText; } }
+        internal bool IsIdentity { get { return Speed == 1 && VideoIn == 0 && VideoOut == 0 && AudioIn == 0 && AudioOut == 0 && !HasText && (masks == null || masks.Length == 0); } }
 
         internal void Validate()
         {
             if (!(Speed >= 0.25 && Speed <= 4) || !new[] { VideoIn, VideoOut, AudioIn, AudioOut }.All(n => n >= 0 && n <= 10))
                 throw new InvalidDataException("Use 0.25–4× speed and fade lengths from 0 to 10 seconds.");
+            if (masks != null)
+            {
+                if (masks.Length > PrivacyMask.Maximum || masks.Any(mask => mask == null))
+                    throw new InvalidDataException(UiText.Get("Use at most eight privacy masks per clip."));
+                foreach (var mask in masks) mask.Validate();
+            }
             if (!HasText) return;
             if (Text.Length > 160 || Text.Any(c => char.IsControl(c) && c != '\n') || !Positions.Contains(Position) ||
                 SizePercent < 3 || SizePercent > 20 || !(TextStart >= 0 && TextEnd > TextStart) || double.IsInfinity(TextEnd))
@@ -63,7 +77,13 @@ namespace JVTWpf
                     ":fontcolor=white:borderw=2:bordercolor=black:x='" + x + "':y='" + y +
                     "':enable='between(t," + N(TextStart) + "," + N(Math.Min(TextEnd, duration)) + ")'");
             }
-            return string.Join(",", filters);
+            string graph = string.Join(",", filters);
+            if (masks == null || masks.Length == 0) return graph;
+            graph += ",format=yuv444p";
+            for (int i = 0; i < masks.Length; i++)
+                if (masks[i].Start < duration) graph += masks[i].ApplyFilter(i, duration);
+            return graph + ",format=yuv420p";
+
         }
 
         internal string AudioFilter(double sourceSeconds)

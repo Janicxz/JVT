@@ -21,6 +21,12 @@ Pause on the source preview and choose **Frame…** beside the playback controls
 
 **Rendered clip frame** uses the marked clip's crop, speed, timed text and fades, or the current export resolution when there is no crop. Move the playhead inside the marked range for this mode. This is a single-clip image, not the assembled sequence or a simulation of compression. Use **Copy image** or **Save PNG…**. Saving adds a suffix rather than replacing an existing PNG. Neither mode edits the recording or moves the player.
 
+## Hide part of a clip before export
+
+Open **Effects… → Privacy masks…**. Add up to eight masks, drag each rectangle or its resize handle, and set its start and end in seconds **after** the speed change. Set the position and size as percentages for precise placement. A mask is active from its start up to, but not including, its end. Later masks cover earlier masks where they overlap.
+
+Masks are placed on the final clip canvas after crop, scale, padding, fades and text. The still editor shows the same rectangle geometry; blur and pixelation are schematic. Review the full exported interval, especially if the area moves. Weak blur or pixelation does not guarantee anonymization. Use **Solid** when details must be covered. Masks are saved with the session, are undoable as one effect edit and require re-encoding. An encoder missing a required filter fails instead of producing an unmasked export.
+
 ## Interface language
 
 Choose **View → Language → English** or **Suomi**. JVT saves the setting and applies it the next time it opens. English is the default. Changing the interface language does not rename presets, clips, source files, or outputs.
