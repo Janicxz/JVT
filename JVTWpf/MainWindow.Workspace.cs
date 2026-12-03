@@ -328,7 +328,7 @@ namespace JVTWpf
                 workspaceStatus.Text = UiText.Get("Add a clip to preview a sequence.");
                 return;
             }
-            if (ffmePlayer.IsOpen) ffmePlayer.Pause();
+            if (sourcePlayback.IsOpen) sourcePlayback.PauseAsync();
             dockedSequence = new SequencePreviewWindow(videoClips);
             managerWindow?.SetStoryboardSequence(dockedSequence);
             sequenceHost.Content = dockedSequence.TakeContentForDock();

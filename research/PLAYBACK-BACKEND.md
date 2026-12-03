@@ -26,6 +26,10 @@ dotnet PATH-TO/PlaybackProbe.dll "two tracks.mp4" "modern clip.mkv"
 
 Measurements are for one Windows CI VM with software decoding and dummy audio output. Position readings are not proof of the displayed frame, audio selection is not proof of audible output, and the packaged legacy app's startup timer covers different initialization steps. Do not compare those timings as an apples-to-apples benchmark. See the workflow JSON and baseline startup log for current observations.
 
+## Implementation status (#59)
+
+The [staged evaluation](playback-platform/STAGED-EVALUATION.md) adds the production FFME playback adapter and keeps the original build/release path. The opt-in SDK project compares x86/.NET Framework with x64/.NET 10 without switching backends. Physical Windows, real-capture frame parity and positive matching x64 playback remain explicit promotion gates.
+
 ## Incremental migration plan
 
 1. Keep sessions, clip history, and the encoder/size-verification queue on their existing interfaces. Consolidate playback commands into a small asynchronous adapter with sequence cancellation, UI dispatch, explicit readiness and seek-completion semantics. The probe demonstrates that seam with `IPlaybackProbe`; production view state is untouched.

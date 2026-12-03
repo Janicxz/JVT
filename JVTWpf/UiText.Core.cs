@@ -65,6 +65,10 @@ namespace JVTWpf
             target["Queued {0} outputs."] = "Jonoon lisättiin {0} vientiä.";
             target["The export queue cannot fit this batch. Wait or select fewer outputs."] = "Erä ei mahdu vientijonoon. Odota tai valitse vähemmän vientejä.";
             target["Select at most 32 recordings per batch."] = "Valitse enintään 32 tallennetta yhteen erään.";
+            target["This is an isolated playback evaluation. Use --evaluate-playback."] = "Tämä on erillinen toiston testiversio. Käynnistä se valitsimella --evaluate-playback.";
+            target["The JVT host does not match the expected playback architecture."] = "JVT:n suoritettava tiedosto ei vastaa toiston vaatimaa arkkitehtuuria.";
+            target["Preview needs matching {0} FFmpeg 4.1 shared DLLs in {1}. Missing {2}. The encoder executable belongs in the encoder folder."] = "Esikatselu vaatii yhteensopivat {0}-arkkitehtuurin FFmpeg 4.1 -DLL-tiedostot kansiossa {1}. Tiedosto {2} puuttuu. Vientiohjelma kuuluu encoder-kansioon.";
+            target["Playback DLL {0} does not match the required {1} architecture."] = "Toiston DLL-tiedosto {0} ei vastaa vaadittua {1}-arkkitehtuuria.";
             target["_File"] = "_Tiedosto";
             target["_Open recording…"] = "_Avaa tallenne…";
             target["_View"] = "_Näytä";

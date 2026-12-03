@@ -35,6 +35,7 @@ internal static class WindowsFFmpegSmoke
             TestPortableUpdates();
             TestFFmpegSetupAssistant(dir);
             TestShortcutPreferences(sample);
+            TestPlaybackArchitecture(dir);
 
             TestFrameCaptureDecode(dir);
             TestRenderedPreview(dir, sample);
@@ -867,6 +868,26 @@ internal static class WindowsFFmpegSmoke
             cos += sample * Math.Cos(phase);
         }
         return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
+    }
+
+    private static void TestPlaybackArchitecture(string dir)
+    {
+        const BindingFlags staticInternal = BindingFlags.Static | BindingFlags.NonPublic;
+        var runtime = typeof(VideoClip).Assembly.GetType("JVTWpf.FFmpegRuntime", true);
+        var matches = runtime.GetMethod("PlaybackMachineMatches", staticInternal);
+        var dll = Path.Combine(dir, "ffmpeg", "playback", "avcodec-58.dll");
+        if (!(bool)matches.Invoke(null, new object[] { dll, false }) ||
+            (bool)matches.Invoke(null, new object[] { dll, true }))
+            throw new Exception("Playback ABI guard did not distinguish the original x86 DLL from x64.");
+        string invalid = Path.Combine(Environment.CurrentDirectory, "test-not-a-pe.dll");
+        File.WriteAllBytes(invalid, new byte[64]);
+        try
+        {
+            if ((bool)matches.Invoke(null, new object[] { invalid, false }))
+                throw new Exception("Playback ABI guard accepted a non-PE file.");
+        }
+        finally { File.Delete(invalid); }
+        Console.WriteLine("Playback architecture gate accepted x86 and rejected wrong or invalid native binaries.");
     }
 
     private static void TestPortableSetup(string sample)
@@ -3285,6 +3306,16 @@ internal static class WindowsFFmpegSmoke
             BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { path }, null);
     }
 
+    private static void CloseSourceWindow(MainWindow window)
+    {
+        bool closed = false;
+        window.Closed += (sender, args) => { closed = true; };
+        window.Close();
+        WaitForDispatcher(() => closed, "native source playback release and window close");
+        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        if (player.IsOpen) throw new Exception("Closing the editor left the native source open.");
+    }
+
     private static MainWindow LegacyMainWindow()
     {
         var path = Path.Combine(Path.GetTempPath(), "jvt-layout-smoke-" + Guid.NewGuid().ToString("N") + ".txt");
@@ -3325,6 +3356,8 @@ internal static class WindowsFFmpegSmoke
 
     private static void CloseFixtureSource(Window window)
     {
+        var main = window as MainWindow;
+        if (main != null) { CloseSourceWindow(main); return; }
         var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
         if (player.IsOpen)
         {

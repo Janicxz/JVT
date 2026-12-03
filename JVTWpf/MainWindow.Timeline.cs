@@ -36,7 +36,7 @@ namespace JVTWpf
             timelineFit.Click += (s, e) => SetTimelineViewport(0, timelineLength);
             timelineSurface.SeekRequested += time =>
             {
-                if (mediaReadyToPlay && ffmePlayer.IsOpen) SeekClamped(time);
+                if (mediaReadyToPlay && sourcePlayback.IsOpen) SeekClamped(time);
             };
             timelineDelay.Tick += async (s, e) =>
             {
@@ -78,21 +78,21 @@ namespace JVTWpf
         private void ReadVisualTimelineSource()
         {
             if (visualTimelineToggle.IsChecked != true || closing) return;
-            if (!mediaReadyToPlay || ffmePlayer.MediaInfo.Duration <= TimeSpan.Zero || currentClip == null)
+            if (!mediaReadyToPlay || sourcePlayback.Duration <= TimeSpan.Zero || currentClip == null)
             {
                 ResetVisualTimeline();
                 return;
             }
             string path = currentClip.filePath;
             if (timelinePath == null || !string.Equals(path, timelinePath, StringComparison.OrdinalIgnoreCase) ||
-                timelineLength != ffmePlayer.MediaInfo.Duration.Ticks)
+                timelineLength != sourcePlayback.Duration.Ticks)
             {
                 timelinePath = path;
-                timelineLength = ffmePlayer.MediaInfo.Duration.Ticks;
-                timelineAudio = ffmePlayer.HasAudio;
+                timelineLength = sourcePlayback.Duration.Ticks;
+                timelineAudio = sourcePlayback.HasAudio;
                 SetTimelineViewport(0, timelineLength);
             }
-            DrawTimelineMarkers(ffmePlayer.Position);
+            DrawTimelineMarkers(sourcePlayback.Position);
         }
 
         private void DrawTimelineMarkers(TimeSpan position)

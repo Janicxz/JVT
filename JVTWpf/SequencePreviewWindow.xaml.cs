@@ -6,7 +6,6 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -51,6 +50,7 @@ namespace JVTWpf
 
     public partial class SequencePreviewWindow : Window
     {
+        private readonly IEditorPlayback playback;
         private readonly ObservableCollection<VideoClip> queue;
         private readonly ClipEditHistory history;
         private readonly HashSet<VideoClip> observed = new HashSet<VideoClip>();
@@ -96,6 +96,7 @@ namespace JVTWpf
         internal SequencePreviewWindow(ObservableCollection<VideoClip> queue)
         {
             InitializeComponent();
+            playback = new FfmeEditorPlayback(sequencePlayer);
             this.queue = queue;
             history = (queue as EditingQueue)?.History;
             sequenceMergeOnly.IsChecked = queue.Any(item => item.Merge);
@@ -207,7 +208,7 @@ namespace JVTWpf
                 active = null;
                 position = next == null ? TimeSpan.Zero : next.Offset +
                     Max(TimeSpan.Zero, Min(next.Length, sourcePosition - next.Clip.Start));
-                if (keepPlaying && sequencePlayer.IsOpen) sequencePlayer.Pause();
+                if (keepPlaying && playback.IsOpen) _ = playback.PauseAsync();
                 UpdateStatus();
             }
             finally { rebuilding = false; }
@@ -283,8 +284,8 @@ namespace JVTWpf
                 sequenceStatus.Text = UiText.Get("The out-point must be at least one millisecond after the in-point.");
                 return;
             }
-            if (sequencePlayer.IsOpen && string.Equals(openPath, row.Clip.filePath, StringComparison.OrdinalIgnoreCase) &&
-                TimeSpan.FromSeconds(end) > sequencePlayer.MediaInfo.Duration)
+            if (playback.IsOpen && string.Equals(openPath, row.Clip.filePath, StringComparison.OrdinalIgnoreCase) &&
+                TimeSpan.FromSeconds(end) > playback.Duration)
             {
                 sequenceStatus.Text = UiText.Get("The out-point is past the end of the recording.");
                 return;
@@ -374,7 +375,7 @@ namespace JVTWpf
             playing = false;
             playbackTimer.Stop();
             RefreshControls();
-            try { await Command(() => sequencePlayer.Pause()).ConfigureAwait(false); }
+            try { await playback.PauseAsync().ConfigureAwait(false); }
             catch (Exception ex) { await ShowPlaybackError(ex).ConfigureAwait(false); }
         }
 
@@ -382,65 +383,14 @@ namespace JVTWpf
         {
             if (!playing || moving || active == null || closing) return;
             if (seekTimer.IsEnabled || Mouse.LeftButton == MouseButtonState.Pressed) return;
-            var mediaPosition = sequencePlayer.ActualPosition ?? sequencePlayer.Position;
-            if (mediaPosition >= boundary || sequencePlayer.HasMediaEnded)
+            var mediaPosition = playback.ActualPosition;
+            if (mediaPosition >= boundary || playback.HasEnded)
             {
                 await MoveTo(active.Offset + active.Length, true);
                 return;
             }
             position = active.Offset + Max(TimeSpan.Zero, Min(active.Length, mediaPosition - active.Clip.Start));
             DrawPosition();
-        }
-
-        private async Task<bool> Command(Func<ConfiguredTaskAwaitable<bool>> command)
-        {
-            var operation = await Dispatcher.InvokeAsync(() => closing ? Task.FromResult(false).ConfigureAwait(false) : command()).Task.ConfigureAwait(false);
-            return await operation;
-        }
-
-        private async Task<bool> OpenReady(string path)
-        {
-            // The Open command finishes before the connector finishes loading and raises MediaReady.
-            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            EventHandler handler = (s, e) => ready.TrySetResult(true);
-            await Dispatcher.InvokeAsync(() => sequencePlayer.MediaReady += handler).Task.ConfigureAwait(false);
-            try
-            {
-                if (!await Command(() => sequencePlayer.Open(new Uri(path, UriKind.Absolute))).ConfigureAwait(false))
-                    return false;
-                return await Task.WhenAny(ready.Task, Task.Delay(6000)).ConfigureAwait(false) == ready.Task;
-            }
-            finally
-            {
-                await Dispatcher.InvokeAsync(() => sequencePlayer.MediaReady -= handler).Task.ConfigureAwait(false);
-            }
-        }
-
-        private async Task<bool> SeekReady(TimeSpan target, int version)
-        {
-            for (int attempt = 0; attempt < 2; attempt++)
-            {
-                if (await Dispatcher.InvokeAsync(() => closing || version != revision).Task.ConfigureAwait(false)) return false;
-                var accepted = await Command(() => sequencePlayer.Seek(target)).ConfigureAwait(false);
-                if (accepted)
-                {
-                    for (int check = 0; check < 15; check++)
-                    {
-                        if (await Dispatcher.InvokeAsync(() => closing || version != revision).Task.ConfigureAwait(false)) return false;
-                        var reached = await Dispatcher.InvokeAsync(() =>
-                        {
-                            var at = sequencePlayer.ActualPosition ?? sequencePlayer.Position;
-                            var fps = sequencePlayer.VideoFrameRate;
-                            double tolerance = fps > 0 ? Math.Max(0.06, Math.Min(0.30, 1.0 / fps)) : 0.1;
-                            return !sequencePlayer.IsSeeking && Math.Abs((at - target).TotalSeconds) <= tolerance;
-                        }).Task.ConfigureAwait(false);
-                        if (reached) return true;
-                        await Task.Delay(40).ConfigureAwait(false);
-                    }
-                }
-                else await Task.Delay(60).ConfigureAwait(false);
-            }
-            return false;
         }
 
         internal async Task MoveTo(TimeSpan target, bool resume)
@@ -454,7 +404,7 @@ namespace JVTWpf
             RefreshControls();
             try
             {
-                await Command(() => sequencePlayer.IsOpen ? sequencePlayer.Pause() : Task.FromResult(true).ConfigureAwait(false)).ConfigureAwait(false);
+                await playback.PauseAsync().ConfigureAwait(false);
                 foreach (var row in candidates)
                 {
                     if (await Dispatcher.InvokeAsync(() => closing || version != revision).Task.ConfigureAwait(false)) return;
@@ -467,23 +417,23 @@ namespace JVTWpf
                     var start = row.Clip.Start;
                     var end = row.Clip.End;
                     var offset = Max(TimeSpan.Zero, target - row.Offset);
-                    bool same = await Dispatcher.InvokeAsync(() => sequencePlayer.IsOpen &&
+                    bool same = await Dispatcher.InvokeAsync(() => playback.IsOpen &&
                         string.Equals(openPath, path, StringComparison.OrdinalIgnoreCase)).Task.ConfigureAwait(false);
                     bool open = same;
                     if (!same)
                     {
-                        await Command(() => sequencePlayer.IsOpen ? sequencePlayer.Close() : Task.FromResult(true).ConfigureAwait(false)).ConfigureAwait(false);
-                        open = await OpenReady(path).ConfigureAwait(false);
+                        await playback.CloseAsync().ConfigureAwait(false);
+                        open = await playback.OpenReadyAsync(path).ConfigureAwait(false);
                         await Dispatcher.InvokeAsync(() => openPath = open ? path : null).Task.ConfigureAwait(false);
                     }
-                    var duration = await Dispatcher.InvokeAsync(() => open && sequencePlayer.HasVideo
-                        ? sequencePlayer.MediaInfo.Duration : TimeSpan.Zero).Task.ConfigureAwait(false);
+                    var duration = await Dispatcher.InvokeAsync(() => open && playback.HasVideo
+                        ? playback.Duration : TimeSpan.Zero).Task.ConfigureAwait(false);
                     if (!open || duration <= start + offset)
                     {
                         await MarkSkipped(row, UiText.Get("Skipped an unreadable or shorter-than-expected recording: "), version).ConfigureAwait(false);
                         continue;
                     }
-                    if (!await SeekReady(start + offset, version).ConfigureAwait(false))
+                    if (!await playback.SeekReadyAsync(start + offset, () => !closing && version == revision).ConfigureAwait(false))
                     {
                         await MarkSkipped(row, UiText.Get("Skipped a recording that could not seek: "), version).ConfigureAwait(false);
                         continue;
@@ -491,8 +441,7 @@ namespace JVTWpf
                     bool began = false;
                     if (resume)
                     {
-                        began = await Command(() => version == revision ? sequencePlayer.Play() :
-                            Task.FromResult(false).ConfigureAwait(false)).ConfigureAwait(false);
+                        began = await playback.PlayAsync(() => !closing && version == revision).ConfigureAwait(false);
                         if (!began)
                         {
                             await MarkSkipped(row, UiText.Get("Skipped a recording that could not play: "), version).ConfigureAwait(false);
@@ -503,7 +452,7 @@ namespace JVTWpf
                     {
                         if (closing || version != revision)
                         {
-                            if (!closing) sequencePlayer.Pause();
+                            if (!closing) _ = playback.PauseAsync();
                             return;
                         }
                         active = row;
@@ -580,13 +529,7 @@ namespace JVTWpf
             seekTimer.Stop();
             queue.CollectionChanged -= QueueChanged;
             foreach (var clip in observed) clip.PropertyChanged -= ClipChanged;
-            try { await sequencePlayer.Close(); }
-            catch (InvalidOperationException) { }
-            finally
-            {
-                if (!Dispatcher.HasShutdownStarted)
-                    await Dispatcher.InvokeAsync(() => sequencePlayer.Dispose()).Task.ConfigureAwait(false);
-            }
+            await playback.ReleaseAsync().ConfigureAwait(false);
         }
 
         private static TimeSpan Min(TimeSpan a, TimeSpan b) { return a < b ? a : b; }
