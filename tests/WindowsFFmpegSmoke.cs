@@ -2928,8 +2928,18 @@ internal static class WindowsFFmpegSmoke
                 throw new Exception("Simple showed the advanced inspector.");
             ClickHistoryButton(window, "buttonPauseToggle");
             WaitForDispatcher(() => player.IsPaused, "Simple pause before marking");
-            ClickHistoryButton(window, "buttonClipAdd");
+            RaiseShortcut((Button)window.FindName("buttonClipStart"), Key.I);
+            var positionBeforeOut = player.Position;
+            typeof(MainWindow).GetMethod("SeekClamped", hidden).Invoke(window, new object[] { TimeSpan.FromSeconds(0.9) });
+            WaitForDispatcher(() => Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 0.9) < 0.15,
+                "the keyboard workflow playhead to reach the out-point");
+            RaiseShortcut((Button)window.FindName("buttonClipEnd"), Key.O);
+            RaiseShortcut((Button)window.FindName("buttonClipAdd"), Key.X);
             if (queue.Count != 1 || !quick.IsVisible) throw new Exception("Simple lost its clip queue or Quick export.");
+            var keyboardClip = (VideoClip)queue[0];
+            if (keyboardClip.Start <= TimeSpan.Zero || Math.Abs((keyboardClip.Start - positionBeforeOut).TotalSeconds) > 0.15 ||
+                Math.Abs(keyboardClip.End.TotalSeconds - 0.9) > 0.2)
+                throw new Exception("I/O/X did not queue the selected source range.");
             var queued = queue[0];
             ClickHistoryButton(window, "quickQueueToggle");
             if (((FrameworkElement)window.FindName("queueHost")).Visibility != Visibility.Visible)
@@ -3007,7 +3017,9 @@ internal static class WindowsFFmpegSmoke
             var snapshot = typeof(MainWindow).GetMethod("SnapshotSession", hidden).Invoke(window, null);
             var sources = (IList)snapshot.GetType().GetProperty("ProjectSources").GetValue(snapshot, null);
             if (!sources.Contains(alternate)) throw new Exception("Project sources were not retained in the session snapshot.");
-            Action requestExport = () => typeof(ClipsManager).GetMethod("RequestQuickExport", hidden).Invoke(manager, null);
+            var exportCommand = Enum.Parse(assembly.GetType("JVTWpf.EditorCommand", true), "QuickExport");
+            Action requestExport = () => typeof(MainWindow).GetMethod("HandleEditorShortcut", hidden).Invoke(window,
+                new object[] { exportCommand, Key.Enter, false });
             var queueType = assembly.GetType("JVTWpf.ExportQueue", true);
             var shared = queueType.GetProperty("Shared", stat).GetValue(null, null);
             var jobs = (IList)queueType.GetField("Jobs", hidden).GetValue(shared);
