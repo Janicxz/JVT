@@ -700,6 +700,7 @@ namespace JVTWpf
             {
                 if (autoSaveSession.IsChecked == true) WriteRecovery();
                 managerWindow?.Close();
+                DockSourcePreview();
                 StopTimelineRequest();
                 ResetProxySource(null);
                 ResetPrecision();
@@ -1002,6 +1003,7 @@ namespace JVTWpf
             Console.WriteLine("Media ready to play");
             mediaReadyToPlay = true;
             ReadOriginalSource();
+            RefreshDetachMenu();
             if (currentClip?.filePath != null) Title = "JVT WPF · " + Path.GetFileName(currentClip.filePath);
             if (ApplyRestoredSelection()) { ReadVisualTimelineSource(); ReadPrecisionSource(); return; }
 
@@ -1121,6 +1123,7 @@ namespace JVTWpf
             recordingRequest++;
             Console.WriteLine("Loading video: " + videoPath);
             mediaReadyToPlay = false;
+            RefreshDetachMenu();
             ResetPrecision();
             ResetProxySource(Path.GetFullPath(videoPath));
             if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();

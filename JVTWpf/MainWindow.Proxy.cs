@@ -283,6 +283,7 @@ namespace JVTWpf
                     activeProxy = moving.Proxy;
                     proxySwitching = null;
                     mediaReadyToPlay = true;
+                    RefreshDetachMenu();
                     if (activeProxy == null) ReadOriginalSource();
                     UpdateInterface();
                     if (!moving.WasPaused) _ = sourcePlayback.PlayAsync();

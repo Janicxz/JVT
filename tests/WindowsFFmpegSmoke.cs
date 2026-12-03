@@ -3607,6 +3607,51 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => closed, "the source fixture window to close");
     }
 
+    private static void TestDetachedPreview(MainWindow window, Unosquare.FFME.MediaElement player)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var item = (MenuItem)window.FindName("detachSourceMenu");
+        var field = typeof(MainWindow).GetField("detachedPreview", members);
+        var originalHost = player.Parent;
+        if (!item.IsEnabled) throw new Exception("Source preview could not be undocked after opening video.");
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+        var preview = (Window)field.GetValue(window);
+        if (preview == null || !preview.IsVisible || player.Parent != originalHost)
+            throw new Exception("Undocking replaced or moved the native playback surface.");
+        var previewType = preview.GetType();
+        var seek = (Slider)previewType.GetField("Playhead", members).GetValue(preview);
+        var video = (Border)previewType.GetField("Video", members).GetValue(preview);
+        seek.Value = 1250;
+        WaitForDispatcher(() => player.IsPaused && !player.IsSeeking &&
+            Math.Abs((player.ActualPosition ?? player.Position).TotalMilliseconds - 1250) < 150,
+            "a detached preview seek to reach the original decoder");
+        preview.UpdateLayout();
+        var bitmap = new RenderTargetBitmap(Math.Max(1, (int)video.ActualWidth), Math.Max(1, (int)video.ActualHeight),
+            96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(video);
+        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        bool hasSourceColors = false;
+        for (int p = 0; p < pixels.Length - 3; p += 4)
+            if (Math.Max(pixels[p], Math.Max(pixels[p + 1], pixels[p + 2])) > 150 &&
+                Math.Min(pixels[p], Math.Min(pixels[p + 1], pixels[p + 2])) < 50)
+            { hasSourceColors = true; break; }
+        if (!hasSourceColors) throw new Exception("Detached preview did not display the real decoder's color-bar fixture.");
+        CapturePresetWindow(preview, "jvt-issue-76.png");
+
+        preview.Close();
+        if (field.GetValue(window) != null || player.Parent != originalHost || !player.IsPaused ||
+            Math.Abs((player.ActualPosition ?? player.Position).TotalMilliseconds - 1250) >= 150)
+            throw new Exception("Closing detached preview lost or restarted the source.");
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+        preview = (Window)field.GetValue(window);
+        if (preview == null) throw new Exception("Could not reopen the detached preview.");
+        var dock = (Button)previewType.GetField("DockBack", members).GetValue(preview);
+        dock.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, dock));
+        if (field.GetValue(window) != null || !player.IsPaused) throw new Exception("Dock back did not restore the main preview.");
+        Console.WriteLine("Detached source preview rendered decoded pixels, sought with one player, saved placement and docked without losing playback.");
+    }
+
     private static void TestVideoFirstLayout(MainWindow window)
     {
         var video = (FrameworkElement)window.FindName("dockPanelPlayerContainer");
@@ -3671,6 +3716,7 @@ internal static class WindowsFFmpegSmoke
         ClickHistoryButton(window, "buttonEncode");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "unified source pause");
+        TestDetachedPreview(window, player);
         TestFrameCaptureDialog(window, player);
         var parent = player.Parent;
         var mgrField = typeof(MainWindow).GetField("managerWindow", nonpublic);

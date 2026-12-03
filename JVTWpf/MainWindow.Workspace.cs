@@ -121,6 +121,8 @@ namespace JVTWpf
                     Filter = UiText.Get("Video files") + "|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.m4v;*.wmv;*.flv;*.ts|" + UiText.Get("All files") + "|*.*" };
                 if (picker.ShowDialog(this) == true) { ShowSourcePreview(); loadVideo(picker.FileName); }
             };
+            detachSourceMenu.Click += (s, e) => ToggleDetachedPreview();
+            dockSourceButton.Click += (s, e) => DockSourcePreview();
             unifiedLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(true, true);
             separateLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(false, true);
             ffmpegSetupMenu.Click += (s, e) => new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot) { Owner = this }.ShowDialog();
@@ -355,6 +357,7 @@ namespace JVTWpf
                 workspaceStatus.Text = UiText.Get("Add a clip to preview a sequence.");
                 return;
             }
+            DockSourcePreview();
             CancelSourceScrub();
             if (sourcePlayback.IsOpen) sourcePlayback.PauseAsync();
             dockedSequence = new SequencePreviewWindow(videoClips);
@@ -363,6 +366,7 @@ namespace JVTWpf
             sourcePanel.Visibility = Visibility.Hidden;
             sequenceHost.Visibility = Visibility.Visible;
             sequenceTab.IsChecked = true;
+            RefreshDetachMenu();
             workspaceStatus.Text = "";
         }
 
@@ -375,6 +379,7 @@ namespace JVTWpf
                 // Keep the sequence surface attached until the native player has stopped.
                 var sequence = dockedSequence;
                 dockedSequence = null;
+                RefreshDetachMenu();
                 managerWindow?.SetStoryboardSequence(null);
                 sequenceRelease = ReleaseSequenceAsync(sequence);
                 sequenceHost.Visibility = Visibility.Collapsed;

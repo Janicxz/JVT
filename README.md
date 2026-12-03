@@ -53,6 +53,8 @@ A fresh layout gives most of the window to the video. The playhead and transport
 
 Drag the dividers to resize the queue and inspector. **View** can hide either panel, reveal the detailed queue columns, or reset to the video-first layout. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
 
+Choose **View → Undock source preview…** to move the active source preview to another display while editing in the main window. The separate window shares the editor's playback, audio and playhead. **Dock back**, Escape, or closing the window returns it to the editor. Switching to Sequence preview docks the source again. Rendered Preview continues to open its own window.
+
 ## Split, remove a range, or duplicate a clip
 
 Select a queued clip and choose **Edit clip…** above the queue or on the visual timeline. You can also use its context menu. To split, move the source playhead strictly inside the selected clip, then choose **Split at playhead**. To remove part of a clip, enter its start and end in source seconds and choose **Remove range & close gap**. The editor previews the resulting duration, accounting for clip speed. Both remaining pieces are kept in order; an edge cut leaves one piece, and removing the full range removes the queue item. **Duplicate clip** inserts a separately editable copy. New clips receive unused MP4 names.

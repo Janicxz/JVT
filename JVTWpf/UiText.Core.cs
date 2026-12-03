@@ -126,6 +126,11 @@ namespace JVTWpf
             target["Show _inspector"] = "Näytä _leikkeen tiedot";
             target["Show clip _queue"] = "Näytä leike_jono";
             target["Show _detailed queue columns"] = "Näytä jonon _lisäsarakkeet";
+            target["Undock source preview…"] = "Irrota lähde-esikatselu…";
+            target["Dock source preview"] = "Palauta lähde-esikatselu";
+            target["Detached source preview"] = "Erillinen lähde-esikatselu";
+            target["Dock back"] = "Palauta pääikkunaan";
+            target["Source preview is open in another window."] = "Lähde-esikatselu on auki toisessa ikkunassa.";
             target["_Reset workspace layout"] = "_Palauta työtilan asettelu";
             target["Editing tools"] = "Muokkaustyökalut";
             target["Show highlight, session and precise trimming controls"] = "Näytä kohokohta-, istunto- ja tarkat rajaustyökalut";
