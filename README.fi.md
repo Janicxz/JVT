@@ -18,7 +18,7 @@ Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shi
 
 ## Työtila
 
-Pääikkunassa ovat tallenteen ja leikejonon esikatselu, leikejono, valitun leikkeen asetukset ja vienti. Voit muuttaa paneelien kokoa vetämällä jakajia. Näytä-valikosta voit myös palata erillisiin ikkunoihin. JVT muistaa kielen ja työtilan valinnan eri käynnistyskerroilla.
+Uudessa työtilassa video vie suurimman osan ikkunasta. Toistokohta ja toistopainikkeet ovat videon alla, ja pikavienti on edelleen näkyvissä alareunassa. Avaa leikkeet **Jono**-painikkeella, leikkeen asetukset **Näytä**-valikosta ja kohokohta-, istunto- ja rajaustoiminnot **Muokkaustyökalut**-painikkeella. Näytä-valikosta voit palauttaa oletusasettelun tai vaihtaa erillisiin ikkunoihin. JVT muistaa aiemmin tallennetun työtilan ja paneelikoot.
 
 ## Toistoväli ja avainruudut
 

@@ -126,6 +126,9 @@ namespace JVTWpf
             target["Show _inspector"] = "Näytä _leikkeen tiedot";
             target["Show clip _queue"] = "Näytä leike_jono";
             target["Show _detailed queue columns"] = "Näytä jonon _lisäsarakkeet";
+            target["_Reset workspace layout"] = "_Palauta työtilan asettelu";
+            target["Editing tools"] = "Muokkaustyökalut";
+            target["Show highlight, session and precise trimming controls"] = "Näytä kohokohta-, istunto- ja tarkat rajaustyökalut";
             target["_Reset panel sizes"] = "_Palauta paneelien koko";
             target["_Language"] = "_Kieli";
             target["Source preview"] = "Lähde-esikatselu";

@@ -49,9 +49,9 @@ In **Export results**, select one or more files with Ctrl or Shift. **Copy video
 
 ## Workspace layout
 
-JVT now opens in a single workspace. Switch between **Source preview** and **Sequence preview** above the player. Select a row in the **Clip queue** to inspect it, and use the sidebar for the audio mixer, crop, effects, and animation. The export footer keeps your preset, status, and **Quick export** visible; open **Settings…** for details.
+A fresh layout gives most of the window to the video. The playhead and transport sit below it, with the export preset and **Quick export** still visible at the bottom. Open **Queue** to see your clips, **View → Show inspector** for selected-clip tools, or **Editing tools** for highlights, sessions, and precise trimming. Switch between **Source preview** and **Sequence preview** above the player.
 
-Drag the dividers to resize the queue and inspector. **View** can hide either panel, reveal the detailed queue columns, or reset the sizes. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
+Drag the dividers to resize the queue and inspector. **View** can hide either panel, reveal the detailed queue columns, or reset to the video-first layout. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
 
 ## Split, remove a range, or duplicate a clip
 
