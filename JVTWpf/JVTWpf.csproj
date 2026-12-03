@@ -128,6 +128,9 @@
     <Compile Include="UiText.Dialogs.cs" />
     <Compile Include="MainWindow.Workspace.cs" />
     <Compile Include="ExportQueue.cs" />
+    <Compile Include="ExportHistory.cs" />
+    <Compile Include="ExportHistoryWindow.cs" />
+    <Compile Include="UiText.History.cs" />
     <Compile Include="ExportQueueWindow.xaml.cs"><DependentUpon>ExportQueueWindow.xaml</DependentUpon></Compile>
     <Compile Include="VideoCrop.cs" />
     <Compile Include="CropWindow.xaml.cs"><DependentUpon>CropWindow.xaml</DependentUpon></Compile>

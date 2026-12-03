@@ -136,6 +136,12 @@ The dialog shows the source crop and the even-pixel output resolution, based on 
 
 Cancel a pending or running job, or retry a failed or cancelled one. Cancelling removes temporary files but keeps outputs that already finished. Retries reuse the original settings and pick unused names to protect those files.
 
+## Export history
+
+Open **Library → Export history** to find exports from previous runs. Search by name or path, filter by job state or date, and click a column heading to sort. Open an output in the Windows default app, copy the file or path, or open its folder. Missing files stay listed. Failed and cancelled jobs can have partially completed outputs; retry outputs get a separate entry.
+
+History is stored locally with your JVT settings (including in a portable install). It keeps the newest 500 entries, recording actual output sizes and how many source recordings were used, not their names or locations. **Forget selected** and **Forget entries older than 30 days** remove history entries without deleting any media.
+
 ## Automatic output filenames
 
 In Clip Manager, select **Output names…** to preview both individual and merged filenames. Enable a template to use `{source}` (recording name), `{index}` (position in the queue), `{date}` (YYYY-MM-DD), `{time}` (local HHmmss), and an optional `{label}`. For example, `{source}-{label}-{index}` with the label `ranked` gives `capture-ranked-01.mp4`.

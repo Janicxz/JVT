@@ -22,6 +22,9 @@
                 </Border>
                 <Menu Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
             <MenuItem Header="{local:UiTextExtension '_File'}"><MenuItem x:Name="openRecordingMenu" Header="{local:UiTextExtension '_Open recording…'}"/></MenuItem>
+            <MenuItem Header="{local:UiTextExtension '_Library'}">
+                <MenuItem Header="{local:UiTextExtension 'Export history'}" Click="OpenExportHistory"/>
+            </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_View'}">
                 <MenuItem Header="{local:UiTextExtension 'Workspace layout'}">
                     <MenuItem x:Name="unifiedLayoutMenu" Header="{local:UiTextExtension '_Unified workspace'}" IsCheckable="True"/>
