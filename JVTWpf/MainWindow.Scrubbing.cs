@@ -125,27 +125,30 @@ namespace JVTWpf
                     var target = scrub.Target;
                     if (revision != sent)
                     {
-                        // Only one native operation at a time; pointer moves replace
-                        // the pending target instead of filling the native command queue.
+                        // Coalesce pointer moves before setting FFME's WPF position.
+                        // Don't await a command from inside another seek transition.
                         // Exact end-of-stream has no decodable frame; request its
                         // last frame while leaving the UI mapped to the true boundary.
                         if (target == SourceTimelineDuration && sourcePlayback.FrameRate > 0)
                             target = HighlightSelection.Clamp(target - TimeSpan.FromSeconds(1 / sourcePlayback.FrameRate),
                                 SourceTimelineDuration);
-                        if (scrub.Held)
-                            await sourcePlayback.SeekAsync(target, () => current() && revision == scrub.Revision);
-                        else
-                            await sourcePlayback.SeekReadyAsync(target, () => current() && revision == scrub.Revision);
+                        sourcePlayback.RequestSeek(target);
+                        if (!scrub.Held)
+                            await WaitForScrubPositionAsync(target, () => current() && revision == scrub.Revision);
                         if (!current()) break;
                         sent = revision;
                     }
                     if (scrub.Held || revision != scrub.Revision)
                     {
-                        await Task.Delay(16);
+                        await Task.Delay(33);
                         continue;
                     }
                     if (scrub.Resume)
-                        await sourcePlayback.PlayAsync(() => current() && revision == scrub.Revision && !scrub.Held);
+                    {
+                        Task<bool> resume = sourcePlayback.PlayAsync(() => current() && revision == scrub.Revision && !scrub.Held);
+                        if (await Task.WhenAny(resume, Task.Delay(2500)) == resume) await resume;
+                        else Console.WriteLine("Preview did not acknowledge resume after scrub.");
+                    }
                     if (!current() || revision == scrub.Revision) break;
                 }
             }
@@ -162,6 +165,20 @@ namespace JVTWpf
                         ? UiText.Get("▶️ Resume") : UiText.Get("⏸ Pause");
                 }
             }
+        }
+
+        private async Task WaitForScrubPositionAsync(TimeSpan target, Func<bool> current)
+        {
+            double fps = sourcePlayback.FrameRate;
+            double tolerance = fps > 0 ? Math.Max(0.06, Math.Min(0.30, 1.0 / fps)) : 0.1;
+            // Keep the receiver responsive even if a decoder never acknowledges
+            // an asynchronous seek. Do not retry by queuing synchronous seeks.
+            for (int check = 0; check < 36 && current(); check++)
+            {
+                if (Math.Abs((sourcePlayback.ActualPosition - target).TotalSeconds) <= tolerance) return;
+                await Task.Delay(30);
+            }
+            if (current()) Console.WriteLine("Preview did not confirm the requested scrub position: " + target);
         }
 
         private void UpdateSourceSliderBounds()
