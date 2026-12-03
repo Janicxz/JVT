@@ -23,8 +23,16 @@ function WindowFor($process, [string]$name) {
         [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$process.Id)
     $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
         [System.Windows.Automation.TreeScope]::Children, $condition)
+    $nameCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::NameProperty, $name)
+    $windowType = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)
+    $ownedCondition = [System.Windows.Automation.AndCondition]::new($nameCondition, $windowType)
     foreach ($window in $windows) {
+        $script:observedWindows[$window.Current.Name] = $true
         if ($window.Current.Name -eq $name) { return $window }
+        $owned = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $ownedCondition)
+        if ($owned) { return $owned }
     }
 }
 
@@ -47,6 +55,7 @@ function SliderValue($window, [string]$id) {
 }
 
 function Wait-Until($process, [scriptblock]$probe, [string]$failure) {
+    $script:observedWindows = @{}
     $deadline = (Get-Date).AddSeconds(26)
     do {
         if ($process.HasExited) { throw "JVT exited ($($process.ExitCode)): $failure" }
@@ -56,7 +65,7 @@ function Wait-Until($process, [scriptblock]$probe, [string]$failure) {
         } catch [System.Windows.Automation.ElementNotAvailableException] { }
         Start-Sleep -Milliseconds 150
     } while ((Get-Date) -lt $deadline)
-    throw $failure
+    throw "$failure Windows seen: $($script:observedWindows.Keys -join ', ')."
 }
 
 $windowName = "JVT WPF $([char]183) $fixtureName"

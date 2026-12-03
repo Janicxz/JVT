@@ -39,6 +39,7 @@ namespace JVTWpf
             }
             catch (Exception ex) when (IsRecoveryError(ex))
             {
+                Console.WriteLine("Recovery could not acquire the writer lock: " + ex.GetType().Name);
                 autoSaveSession.IsEnabled = false;
                 recoverSessionButton.IsEnabled = false;
                 return;
@@ -88,6 +89,7 @@ namespace JVTWpf
             try
             {
                 var saved = EditingSession.Load(EditingSession.RecoveryPath);
+                Console.WriteLine("Offering validated recovery copy.");
                 var dialog = new SessionRecoveryWindow(saved) { Owner = this };
                 dialog.ShowDialog();
                 if (dialog.Choice == RecoveryChoice.Discard)
@@ -111,6 +113,7 @@ namespace JVTWpf
                 ownsRecoveryCopy = false;
                 sessionStatus.Text = UiText.Get("The recovery copy could not be opened.");
                 recordingStatus.Text = sessionStatus.Text;
+                Console.WriteLine("Recovery offer failed: " + ex.GetType().Name + ": " + ex.Message);
                 return false;
             }
         }

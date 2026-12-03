@@ -156,9 +156,13 @@ namespace JVTWpf
             Closed += (s, args) => DisposeRecordingWatchers();
             //playerTimeSlider.IsMoveToPointEnabled = true;
             sourcePlayback.EnableSourceLoop();
-            InitializeRecovery();
-            if (InitialRecording != null) loadVideo(InitialRecording);
-            else if (!recoveryRestoredAtLaunch) LoadNewestRecording(false);
+            if (StartupRecoveryEnabled && InitialRecording == null && File.Exists(EditingSession.RecoveryPath))
+            {
+                // Loaded can run before WPF has presented the owner. Defer the
+                // modal until its main window can be activated and found by UIA.
+                ContentRendered += RecoverOnFirstRender;
+            }
+            else InitializeInitialRecording();
             if (!string.IsNullOrEmpty(EncoderWarning))
             {
                 recordingStatus.Text = UiText.Get("Encoder setup needed. Preview still works.");
@@ -241,6 +245,19 @@ namespace JVTWpf
                         recordingStatus.Text = UiText.Get("Couldn't check recordings: ") + ex.Message;
                 }).Task.ConfigureAwait(false);
             }
+        }
+
+        private void RecoverOnFirstRender(object sender, EventArgs e)
+        {
+            ContentRendered -= RecoverOnFirstRender;
+            InitializeInitialRecording();
+        }
+
+        private void InitializeInitialRecording()
+        {
+            InitializeRecovery();
+            if (InitialRecording != null) loadVideo(InitialRecording);
+            else if (!recoveryRestoredAtLaunch) LoadNewestRecording(false);
         }
 
         private async Task QueueRecordingAsync(string path)
