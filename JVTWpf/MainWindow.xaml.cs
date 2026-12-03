@@ -383,7 +383,7 @@ namespace JVTWpf
                     ApplyRestoredSelection();
                     ReadPrecisionSource();
                 }
-                else loadVideo(available);
+                else OpenVideo(available, pauseOnLoad: isRecovery);
             }
             else
             {
@@ -1215,6 +1215,11 @@ namespace JVTWpf
 
         private void loadVideo(string videoPath)
         {
+            OpenVideo(videoPath, pauseOnLoad: false);
+        }
+
+        private void OpenVideo(string videoPath, bool pauseOnLoad)
+        {
             if (currentDestination != WorkspaceDestination.Editor)
             {
                 resumeSourceAfterNavigation = false;
@@ -1248,7 +1253,7 @@ namespace JVTWpf
 
             // FFME's LoadedBehavior=Play starts playback after opening. Queuing another
             // Play while the source change is opening races its native command worker.
-            ffmePlayer.LoadedBehavior = restoringProjectDraft
+            ffmePlayer.LoadedBehavior = pauseOnLoad
                 ? Unosquare.FFME.Common.MediaPlaybackState.Pause : Unosquare.FFME.Common.MediaPlaybackState.Play;
             sourcePlayback.OpenSource(videoPath);
         }
