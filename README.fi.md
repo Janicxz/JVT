@@ -106,3 +106,9 @@ H.264 säilyy oletusvalintana jakamista varten. HEVC- ja AV1-viennissä voi käy
 ## Erävienti
 
 Valitse tallenteet viimeisimpien tallenteiden luettelosta ja avaa **Erävienti…**. Leikejonosta voit viedä valitun leikkeen useassa muodossa valitsemalla **Useita tiedostomuotoja…**. MP4 käyttää valittua vientiesiasetusta, ja GIF- ja WebP-animaatioilla on omat asetuksensa. Tiedostot nimetään yksilöllisesti, eikä aiempia vientejä korvata.
+
+## Tallennekansioiden seuranta
+
+Avaa **Automaatio → Seurantasäännöt…**. Valitse paikallinen lähdekansio, tiedostonimikaava ja toiminto: lisää koko tallenne leikejonoon, paketoi MP4:ksi ilman uudelleenkoodausta tai muunna esiasetuksella. Tee koeajo ennen säännön käyttöönottoa. Aloita seuranta erikseen. JVT käsittelee vain valmiita tallenteita, ohittaa vientikansiot eikä korvaa olemassa olevia tiedostoja.
+
+Voit keskeyttää uusien tallenteiden seurannan tai peruuttaa myös automaattiset viennit. Manuaalisia vientejä ei peruuteta. Seurantaloki estää toistot käynnistysten välillä, ja keskeytyneen viennin voi yrittää uudelleen erikseen.

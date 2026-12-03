@@ -6,7 +6,7 @@
         xmlns:ffme="clr-namespace:Unosquare.FFME;assembly=ffme.win"
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
-        Title="JVT WPF" Height="565" Width="900" Background="{DynamicResource UiCanvas}" MinWidth="752" MinHeight="176"
+        Loaded="LoadWatchRules" Title="JVT WPF" Height="565" Width="900" Background="{DynamicResource UiCanvas}" MinWidth="752" MinHeight="176"
         Foreground="{DynamicResource UiText}">
     <Grid x:Name="workspace">
         <Grid.RowDefinitions>
@@ -25,6 +25,9 @@
             <MenuItem Header="{local:UiTextExtension '_Library'}">
                 <MenuItem Header="{local:UiTextExtension 'Export history'}" Click="OpenExportHistory"/>
                 <MenuItem Header="{local:UiTextExtension 'Media library'}" Click="OpenMediaLibrary"/>
+            </MenuItem>
+            <MenuItem Header="{local:UiTextExtension '_Automation'}">
+                <MenuItem Header="{local:UiTextExtension 'Watch rules…'}" Click="OpenWatchRules"/>
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_View'}">
                 <MenuItem Header="{local:UiTextExtension 'Workspace layout'}">

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -115,6 +115,7 @@ internal static class WindowsFFmpegSmoke
             TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
             TestRecentRecordings(dir, sample);
+            TestWatchRules(dir, sample);
             TestLocalMediaLibrary(sample);
             app.Shutdown();
             return 0;
@@ -2023,6 +2024,180 @@ internal static class WindowsFFmpegSmoke
         foreach (var item in items)
             if (string.Equals((string)pathOf.GetValue(item, null), path, StringComparison.OrdinalIgnoreCase)) return item;
         throw new Exception("Library was missing " + path);
+    }
+
+    private static void TestWatchRules(string dir, string sample)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var rulesType = assembly.GetType("JVTWpf.WatchRules", true);
+        var ruleType = assembly.GetType("JVTWpf.WatchRule", true);
+        var controllerType = assembly.GetType("JVTWpf.WatchController", true);
+        var modelOf = controllerType.GetProperty("Rules", hidden);
+        var rules = rulesType.GetField("Rules", hidden);
+        var running = rulesType.GetField("Running", hidden);
+        var entries = rulesType.GetField("Entries", hidden);
+        var apply = controllerType.GetMethod("Apply", hidden);
+        var poll = controllerType.GetMethod("Poll", hidden);
+        var stop = controllerType.GetMethod("Stop", hidden);
+        var clone = rulesType.GetMethod("Copy", hidden);
+        string root = Path.Combine(Path.GetTempPath(), "JVT watched " + Guid.NewGuid().ToString("N"));
+        string input = Path.Combine(root, "OBS input");
+        string output = Path.Combine(input, "automatic output");
+        string latest = Path.Combine(input, "replay-yö.mp4");
+        string unfinished = Path.Combine(input, "replay-writing.mp4");
+        string firstOutput = Path.Combine(output, "watched-replay-yö.mp4");
+        string expected = Path.Combine(output, "watched-replay-yö (2).mp4");
+        string settings = Path.Combine(root, "watch.json");
+        string presetPath = Path.Combine(root, "presets.json");
+        Directory.CreateDirectory(output);
+        IDisposable controller = null;
+        Window window = null;
+        try
+        {
+            foreach (var name in new[] { latest, unfinished })
+            {
+                File.Copy(sample, name);
+                File.SetLastWriteTimeUtc(name, DateTime.UtcNow.AddMinutes(-2));
+            }
+            File.WriteAllText(firstOutput, "existing user file");
+            File.Copy(sample, Path.Combine(output, "replay-output-loop.mp4"));
+            Func<bool> accept = () => true;
+            Func<IDisposable> start = () => (IDisposable)Activator.CreateInstance(controllerType, hidden, null,
+                new object[] { settings, presetPath, Dispatcher.CurrentDispatcher, null, accept }, null);
+            controller = start();
+            var model = modelOf.GetValue(controller, null);
+            if ((bool)running.GetValue(model)) throw new Exception("Watch rules must start disabled.");
+            var remux = CreateWatchRule(ruleType, input, "replay-*.mp4", output, "Remux to MP4", "High quality");
+            var overlap = CreateWatchRule(ruleType, input, "replay-*.mp4", output, "Convert with preset", "Discord Free");
+            var draft = clone.Invoke(model, new object[0]);
+            ((IList)rules.GetValue(draft)).Add(remux);
+            ((IList)rules.GetValue(draft)).Add(overlap);
+            if (!(bool)apply.Invoke(controller, new[] { draft })) throw new Exception("Could not save opted-in watch rules.");
+
+            // This recording looks old enough but remains locked by its writer.
+            using (var locked = new FileStream(unfinished, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var preview = (Task)controllerType.GetMethod("Preview", hidden).Invoke(controller,
+                    new[] { draft, remux, (object)System.Threading.CancellationToken.None });
+                AwaitTestTask(preview, "watch-rules dry run");
+                var matched = (IList)preview.GetType().GetProperty("Result").GetValue(preview, null);
+                if (matched.Count != 1 || File.Exists(expected) ||
+                    (string)matched[0].GetType().GetProperty("Output").GetValue(matched[0], null) != expected)
+                    throw new Exception("Dry run wrote an output, included an unfinished/exported file, or failed to avoid a collision.");
+
+                running.SetValue(draft, true);
+                apply.Invoke(controller, new[] { draft });
+                AwaitTestTask((Task)poll.Invoke(controller, new object[0]), "first stable sighting");
+                if (((IList)entries.GetValue(modelOf.GetValue(controller, null))).Count != 0)
+                    throw new Exception("Automation processed a file before two stable sightings.");
+                AwaitTestTask((Task)poll.Invoke(controller, new object[0]), "second stable sighting");
+                WaitForDispatcher(() => WatchEntryState(entries, modelOf.GetValue(controller, null), latest) == "Completed",
+                    "real remux through the Windows export queue");
+                if (File.ReadAllText(firstOutput) != "existing user file" || !File.Exists(expected) ||
+                    ((IList)entries.GetValue(modelOf.GetValue(controller, null))).Count != 1)
+                    throw new Exception("Remux overwrote an output or overlapping rules ran twice.");
+            }
+
+            stop.Invoke(controller, new object[] { false });
+            controller.Dispose();
+            controller = start();
+            model = modelOf.GetValue(controller, null);
+            if ((bool)running.GetValue(model) || WatchEntryState(entries, model, latest) != "Completed")
+                throw new Exception("Pause or durable deduplication did not survive a fresh controller.");
+            // File version recorded on disk remains claimed across restarts.
+            File.Move(unfinished, Path.ChangeExtension(unfinished, ".tmp"));
+            draft = clone.Invoke(model, new object[0]);
+            running.SetValue(draft, true);
+            apply.Invoke(controller, new[] { draft });
+            AwaitTestTask((Task)poll.Invoke(controller, new object[0]), "watch restart");
+            AwaitTestTask((Task)poll.Invoke(controller, new object[0]), "watch duplicate check after restart");
+            if (Directory.GetFiles(output, "*yö*.mp4").Length != 2)
+                throw new Exception("Restart processed an already claimed recording again.");
+
+            // Confirm real decode and no source mutation before exercise of stop.
+            RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
+                "-v error -i \"" + expected + "\" -map 0:v:0 -f null NUL");
+            if (!System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(latest), File.ReadAllBytes(sample)))
+                throw new Exception("Watch-remux altered the source recording.");
+
+            string convert = Path.Combine(input, "convert-yö.mp4");
+            File.Copy(sample, convert);
+            File.SetLastWriteTimeUtc(convert, DateTime.UtcNow.AddMinutes(-2));
+            var conversion = CreateWatchRule(ruleType, input, "convert-*.mp4", output, "Convert with preset", "Discord Free");
+            draft = clone.Invoke(modelOf.GetValue(controller, null), new object[0]);
+            ((IList)rules.GetValue(draft)).Add(conversion);
+            apply.Invoke(controller, new[] { draft });
+            AwaitTestTask((Task)poll.Invoke(controller, new object[0]), "conversion first sighting");
+            AwaitTestTask((Task)poll.Invoke(controller, new object[0]), "conversion second sighting");
+            WaitForDispatcher(() => WatchEntryState(entries, modelOf.GetValue(controller, null), convert) == "Completed", "preset conversion");
+            if (!File.Exists(Path.Combine(output, "watched-convert-yö.mp4"))) throw new Exception("Preset export was not written.");
+
+            // Stop a real long export after it is admitted; verify no files published.
+            string cancelled = Path.Combine(input, "cancel-watch.mp4");
+            RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
+                "-stream_loop 5 -i \"" + sample + "\" -c copy \"" + cancelled + "\"");
+            File.SetLastWriteTimeUtc(cancelled, DateTime.UtcNow.AddMinutes(-2));
+            var slow = CreateWatchRule(ruleType, input, "cancel-*.mp4", output, "Convert with preset", "Discord Nitro");
+            draft = clone.Invoke(modelOf.GetValue(controller, null), new object[0]);
+            ((IList)rules.GetValue(draft)).Add(slow);
+            apply.Invoke(controller, new[] { draft });
+            AwaitTestTask((Task)poll.Invoke(controller, new object[0]), "cancel fixture first sighting");
+            AwaitTestTask((Task)poll.Invoke(controller, new object[0]), "cancel fixture second sighting");
+            stop.Invoke(controller, new object[] { true });
+            WaitForDispatcher(() => WatchEntryState(entries, modelOf.GetValue(controller, null), cancelled) == "Cancelled",
+                "stop cancelling only the automatic export");
+            if (File.Exists(Path.Combine(output, "watched-cancel-watch.mp4")) || !File.Exists(cancelled))
+                throw new Exception("Stop published a cancelled output or damaged its source.");
+
+            // Interrupted journal entries must not automatically run again.
+            var interrupted = ((IList)entries.GetValue(modelOf.GetValue(controller, null)))[0];
+            interrupted.GetType().GetProperty("State").SetValue(interrupted, "Scheduled", null);
+            rulesType.GetMethod("Save", hidden).Invoke(modelOf.GetValue(controller, null), new object[] { settings });
+            controller.Dispose();
+            controller = start();
+            if (WatchEntryState(entries, modelOf.GetValue(controller, null), latest) != "Interrupted")
+                throw new Exception("An interrupted claim was not available for explicit retry after restart.");
+            var uiType = assembly.GetType("JVTWpf.WatchRulesWindow", true);
+            window = (Window)Activator.CreateInstance(uiType, hidden, null, new object[] { controller }, null);
+            window.Show();
+            var grid = (DataGrid)uiType.GetField("RuleRows", hidden).GetValue(window);
+            grid.SelectedIndex = 0;
+            CapturePresetWindow(window, "jvt-issue-56.png");
+        }
+        finally
+        {
+            if (window != null) window.Close();
+            if (controller != null) controller.Dispose();
+            Directory.Delete(root, true);
+        }
+        Console.WriteLine("Watch rules verified: locked and overlapping inputs, non-writing preview, collision-safe remux/convert, durable dedup, cancellation and interrupted recovery.");
+    }
+
+    private static object CreateWatchRule(Type type, string folder, string pattern, string output, string action, string preset)
+    {
+        var rule = Activator.CreateInstance(type, true);
+        var values = new Dictionary<string, object> { { "Id", Guid.NewGuid() }, { "Source", folder },
+            { "Pattern", pattern }, { "Destination", output }, { "Action", action }, { "Preset", preset }, { "Enabled", true } };
+        foreach (var value in values) type.GetProperty(value.Key).SetValue(rule, value.Value, null);
+        return rule;
+    }
+
+    private static string WatchEntryState(FieldInfo field, object model, string path)
+    {
+        foreach (var entry in (IList)field.GetValue(model))
+        {
+            var type = entry.GetType();
+            if (string.Equals((string)type.GetProperty("Path").GetValue(entry, null), path, StringComparison.OrdinalIgnoreCase))
+                return (string)type.GetProperty("State").GetValue(entry, null);
+        }
+        return null;
+    }
+
+    private static void AwaitTestTask(Task task, string context)
+    {
+        WaitForDispatcher(() => task.IsCompleted, context);
+        task.GetAwaiter().GetResult();
     }
 
     private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)

@@ -108,6 +108,10 @@
     <Compile Include="MediaLibrary.cs" />
     <Compile Include="MediaLibraryWindow.cs" />
     <Compile Include="UiText.Library.cs" />
+    <Compile Include="WatchRules.cs" />
+    <Compile Include="WatchController.cs" />
+    <Compile Include="WatchRulesWindow.cs" />
+    <Compile Include="UiText.Watch.cs" />
     <Compile Include="RecentRecordingsWindow.xaml.cs">
       <DependentUpon>RecentRecordingsWindow.xaml</DependentUpon>
     </Compile>

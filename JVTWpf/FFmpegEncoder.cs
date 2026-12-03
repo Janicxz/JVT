@@ -86,6 +86,12 @@ namespace JVTWpf
             }
         }
 
+        internal ExportResult RemuxWatchedClip(VideoClip clip, string output)
+        {
+            return new FastStreamCopy(FFmpegRuntime.GetEncoderPath(), ffmpegCommandExecute, Cancellation)
+                .Clip(clip, output, false);
+        }
+
         internal List<ExportResult> EncodeAnimation(VideoClip clip, AnimationOptions options, string destination)
         {
             Cancellation.ThrowIfCancellationRequested();
