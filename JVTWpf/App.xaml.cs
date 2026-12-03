@@ -1,5 +1,8 @@
 ﻿using System;
 using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using Unosquare.FFME;
 
@@ -10,13 +13,23 @@ namespace JVTWpf
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
-            bool checkOnly = Array.IndexOf(e.Args, "--check-ffmpeg") >= 0;
+            bool checkOnly = e.Args.Length == 1 && e.Args[0] == "--check-ffmpeg";
+            string initialRecording = null;
+            if (!checkOnly)
+            {
+                try { initialRecording = AppPaths.StartupRecording(e.Args); }
+                catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is NotSupportedException)
+                {
+                    MessageBox.Show(ex.Message, "Open recording", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    Shutdown(1);
+                    return;
+                }
+            }
             try
             {
                 Library.FFmpegDirectory = FFmpegRuntime.GetPlaybackDirectory();
                 Library.LoadFFmpeg();
-                if (checkOnly)
-                    FFmpegRuntime.GetEncoderPath();
+                if (checkOnly) Task.Run((Action)FFmpegRuntime.CheckEncoder).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -34,14 +47,18 @@ namespace JVTWpf
                 return;
             }
 
-            MainWindow = new MainWindow();
-            MainWindow.Show();
+            string encoderWarning = null;
+            try { Task.Run((Action)FFmpegRuntime.CheckEncoder).GetAwaiter().GetResult(); }
+            catch (Exception ex) { encoderWarning = ex.Message; }
+            var window = new MainWindow { InitialRecording = initialRecording, EncoderWarning = encoderWarning };
+            MainWindow = window;
+            window.Show();
         }
     }
 
     internal static class FFmpegRuntime
     {
-        private static readonly string Root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg");
+        private static readonly string Root = Path.Combine(AppPaths.Root, "ffmpeg");
         private static readonly string[] PlaybackDlls =
         {
             "avcodec-58.dll", "avdevice-58.dll", "avfilter-7.dll", "avformat-58.dll",
@@ -60,6 +77,22 @@ namespace JVTWpf
                         ". Missing " + dll + ". Put newer ffmpeg.exe builds in the encoder folder, not here.");
             }
             return directory;
+        }
+
+        internal static void CheckEncoder()
+        {
+            string exe = GetEncoderPath();
+            string probe = Path.Combine(Path.GetDirectoryName(exe), "ffprobe.exe");
+            CheckBinary(exe, "ffmpeg");
+            if (!File.Exists(probe)) throw new FileNotFoundException("Put ffprobe.exe beside the standalone ffmpeg.exe.");
+            CheckBinary(probe, "ffprobe");
+        }
+
+        private static void CheckBinary(string file, string program)
+        {
+            var data = RecentRecordings.Run(file, "-version", 32768, CancellationToken.None);
+            if (!Encoding.UTF8.GetString(data).StartsWith(program + " version ", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Couldn't run " + program + ". Use a standalone Windows build compatible with this PC.");
         }
 
         internal static string GetEncoderPath()

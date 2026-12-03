@@ -1,0 +1,5 @@
+JVT standalone encoder (not bundled)
+
+Place ffmpeg.exe and ffprobe.exe from the same standalone Windows build here.
+On 64-bit Windows these executables may be 64-bit, even though playback is 32-bit.
+See the README beside JVTWpf.exe for the dependency links and setup check.

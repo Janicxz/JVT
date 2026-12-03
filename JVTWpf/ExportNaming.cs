@@ -79,7 +79,7 @@ namespace JVTWpf
         internal readonly Dictionary<VideoClip, string> Clips = new Dictionary<VideoClip, string>();
         internal string Merged { get; private set; }
         internal IEnumerable<string> Paths { get { return Clips.Values.Concat(Merged == null ? new string[0] : new[] { Merged }); } }
-        internal static string OutputFolder { get { return Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "videos")); } }
+        internal static string OutputFolder { get { return AppPaths.Output; } }
 
         internal static ExportPlan Create(IList<VideoClip> queue, ExportNaming options, string folder, DateTime localTime,
             IEnumerable<string> queued = null, bool avoidExisting = false)

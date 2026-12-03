@@ -21,7 +21,7 @@ namespace JVTWpf
         [DataMember] public bool LoadOnStartup { get; set; }
         internal static string DefaultPath
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JVT", "recording-folders.json"); }
+            get { return Path.Combine(AppPaths.Settings, "recording-folders.json"); }
         }
 
         internal static RecordingFolders Load(string file)
@@ -258,7 +258,7 @@ namespace JVTWpf
             string name = stem + ".mp4";
             int suffix = 2;
             var used = new HashSet<string>(queued, StringComparer.OrdinalIgnoreCase);
-            while (used.Contains(name) || File.Exists(Path.Combine(Environment.CurrentDirectory, "videos", name)))
+            while (used.Contains(name) || File.Exists(Path.Combine(AppPaths.Output, name)))
                 name = stem + " (" + suffix++ + ").mp4";
             return new VideoClip { filePath = path, OutputName = name, Start = TimeSpan.Zero,
                 End = details.Duration, Length = details.Duration, HasAudio = details.HasAudio,

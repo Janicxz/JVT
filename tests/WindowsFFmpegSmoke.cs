@@ -28,6 +28,7 @@ internal static class WindowsFFmpegSmoke
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             Library.FFmpegDirectory = Path.Combine(dir, @"ffmpeg\playback");
             Library.LoadFFmpeg();
+            TestPortableSetup(sample);
 
             var window = new MainWindow();
             var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
@@ -80,7 +81,7 @@ internal static class WindowsFFmpegSmoke
 
             foreach (var name in new[] { "segment-1.mp4", "segment-2.mp4", "segment-1.mp4_merged.mp4" })
             {
-                var file = new FileInfo(Path.Combine(Environment.CurrentDirectory, "videos", name));
+                var file = new FileInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", name));
                 if (!file.Exists || file.Length < 1000) throw new Exception("Missing output: " + name);
                 using (var probe = Process.Start(new ProcessStartInfo {
                     FileName = Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe"),
@@ -278,7 +279,7 @@ internal static class WindowsFFmpegSmoke
             key => key.Key == Key.Enter && key.Modifiers == ModifierKeys.Control);
         if (binding == null) throw new Exception("Ctrl+Enter is not bound to quick export.");
         var command = (RoutedUICommand)binding.Command;
-        string output = Path.Combine(Environment.CurrentDirectory, "videos", "gameplay-highlight.mp4");
+        string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", "gameplay-highlight.mp4");
         var state = (TextBlock)manager.FindName("presetStatus");
         RunQuickCommand(manager, command, () => File.Exists(output) && state.Text.Contains("output(s) saved"));
         byte[] bytes = File.ReadAllBytes(output);
@@ -373,7 +374,7 @@ internal static class WindowsFFmpegSmoke
         var exportTask = (Task)export.Invoke(manager, new object[] { true });
         WaitForDispatcher(() => exportTask.IsCompleted);
         exportTask.GetAwaiter().GetResult();
-        var folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        var folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
         string mixedPath = Path.Combine(folder, mixed.OutputName);
         string separatePath = Path.Combine(folder, separate.OutputName);
         string mutedPath = Path.Combine(folder, muted.OutputName);
@@ -477,6 +478,77 @@ internal static class WindowsFFmpegSmoke
         return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
     }
 
+    private static void TestPortableSetup(string sample)
+    {
+        const BindingFlags staticInternal = BindingFlags.Static | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var paths = assembly.GetType("JVTWpf.AppPaths", true);
+        string root = AppDomain.CurrentDomain.BaseDirectory;
+        string marker = Path.Combine(root, "JVT.portable");
+        if (File.Exists(marker)) throw new Exception("Test expected an unmarked application build.");
+        var config = paths.GetProperty("Settings", staticInternal);
+        var before = (string)config.GetValue(null);
+        File.WriteAllText(marker, "temporary portable test marker");
+        try
+        {
+            if ((string)config.GetValue(null) != Path.Combine(root, "settings") ||
+                (string)paths.GetProperty("Output", staticInternal).GetValue(null) != Path.Combine(root, "videos") ||
+                string.Equals(Environment.CurrentDirectory, root, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("Portable paths did not resolve independently of the working directory.");
+        }
+        finally { File.Delete(marker); }
+        if ((string)config.GetValue(null) != before)
+            throw new Exception("Removing the marker did not restore the normal settings folder.");
+
+        string spaced = Path.Combine(Environment.CurrentDirectory, "test recording with spaces.mp4");
+        File.Copy(sample, spaced, true);
+        var startup = paths.GetMethod("StartupRecording", staticInternal);
+        if ((string)startup.Invoke(null, new object[] { new[] { "--open", spaced } }) != spaced)
+            throw new Exception("Startup command did not accept a single path containing spaces.");
+
+        var explorer = assembly.GetType("JVTWpf.ExplorerIntegration", true);
+        var install = explorer.GetMethod("Install", staticInternal);
+        var remove = explorer.GetMethod("Remove", staticInternal);
+        var registered = explorer.GetMethod("RegisteredCopy", staticInternal);
+        string sandbox = @"Software\JVT-Shell-Test-" + Guid.NewGuid().ToString("N");
+        string executable = Path.Combine(Environment.CurrentDirectory, "Portable directory with spaces", "JVTWpf.exe");
+        try
+        {
+            using (var registry = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(sandbox))
+            {
+                using (var foreign = registry.CreateSubKey(@"Applications\JVTWpf.exe"))
+                    foreign.SetValue("Owner", "Not JVT");
+                try
+                {
+                    install.Invoke(null, new object[] { registry, executable });
+                    throw new Exception("Explorer integration overwrote a foreign registration.");
+                }
+                catch (TargetInvocationException ex) { if (!(ex.InnerException is InvalidOperationException)) throw; }
+                registry.DeleteSubKeyTree(@"Applications\JVTWpf.exe");
+                install.Invoke(null, new object[] { registry, executable });
+                const string commandKey = @"SystemFileAssociations\video\shell\JVT.Open\command";
+                string command;
+                using (var direct = registry.OpenSubKey(commandKey))
+                    command = direct.GetValue("") as string;
+                if (command != "\"" + executable + "\" --open \"%1\"" ||
+                    (string)registered.Invoke(null, new object[] { registry }) != executable)
+                    throw new Exception("The actual per-user registry entry did not quote both paths.");
+                remove.Invoke(null, new object[] { registry, executable + ".old" });
+                if ((string)registered.Invoke(null, new object[] { registry }) != executable)
+                    throw new Exception("A different portable copy removed this registration.");
+                remove.Invoke(null, new object[] { registry, executable });
+                using (var direct = registry.OpenSubKey(commandKey))
+                    if (direct != null || registered.Invoke(null, new object[] { registry }) != null)
+                        throw new Exception("Explorer integration did not remove the two owned entries.");
+            }
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sandbox, false); }
+        var dialog = (Window)Activator.CreateInstance(assembly.GetType("JVTWpf.ExplorerSetupWindow", true), true);
+        CapturePresetWindow(dialog, "jvt-portable-explorer.png");
+        dialog.Close();
+        Console.WriteLine("Portable paths and per-user Explorer registration verified, including quoting, collision protection and clean removal.");
+    }
+
     private static void TestAnimatedExports(string dir, string sample)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -505,7 +577,7 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("An animation shorter than two frames was not rejected.");
         noWebP.Close();
 
-        string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
         byte[] existing = { 7, 11, 15 };
         File.WriteAllBytes(Path.Combine(folder, "loop-reaction.gif"), existing);
         var gif = QueueAnimation(manager, false);
@@ -667,7 +739,7 @@ internal static class WindowsFFmpegSmoke
         var results = (IList)task.GetType().GetProperty("Result").GetValue(task);
         if (!FastMode(results[0]).Contains("effects require encoding"))
             throw new Exception("Effects did not force accurate encoding.");
-        string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
         string output = Path.Combine(folder, clip.OutputName);
         using (var process = Process.Start(new ProcessStartInfo { FileName = ffprobe,
             Arguments = "-v error -show_entries format=duration -of csv=p=0 \"" + output + "\"",
@@ -792,7 +864,7 @@ internal static class WindowsFFmpegSmoke
         var results = (IList)task.GetType().GetProperty("Result").GetValue(task);
         if (results.Count != 3 || !FastMode(results[0]).Contains("crop requires encoding"))
             throw new Exception("Fast export did not fall back for the crop.");
-        var folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        var folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
         CheckVideoSize(ffprobe, Path.Combine(folder, landscape.OutputName), "180,320");
         CheckVideoSize(ffprobe, Path.Combine(folder, portrait.OutputName), "320,240");
         CheckVideoSize(ffprobe, Path.Combine(folder, landscape.OutputName + "_merged.mp4"), "320,240");
@@ -869,7 +941,7 @@ internal static class WindowsFFmpegSmoke
         string input = Path.Combine(Environment.CurrentDirectory, "cancellable-input.mp4");
         RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=320x240:r=30 -t 12 -c:v libx264 -preset ultrafast \"" + input + "\"");
         byte[] source = File.ReadAllBytes(input);
-        string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
         var clip = FastClip(input, "queue-cancel.mp4", 0, 11, false);
         clip.HasAudio = false;
         var clips = new ObservableCollection<VideoClip> { clip };
@@ -1119,7 +1191,7 @@ internal static class WindowsFFmpegSmoke
     private static void TestOutputNaming(string dir, string sample)
     {
         string config = Path.Combine(Environment.CurrentDirectory, "test-names", "export-presets.json");
-        string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
         // Lowercase occupied path collides case-insensitively with the template result.
         string occupied = Path.Combine(folder, "ranked_final.mp4");
         string occupiedMerge = Path.Combine(folder, "ranked_final_merged.mp4");
@@ -1302,7 +1374,7 @@ internal static class WindowsFFmpegSmoke
             {
                 if (!ex.InnerException.Message.Contains("enable CPU fallback")) throw;
             }
-            string output = Path.Combine(Environment.CurrentDirectory, "videos", "hardware-fallback.mp4");
+            string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", "hardware-fallback.mp4");
             if (File.Exists(output)) throw new Exception("Failed hardware left a final file.");
             retry.SetValue(encoder, true);
             var results = (IList)encode.Invoke(encoder, settings);

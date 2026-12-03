@@ -120,6 +120,12 @@ JVT tests the encoders included in your installed FFmpeg before listing a hardwa
 
 A size cap, audio edit, non-keyframe start, or incompatible streams can switch an output to Accurate. Check the export results for the mode and reason. If fallback merging would drop extra audio tracks, JVT stops instead of doing so silently.
 
+## Portable folder and Explorer
+
+Download **JVT-Windows-Portable.zip** from the Windows workflow artifacts or a release that includes it, then extract the entire folder somewhere writable. Keep the application files together. The included **JVT.portable** marker keeps preferences and recovery files in the local **settings** folder. Without that marker, existing installations continue to use Local AppData. Exports go to **videos** beside the executable, regardless of how JVT was started.
+
+For optional per-user integration, open **Explorer…** in JVT and choose **Add / update**. On Windows 11 the video command may be under **Show more options**. It does not change the default player and requires no administrator access. Use **Remove** before deleting the folder, or **Add / update** after moving it. You can also launch a recording with \`JVTWpf.exe --open "C:\Recordings\match clip.mp4"\`.
+
 ## FFmpeg setup
 
 JVT uses two separate parts of FFmpeg. **Do not** replace your playback DLLs with the latest shared FFmpeg archive.
