@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -106,6 +106,7 @@ jobs:
           $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
           Copy-Item $sample $spaced
           Write-Host 'Launching extracted app on a spaced media path'
+          $launchTimer = [System.Diagnostics.Stopwatch]::StartNew()
           $gui = Start-Process $portableApp -ArgumentList @('--open', ('"{0}"' -f $spaced)) -WorkingDirectory $env:RUNNER_TEMP -PassThru
           try {
             $deadline = (Get-Date).AddSeconds(30)
@@ -116,7 +117,7 @@ jobs:
               if ($gui.MainWindowTitle -like '*recording with spaces.mp4*') { break }
             } while ((Get-Date) -lt $deadline)
             if ($gui.MainWindowTitle -notlike '*recording with spaces.mp4*') { throw 'Portable UI did not open the spaced recording.' }
-            Write-Host "Extracted portable app opened media from a different working directory: $($gui.MainWindowTitle)"
+            Write-Host "Extracted portable app opened media from a different working directory: $($gui.MainWindowTitle); elapsed $($launchTimer.ElapsedMilliseconds) ms"
             [void]$gui.CloseMainWindow()
             [void]$gui.WaitForExit(5000)
           } finally {
@@ -144,6 +145,39 @@ jobs:
           $bin = (Resolve-Path JVTWpf/bin/Release).Path
           python research/hybrid_render.py --ffmpeg (Join-Path $bin 'ffmpeg/encoder/ffmpeg.exe') --ffprobe (Join-Path $bin 'ffmpeg/encoder/ffprobe.exe') | Tee-Object -FilePath hybrid-render-results.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/setup-dotnet@v4
+        if: github.ref == 'refs/heads/research/playback-backend' || github.head_ref == 'research/playback-backend'
+        with:
+          dotnet-version: '10.0.x'
+      - name: Measure optional playback backend prototype
+        if: github.ref == 'refs/heads/research/playback-backend' || github.head_ref == 'research/playback-backend'
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $errorActionPreference = 'Stop'
+          $bin = (Resolve-Path JVTWpf/bin/Release).Path
+          $ffmpeg = Join-Path $bin 'ffmpeg/encoder/ffmpeg.exe'
+          $multi = Join-Path $env:RUNNER_TEMP 'two audio tracks.mp4'
+          $av1 = Join-Path $env:RUNNER_TEMP 'modern AV1 fixture.mkv'
+          & $ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=320x240:r=25' -f lavfi -i 'sine=f=330:r=48000' -f lavfi -i 'sine=f=660:r=48000' -t 4 -map '0:v:0' -map '1:a:0' -map '2:a:0' -c:v libx264 -g 25 -c:a aac $multi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=320x180:r=25' -t 2 -c:v libaom-av1 -cpu-used 8 -g 25 -an $av1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build research/playback-backend/PlaybackProbe.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $probe = (Resolve-Path 'research/playback-backend/bin/Release/net10.0-windows/win-x64/PlaybackProbe.dll').Path
+          $result = Join-Path $env:GITHUB_WORKSPACE 'playback-backend-results.json'
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & dotnet $probe $multi $av1 | Tee-Object -FilePath $result
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally { Pop-Location }
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/research/playback-backend' || github.head_ref == 'research/playback-backend'
+        with:
+          name: playback-backend-results
+          path: playback-backend-results.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: hybrid-render-results
