@@ -196,3 +196,10 @@ Building from source? See the [developer guide](DEVELOPMENT.md).
 If JVT cannot load its playback DLLs, the setup assistant opens with the startup error. You can also use **Help → FFmpeg setup and repair…** while JVT is open. The checklist distinguishes the playback DLL set, the standalone encoder and its accompanying probe. **Inspect extracted folder…** checks an extracted local folder without running any of its programs. **Recheck installed tools** checks the expected locations and runs the installed encoder and probe to read their versions.
 
 JVT does not download, extract, replace, or delete FFmpeg files. Review the distribution source, license and checksums, and back up any working runtime before copying files. Restart JVT after changing the playback DLLs. To roll back a repair, close JVT and restore the directories from your backup.
+
+
+### Apply attributes to multiple clips
+
+Select one clip and use **Copy attributes** from its context menu. Select the destination clips with Ctrl-click or Shift-click, then open **Attributes…** and choose which settings to apply. A single undo restores the entire selection. The inspector reports mixed settings instead of treating one clip's settings as common.
+
+You can also save a named effect preset from a single clip. Effect presets have their own list and file, separate from export presets. Crop and audio settings are checked against the destination recordings before changes are made. Fades and text timings stay relative to each edited clip, and a text overlay that starts after a clip ends is rejected. A failed validation leaves all selected clips unchanged.

@@ -728,12 +728,11 @@ namespace JVTWpf
         private bool requestClipLoad = false;
         private void DataGridClips_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            foreach (VideoClip selectedClip in e.AddedItems)
-            {
-                // A reorder can briefly reselect its row without changing the source.
-                if (dockedSequence == null && !ReferenceEquals(currentClip, selectedClip) && File.Exists(selectedClip.filePath))
-                    SelectQueueClip(selectedClip);
-            }
+            var grid = sender as DataGrid;
+            if (grid?.SelectedItems.Count != 1) return;
+            var selectedClip = grid.SelectedItem as VideoClip;
+            if (dockedSequence == null && selectedClip != null && !ReferenceEquals(currentClip, selectedClip) && File.Exists(selectedClip.filePath))
+                SelectQueueClip(selectedClip);
         }
 
         private void SelectQueueClip(VideoClip clip)

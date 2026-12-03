@@ -6,6 +6,35 @@ namespace JVTWpf
     {
         private static void AddCoreTranslations(Dictionary<string, string> target)
         {
+            target["Invalid clip attributes."] = "Leikkeen ominaisuudet eivät kelpaa.";
+            target["The destination does not have two audio tracks to combine."] = "Kohteessa ei ole kahta yhdistettävää ääniraitaa.";
+            target["An audio track in the copied mix is missing from this clip."] = "Tästä leikkeestä puuttuu kopioidussa miksauksessa käytetty ääniraita.";
+            target["The text overlay starts after the end of this clip."] = "Tekstipeite alkaa leikkeen päättymisen jälkeen.";
+            target["Invalid effect presets file."] = "Tehoste-esiasetustiedosto ei kelpaa.";
+            target["Copy attributes"] = "Kopioi ominaisuudet";
+            target["Paste attributes / effect presets…"] = "Liitä ominaisuuksia / tehoste-esiasetukset…";
+            target["Attributes…"] = "Ominaisuudet…";
+            target["{0} selected"] = "{0} valittu";
+            target["Audio gain / mix"] = "Äänen voimakkuus ja miksaus";
+            target["Mixed values: "] = "Eri arvoja: ";
+            target["Clip attributes copied."] = "Leikkeen ominaisuudet kopioitu.";
+            target["Choose at least one attribute."] = "Valitse vähintään yksi ominaisuus.";
+            target["The selection changed; try again."] = "Valinta muuttui. Yritä uudelleen.";
+            target["Paste clip attributes"] = "Liitä leikkeiden ominaisuudet";
+            target["Effect presets could not be opened: "] = "Tehoste-esiasetuksia ei voitu avata: ";
+            target["{0} selected · one undo step per paste"] = "{0} valittu · liitäntä voidaan kumota kerralla";
+            target["Copied clip attributes"] = "Kopioidut ominaisuudet";
+            target["Preset name"] = "Esiasetuksen nimi";
+            target["Save effect preset"] = "Tallenna tehoste-esiasetus";
+            target["Use a new, non-empty preset name."] = "Anna esiasetukselle uusi nimi.";
+            target["Rename preset"] = "Nimeä esiasetus uudelleen";
+            target["Delete preset"] = "Poista esiasetus";
+            target["Delete this saved effect preset?"] = "Poistetaanko tallennettu tehoste-esiasetus?";
+            target["Fades"] = "Häivytykset";
+            target["Paste attributes"] = "Liitä ominaisuudet";
+            target["Apply selected attributes"] = "Käytä valittuja ominaisuuksia";
+            target["Checking clip compatibility…"] = "Tarkistetaan leikkeiden yhteensopivuutta…";
+            target["Applied attributes to {0} clip(s)."] = "Ominaisuudet otettiin käyttöön {0} leikkeessä.";
             target["_File"] = "_Tiedosto";
             target["_Open recording…"] = "_Avaa tallenne…";
             target["_View"] = "_Näytä";

@@ -61,3 +61,7 @@ JVT pitää paikallisissa asetuksissa enintään 500 uusinta merkintää. Lähde
 Avaa **Kirjasto → Mediakirjasto**. Vientitiedostot näkyvät automaattisesti ja muut tallennekansiot vain, jos lisäät ne itse. Hae nimistä ja tunnisteista, merkitse suosikkeja ja rajaa luetteloa päivämäärän tai keston mukaan. **Lue kestot** hakee keston myös muille kuin parhaillaan näkyville tallenteille.
 
 Samankokoiset tiedostot ovat vain kopioehdokkaita. **Tarkista kaksoiskappaleet** vertaa koko tiedoston SHA-256-tarkisteita ja merkitsee täsmäävän sisällön erikseen. Tallenna tiedoston tarkiste ennen siirtoa, jotta voit linkittää puuttuvan merkinnän uudelleen ja säilyttää sen tunnisteet ja suosikkitilan. Piilottaminen tai lähdekansion poistaminen luettelosta ei poista mediatiedostoja.
+
+## Leikkeiden ominaisuuksien kopiointi
+
+Valitse yksi leike ja valitse pikavalikosta **Kopioi ominaisuudet**. Valitse kohdeleikkeet Ctrl- tai Shift-näppäimellä ja avaa **Ominaisuudet…**. Voit valita, mitkä ominaisuudet kopioidaan, tai tallentaa nimettyjä tehoste-esiasetuksia. Yksi kumoaminen palauttaa kaikkien kohdeleikkeiden asetukset.

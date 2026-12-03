@@ -43,7 +43,7 @@ namespace JVTWpf
         private int originalFilenameIndex;
         private bool closed;
         internal Action ShowDockedSequence { get; set; }
-        internal bool CanChangeHost { get { return !loadingMixer && sequenceWindow == null; } }
+        internal bool CanChangeHost { get { return !loadingMixer && sequenceWindow == null && attributesDialog == null; } }
         private Window DialogOwner { get { return dockOwner ?? this; } }
         private bool HostVisible { get { return dockOwner == null ? IsLoaded && IsVisible : dockOwner.IsVisible; } }
         private bool applyingPreset;
@@ -151,6 +151,7 @@ namespace JVTWpf
                 RefreshQueueActions();
             }
 
+            SetupAttributes();
             presetPicker.ItemsSource = presets.Items.Select(item => item.Name).ToList();
             presetPicker.SelectedItem = presets.Active;
             applyingEncoder = true;
@@ -219,6 +220,7 @@ namespace JVTWpf
             exportToolbar.Children.Remove(buttonClearClips);
             historyBar.Children.Insert(historyBar.Children.IndexOf(workspaceQueueTitle), buttonClearClips);
             buttonClearClips.Margin = new Thickness(0, 0, 8, 0);
+            AttachAttributeInspector(tools);
             tools.Children.Add(clipTools);
             originalFilenameIndex = Filename.DisplayIndex >= 0 ? Filename.DisplayIndex : dataGridClips.Columns.IndexOf(Filename);
             managerRoot.Margin = new Thickness(10, 4, 10, 4);
@@ -251,6 +253,7 @@ namespace JVTWpf
             if (dockOwner == null) return;
             dockQueue.Content = null;
             dockExport.Content = null;
+            ReleaseAttributeInspector(dockTools);
             dockTools.Children.Remove(clipTools);
             historyBar.Children.Remove(buttonClearClips);
             buttonClearClips.Margin = new Thickness(0);
@@ -337,7 +340,7 @@ namespace JVTWpf
 
         private void RefreshAudioMixerButton()
         {
-            audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItem is VideoClip;
+            audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count == 1 && dataGridClips.SelectedItem is VideoClip;
             cropClipButton.IsEnabled = effectsClipButton.IsEnabled = animationClipButton.IsEnabled = audioMixerButton.IsEnabled;
         }
 
@@ -610,13 +613,15 @@ namespace JVTWpf
                 ? (editHistory.RedoName == null ? UiText.Get("No edits yet") : UiText.Format("Next redo: {0}", UiText.Get(editHistory.RedoName)))
                 : UiText.Format("Last edit: {0}", UiText.Get(editHistory.UndoName));
             var index = videoClips.IndexOf(dataGridClips.SelectedItem as VideoClip);
-            moveClipUpButton.IsEnabled = index > 0;
-            moveClipDownButton.IsEnabled = index >= 0 && index < videoClips.Count - 1;
-            editSelectedRange.IsEnabled = index >= 0;
+            bool one = dataGridClips.SelectedItems.Count == 1;
+            moveClipUpButton.IsEnabled = one && index > 0;
+            moveClipDownButton.IsEnabled = one && index >= 0 && index < videoClips.Count - 1;
+            editSelectedRange.IsEnabled = one && index >= 0;
         }
 
         internal void ShowRangeEditor()
         {
+            if (dataGridClips.SelectedItems.Count != 1) return;
             var clip = dataGridClips.SelectedItem as VideoClip;
             if (!(videoClips is EditingQueue) || clip == null || !CommitClipEdit())
             {
