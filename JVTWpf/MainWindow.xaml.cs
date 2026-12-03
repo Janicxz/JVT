@@ -563,6 +563,7 @@ namespace JVTWpf
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
             DrawTimelineMarkers(sourcePlayback.Position);
+            managerWindow?.RefreshQuickScope();
             fastCheckDelay.Stop();
             if (verifiedKeys != null) fastCheckDelay.Start();
         }

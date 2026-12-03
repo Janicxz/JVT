@@ -3003,8 +3003,9 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => player.IsPaused, "pause before marked-range export");
             ClickHistoryButton(window, "buttonClipEnd");
             var markedRange = (VideoClip)typeof(MainWindow).GetMethod("MarkedRangeForQuickExport", hidden).Invoke(window, null);
-            if (markedRange == null || !object.Equals(quick.Content, "Export marked range"))
-                throw new Exception("The explicitly marked range is not exportable from Simple.");
+            if (markedRange == null) throw new Exception("The explicitly marked range is not exportable from Simple.");
+            if (!object.Equals(quick.Content, "Export marked range"))
+                throw new Exception("The explicitly marked range is exportable but the footer did not update: " + quick.Content);
             ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
             ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
             ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
