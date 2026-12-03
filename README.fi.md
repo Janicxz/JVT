@@ -45,3 +45,7 @@ FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillist�
 Valitse leike jonosta ja avaa **Muokkaa leikettä…** jonon yläpuolelta, aikajanalta tai leikkeen pikavalikosta. **Jaa toistokohdasta** jakaa leikkeen, kun lähteen toistokohta on leikkeen rajojen välissä. **Poista alue ja sulje väli** poistaa lähdeaikoina annetun alueen jonosta: keskeltä poistettaessa molemmat reunat jäävät peräkkäin, ja koko alueen poisto poistaa leikkeen jonosta. **Monista leike** tekee erikseen muokattavan kopion. Uusille leikkeille valitaan vapaat MP4-nimet.
 
 Toiminnot eivät muuta alkuperäistä tallennetta ja ne voi kumota yksi kerrallaan. Rajaus, äänimiksaus ja nopeus säilyvät. Ajoitettu teksti sovitetaan uuteen aikaväliin. Häivytyksistä säilyvät vain jäljelle jäävät osat, jotka alkavat tai päättyvät nollaan uudessa reunassa.
+
+### FFmpegin asennusavustaja
+
+Avaa **Ohje → FFmpegin asennus ja korjaus…** nähdäksesi esikatselukirjastojen, ffmpeg.exe:n ja ffprobe.exe:n tilan. Avustaja voi tarkistaa puretun paikallisen kansion ajamatta sen ohjelmia. JVT ei lataa tai korvaa FFmpeg-tiedostoja, joten tarkista paketin lähde ja tarkistussummat ja varmuuskopioi vanhat tiedostot ennen kopiointia. Käynnistä JVT uudelleen DLL-muutosten jälkeen.

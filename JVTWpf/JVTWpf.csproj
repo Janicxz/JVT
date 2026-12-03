@@ -97,6 +97,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="FFmpegEncoder.cs" />
+    <Compile Include="FFmpegSetupWindow.cs" />
     <Compile Include="EditingSession.cs" />
     <Compile Include="RelinkSourcesWindow.cs" />
     <Compile Include="HighlightSelection.cs" />

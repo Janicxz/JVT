@@ -37,6 +37,9 @@
                     <MenuItem x:Name="finnishLanguageMenu" Header="Suomi" IsCheckable="True"/>
                 </MenuItem>
             </MenuItem>
+            <MenuItem Header="{local:UiTextExtension '_Help'}">
+                <MenuItem x:Name="ffmpegSetupMenu" Header="{local:UiTextExtension 'FFmpeg setup and repair…'}"/>
+            </MenuItem>
                 </Menu>
             </DockPanel>
         </Border>

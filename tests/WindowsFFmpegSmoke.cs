@@ -31,6 +31,7 @@ internal static class WindowsFFmpegSmoke
             Library.FFmpegDirectory = Path.Combine(dir, @"ffmpeg\playback");
             Library.LoadFFmpeg();
             TestPortableSetup(sample);
+            TestFFmpegSetupAssistant(dir);
 
             TestFrameCaptureDecode(dir);
             TestLocalizedWorkspace(sample);
@@ -1656,6 +1657,72 @@ internal static class WindowsFFmpegSmoke
         finally { timer.Stop(); }
         if (failure != null) throw failure;
         if (!handled) throw new Exception("Range editor did not open.");
+    }
+
+    private static void TestFFmpegSetupAssistant(string bin)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assembly = typeof(MainWindow).Assembly;
+        var inspect = assembly.GetType("JVTWpf.FFmpegSetupCheck", true).GetMethod("Inspect",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        string root = Path.Combine(bin, "ffmpeg");
+        string scratch = Path.Combine(Path.GetTempPath(), "JVT setup test " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scratch);
+        try
+        {
+            var missing = (string[])inspect.Invoke(null, new object[] { scratch, false, System.Threading.CancellationToken.None });
+            if (missing.Length != 3 || !missing[0].StartsWith("Missing") ||
+                missing[1] != "Missing ffmpeg.exe" || missing[2] != "Missing ffprobe.exe")
+                throw new Exception("Clean setup did not identify each missing FFmpeg component.");
+            File.WriteAllText(Path.Combine(scratch, "avcodec-58.dll"), "not a PE file");
+            File.WriteAllText(Path.Combine(scratch, "ffmpeg.exe"), "not a PE file");
+            var corrupt = (string[])inspect.Invoke(null, new object[] { scratch, false, System.Threading.CancellationToken.None });
+            if (!corrupt[0].StartsWith("Incompatible x86 DLL") || !corrupt[1].StartsWith("Incompatible Windows executable"))
+                throw new Exception("Setup did not identify incompatible local binaries.");
+
+            string imported = Path.Combine(scratch, "bin");
+            Directory.CreateDirectory(imported);
+            File.Copy(Path.Combine(root, "encoder", "ffmpeg.exe"), Path.Combine(imported, "ffmpeg.exe"));
+            var candidate = (string[])inspect.Invoke(null, new object[] { scratch, false, System.Threading.CancellationToken.None });
+            if (candidate[1] != "Incompatible Windows executable: ffmpeg.exe")
+                throw new Exception("A corrupt top-level encoder was hidden by a different bin candidate.");
+            File.Delete(Path.Combine(scratch, "ffmpeg.exe"));
+            candidate = (string[])inspect.Invoke(null, new object[] { scratch, false, System.Threading.CancellationToken.None });
+            if (candidate[1] != "File found · not executed" || candidate[2] != "Missing ffprobe.exe")
+                throw new Exception("Inspecting extracted files did not preserve the no-execution boundary.");
+
+            using (var cancellation = new System.Threading.CancellationTokenSource())
+            {
+                cancellation.Cancel();
+                try
+                {
+                    inspect.Invoke(null, new object[] { root, true, cancellation.Token });
+                    throw new Exception("Setup ignored cancellation.");
+                }
+                catch (TargetInvocationException ex)
+                {
+                    if (!(ex.InnerException is OperationCanceledException)) throw;
+                }
+            }
+
+            var runtime = (string[])inspect.Invoke(null, new object[] { root, true, System.Threading.CancellationToken.None });
+            if (!runtime[0].StartsWith("Files found") || !runtime[1].StartsWith("Verified") || !runtime[2].StartsWith("Verified"))
+                throw new Exception("Expected compatible playback, encoder, and ffprobe: " + string.Join(" / ", runtime));
+
+            var type = assembly.GetType("JVTWpf.FFmpegSetupWindow", true);
+            var modal = (Window)Activator.CreateInstance(type, members, null, new object[] { root, null }, null);
+            modal.Show();
+            try
+            {
+                var ready = (Button)type.GetField("recheck", members).GetValue(modal);
+                var probe = (TextBlock)type.GetField("probeStatus", members).GetValue(modal);
+                WaitForDispatcher(() => ready.IsEnabled && probe.Text.StartsWith("Verified"), "FFmpeg setup assistant recheck");
+                CapturePresetWindow(modal, "jvt-issue-58.png");
+            }
+            finally { modal.Close(); }
+        }
+        finally { Directory.Delete(scratch, true); }
+        Console.WriteLine("FFmpeg setup verified: missing/corrupt dependencies, local file-only inspection, cancellation, real installed tool checks and WPF checklist.");
     }
 
     private static MainWindow LayoutWindow(string path)
