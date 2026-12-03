@@ -47,7 +47,7 @@ namespace JVTWpf
             target["The saved codec encoder preference is invalid."] = "Koodekin tallennettu koodainvalinta ei kelpaa.";
             target["Preview could not open this recording. The older playback runtime may not support its codec."] = "Tallennetta ei voitu avata esikatseluun. Vanhempi toistokirjasto ei välttämättä tue sen koodekkia.";
             target["Video encoder"] = "Videokoodain";
-            target["Software (SVT-AV1)"] = "Ohjelmisto (SVT-AV1)";
+            target["Software (libaom AV1)"] = "Ohjelmisto (libaom AV1)";
             target["Choose a working video encoder."] = "Valitse toimiva videokoodain.";
             target["Older players and the JVT preview may not decode this codec."] = "Vanhemmat soittimet ja JVT:n esikatselu eivät välttämättä pysty toistamaan tätä koodekkia.";
             target["_File"] = "_Tiedosto";

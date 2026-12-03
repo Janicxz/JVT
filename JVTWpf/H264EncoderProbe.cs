@@ -35,13 +35,13 @@ namespace JVTWpf
         private static readonly string[] Labels = { "Software (libx264)", "NVIDIA NVENC", "AMD AMF", "Intel Quick Sync" };
 
         private static readonly string[] Hevc = { "libx265", "hevc_nvenc", "hevc_amf", "hevc_qsv" };
-        private static readonly string[] Av1 = { "libsvtav1", "av1_nvenc", "av1_amf", "av1_qsv" };
+        private static readonly string[] Av1 = { "libaom-av1", "av1_nvenc", "av1_amf", "av1_qsv" };
         internal static string[] Encoders(string codec) { return codec == "AV1" ? Av1 : codec == "HEVC" ? Hevc : Ids; }
         internal static string Software(string codec) { return Encoders(codec)[0]; }
         internal static bool IsHardware(string id) { return IsKnown(id) && !id.StartsWith("lib", StringComparison.Ordinal); }
         internal static string EncoderOptions(string id)
         {
-            if (id == "libsvtav1") return "-pix_fmt yuv420p -preset 8 -svtav1-params level_of_parallelism=2 ";
+            if (id == "libaom-av1") return "-pix_fmt yuv420p -cpu-used 6 -row-mt 1 -threads 4 ";
             if (id == "libx265") return "-pix_fmt yuv420p -preset medium ";
             return IsHardware(id) ? "-pix_fmt " + PixelFormat(id) + " " : "-preset medium ";
         }
@@ -52,7 +52,7 @@ namespace JVTWpf
             int index = Array.IndexOf(Ids, id);
             if (index >= 0) return Labels[index];
             if (id == "libx265") return "Software (libx265)";
-            if (id == "libsvtav1") return "Software (SVT-AV1)";
+            if (id == "libaom-av1") return "Software (libaom AV1)";
             if (id.EndsWith("_nvenc", StringComparison.Ordinal)) return "NVIDIA NVENC";
             if (id.EndsWith("_amf", StringComparison.Ordinal)) return "AMD AMF";
             if (id.EndsWith("_qsv", StringComparison.Ordinal)) return "Intel Quick Sync";

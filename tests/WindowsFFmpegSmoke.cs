@@ -527,9 +527,9 @@ internal static class WindowsFFmpegSmoke
         var probe = (TextBlock)manager.FindName("hardwareStatus");
         WaitForDispatcher(() => !probe.Text.StartsWith("Checking", StringComparison.Ordinal), "codec availability probes");
         var options = (ComboBox)manager.FindName("h264EncoderPicker");
-        if (ReadId(options.SelectedItem) != "libsvtav1" || !ReadReady(options.SelectedItem) ||
+        if (ReadId(options.SelectedItem) != "libaom-av1" || !ReadReady(options.SelectedItem) ||
             ((CheckBox)manager.FindName("checkBoxFastExport")).IsEnabled)
-            throw new Exception("AV1 software availability or Fast eligibility was not reflected in the editor.");
+            throw new Exception("AV1 software availability or Fast eligibility was not reflected: " + (options.SelectedItem == null ? "no encoder" : ReadId(options.SelectedItem) + " / " + ReadReady(options.SelectedItem) + " / " + options.SelectedItem.GetType().GetProperty("Detail").GetValue(options.SelectedItem, null)) + " / Fast enabled: " + ((CheckBox)manager.FindName("checkBoxFastExport")).IsEnabled);
         if (!((TextBlock)manager.FindName("effectiveSettings")).Text.Contains("may not decode this codec"))
             throw new Exception("AV1 compatibility warning was not visible.");
         CapturePresetWindow(manager, "jvt-issue-60.png");
@@ -537,7 +537,7 @@ internal static class WindowsFFmpegSmoke
         RunQuickCommand(manager, (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command,
             () => File.Exists(output) && state.Text.Contains("output(s) saved"));
         if (new FileInfo(output).Length > 1048576L) throw new Exception("AV1 export exceeded the cap.");
-        RunFfmpeg(ffmpeg, "-c:v libdav1d -i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
+        RunFfmpeg(ffmpeg, "-c:v libaom-av1 -i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
         manager.Close();
         Console.WriteLine("AV1 capability probe, 10-bit HEVC input, capped MP4 export and real A/V decode passed.");
     }

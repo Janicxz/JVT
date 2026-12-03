@@ -380,7 +380,7 @@ namespace JVTWpf
         {
             if (maxBytes == 0 && quality.HasValue)
                 return QualityOptions(codecArguments.Split(' ')[1], quality.Value);
-            return maxBytes == 0 || codecArguments.StartsWith("-c:v libsvtav1 ", StringComparison.Ordinal)
+            return maxBytes == 0
                 ? string.Format(CultureInfo.InvariantCulture, "-b:v {0}k", video)
                 : string.Format(CultureInfo.InvariantCulture, "-b:v {0}k -maxrate {0}k -bufsize {1}k", video, (long)video * 2);
         }
@@ -393,7 +393,7 @@ namespace JVTWpf
             {
                 case "libx264":
                 case "libx265":
-                case "libsvtav1": return "-crf " + q;
+                case "libaom-av1": return "-crf " + q;
                 case "h264_nvenc": return "-rc vbr -cq " + q + " -b:v 0";
                 case "h264_amf": return "-rc cqp -qp_i " + q + " -qp_p " + q + " -qp_b " + q;
                 case "h264_qsv": return "-global_quality " + q;
