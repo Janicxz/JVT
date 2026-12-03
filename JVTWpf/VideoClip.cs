@@ -183,6 +183,23 @@ namespace JVTWpf
             get { return customAudio == null ? "Legacy" : customAudio.Separate ? "Separate" : "Mixed"; }
         }
 
+        private VideoCrop crop;
+        internal VideoCrop Crop
+        {
+            get { return crop; }
+            set
+            {
+                value?.Validate();
+                EditSetting(crop, value, "Change crop", next =>
+                {
+                    crop = next;
+                    NotifyPropertyChanged(nameof(CropSummary));
+                });
+            }
+        }
+
+        public string CropSummary { get { return crop == null ? "" : crop.OutputWidth + "×" + crop.OutputHeight; } }
+
         internal ClipEditHistory History { get; set; }
 
         private void EditSetting<T>(T previous, T next, string name, Action<T> apply)

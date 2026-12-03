@@ -1,0 +1,44 @@
+<Window x:Class="JVTWpf.CropWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:JVTWpf"
+        Title="Crop and aspect ratio" Width="836" Height="480" MinWidth="650" MinHeight="385"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#F3F5F8">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="Crop and aspect ratio" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10"/>
+        <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+            <ComboBox x:Name="cropRatio" Width="125" Margin="0,0,8,0">
+                <ComboBoxItem Content="Original"/><ComboBoxItem Content="16:9"/><ComboBoxItem Content="9:16"/>
+                <ComboBoxItem Content="1:1"/><ComboBoxItem Content="Custom"/>
+            </ComboBox>
+            <TextBox x:Name="cropCustom" Text="4:3" Width="64" Margin="0,0,8,0" ToolTip="Custom width:height"/>
+            <CheckBox x:Name="cropPad" Content="Allow padding / free crop" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Button x:Name="cropCenter" Content="Center / reset bounds" Padding="8,3"/>
+        </WrapPanel>
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,12,0">
+                <TextBlock DockPanel.Dock="Top" Text="SOURCE · DRAG AREA OR CORNER" Foreground="#475569" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <local:CropSurface x:Name="cropSurface"/>
+            </DockPanel>
+            <DockPanel Grid.Column="1">
+                <TextBlock DockPanel.Dock="Top" Text="OUTPUT PREVIEW" Foreground="#475569" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <Border Background="#243446" Padding="4">
+                    <Viewbox Stretch="Uniform"><Grid x:Name="cropCanvas" Background="Black"><Image x:Name="croppedPreview" Stretch="Uniform"/></Grid></Viewbox>
+                </Border>
+            </DockPanel>
+        </Grid>
+        <DockPanel Grid.Row="3">
+            <Button x:Name="cropApply" Content="Apply to clip" Padding="10,4" DockPanel.Dock="Right" IsDefault="True"/>
+            <Button Content="Cancel" Padding="10,4" DockPanel.Dock="Right" IsCancel="True" Margin="0,0,8,0"/>
+            <Button x:Name="cropRemove" Content="Remove crop" Padding="10,4" DockPanel.Dock="Right" Margin="0,0,8,0"/>
+            <StackPanel>
+                <TextBlock x:Name="cropSize" FontWeight="SemiBold"/>
+                <TextBlock x:Name="cropStatus" Foreground="#475569" TextWrapping="Wrap"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

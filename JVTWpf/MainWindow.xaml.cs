@@ -594,7 +594,7 @@ namespace JVTWpf
             var clip = new VideoClip { filePath = path, Start = start, End = end, Length = end - start,
                 OutputName = name, Encode = true, Volume = 100, HasAudio = currentClip.HasAudio,
                 MultiTrackAudio = currentClip.MultiTrackAudio, inputFileCodec = currentClip.inputFileCodec,
-                thumbnail = currentStartThumbnail, CustomAudio = currentClip.CustomAudio, forceOverwrite = false };
+                thumbnail = currentStartThumbnail, CustomAudio = currentClip.CustomAudio, Crop = currentClip.Crop, forceOverwrite = false };
             if (!ffmePlayer.IsPaused) togglePlayerPause(true);
             var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, sessionPreset) { Owner = this, Title = "Quick highlight export" };
             highlightManager = window;
