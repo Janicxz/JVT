@@ -20,8 +20,22 @@
                         Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
                     <TextBlock Text="JVT" FontWeight="Bold" Foreground="White"/>
                 </Border>
+                <StackPanel x:Name="workspaceModeToggle" DockPanel.Dock="Right" Orientation="Horizontal" Margin="4,0,0,0">
+                    <RadioButton x:Name="simpleModeButton" GroupName="EditorMode" Style="{StaticResource UiPreviewTab}"
+                                 Content="{local:UiTextExtension 'Simple'}" Margin="0,0,8,0"/>
+                    <RadioButton x:Name="advancedModeButton" GroupName="EditorMode" Style="{StaticResource UiPreviewTab}"
+                                 Content="{local:UiTextExtension 'Advanced'}"/>
+                </StackPanel>
                 <Menu Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
-            <MenuItem Header="{local:UiTextExtension '_File'}"><MenuItem x:Name="openRecordingMenu" Header="{local:UiTextExtension '_Open recording…'}"/></MenuItem>
+            <MenuItem Header="{local:UiTextExtension '_File'}">
+                <MenuItem x:Name="openRecordingMenu" Header="{local:UiTextExtension '_Open recording…'}"/>
+                <Separator/>
+                <MenuItem x:Name="openSessionMenu" Header="{local:UiTextExtension 'Open session…'}"/>
+                <MenuItem x:Name="saveSessionMenu" Header="{local:UiTextExtension 'Save session…'}"/>
+                <MenuItem x:Name="relinkSessionMenu" Header="{local:UiTextExtension 'Relink missing…'}"/>
+                <MenuItem x:Name="recoverSessionMenu" Header="{local:UiTextExtension 'Recover'}"
+                          IsEnabled="{Binding IsEnabled, ElementName=recoverSessionButton}"/>
+            </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Library'}">
                 <MenuItem Header="{local:UiTextExtension 'Export history'}" Click="OpenExportHistory"/>
                 <MenuItem Header="{local:UiTextExtension 'Media library'}" Click="OpenMediaLibrary"/>
@@ -30,6 +44,10 @@
                 <MenuItem Header="{local:UiTextExtension 'Watch rules…'}" Click="OpenWatchRules"/>
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_View'}">
+                <MenuItem Header="{local:UiTextExtension 'Workspace mode'}">
+                    <MenuItem x:Name="simpleModeView" Header="{local:UiTextExtension 'Simple'}" IsCheckable="True"/>
+                    <MenuItem x:Name="advancedModeView" Header="{local:UiTextExtension 'Advanced'}" IsCheckable="True"/>
+                </MenuItem>
                 <MenuItem Header="{local:UiTextExtension 'Workspace layout'}">
                     <MenuItem x:Name="unifiedLayoutMenu" Header="{local:UiTextExtension '_Unified workspace'}" IsCheckable="True"/>
                     <MenuItem x:Name="separateLayoutMenu" Header="{local:UiTextExtension '_Separate windows'}" IsCheckable="True"/>
@@ -50,6 +68,10 @@
                 <MenuItem x:Name="checkUpdatesMenu" Header="{local:UiTextExtension 'Check for updates…'}"/>
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Settings'}">
+                <MenuItem Header="{local:UiTextExtension 'Workspace mode'}">
+                    <MenuItem x:Name="simpleModeSettings" Header="{local:UiTextExtension 'Simple'}" IsCheckable="True"/>
+                    <MenuItem x:Name="advancedModeSettings" Header="{local:UiTextExtension 'Advanced'}" IsCheckable="True"/>
+                </MenuItem>
                 <MenuItem x:Name="keyboardShortcutsMenu" Header="{local:UiTextExtension 'Keyboard shortcuts…'}"/>
                 <MenuItem x:Name="playbackPerformanceMenu" Header="{local:UiTextExtension 'Playback performance'}"/>
             </MenuItem>
@@ -76,6 +98,16 @@
         <DockPanel x:Name="dockPanelPlayerContainer" Grid.Row="3" LastChildFill="True" Margin="10,4,10,4" Background="{DynamicResource UiVideo}">
             <Grid>
                 <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="{DynamicResource UiVideo}" Stretch="Uniform"/>
+                <Border x:Name="emptyDropSurface" Visibility="Collapsed" Background="{DynamicResource UiVideo}">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14">
+                        <TextBlock Text="{local:UiTextExtension 'Drop a recording here'}" Foreground="White"
+                                   FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                        <WrapPanel HorizontalAlignment="Center">
+                            <Button x:Name="emptyOpenVideo" Content="{local:UiTextExtension 'Open video…'}" Padding="12,5" Margin="0,0,8,0"/>
+                            <Button x:Name="emptyLoadNewest" Content="{local:UiTextExtension 'Load newest'}" Padding="12,5"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 <Border x:Name="detachedSourcePlaceholder" Visibility="Collapsed" Background="{DynamicResource UiVideo}">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <TextBlock Text="{local:UiTextExtension 'Source preview is open in another window.'}"
@@ -111,6 +143,13 @@
             </StackPanel>
         </ScrollViewer>
         <DockPanel Height="30" VerticalAlignment="Top" Margin="10,8,10,0" LastChildFill="True">
+            <Button x:Name="quickQueueToggle" DockPanel.Dock="Right" Padding="8,4" Visibility="Collapsed"/>
+            <ComboBox x:Name="projectSourcePicker" DockPanel.Dock="Right" Margin="4,0,4,0" Width="140"
+                      AutomationProperties.Name="{local:UiTextExtension 'Project source'}" Visibility="Collapsed">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding Name}" ToolTip="{Binding Path}"/></DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
             <Button x:Name="recentRecordingsButton" Content="{local:UiTextExtension 'Recent…'}" ToolTip="{local:UiTextExtension 'Browse recent recordings'}" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,8,0"/>
             <Button x:Name="loadNewestButton" Content="{local:UiTextExtension 'Load newest'}" ToolTip="{local:UiTextExtension 'Open latest finished recording (Ctrl+R)'}" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,12,0"/>
             <ToggleButton x:Name="sourceDetailsToggle" Content="{local:UiTextExtension 'Editing tools'}" DockPanel.Dock="Right"

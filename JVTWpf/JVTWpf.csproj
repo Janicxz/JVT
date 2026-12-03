@@ -149,6 +149,8 @@
     <Compile Include="UiText.Core.cs" />
     <Compile Include="UiText.Dialogs.cs" />
     <Compile Include="MainWindow.Workspace.cs" />
+    <Compile Include="WorkspaceMode.cs" />
+    <Compile Include="MainWindow.ProjectSources.cs" />
     <Compile Include="ExportQueue.cs" />
     <Compile Include="ExportHistory.cs" />
     <Compile Include="ExportHistoryWindow.cs" />

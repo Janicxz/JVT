@@ -4,6 +4,8 @@
 
 JVT is a Windows desktop tool for turning longer recordings into short MP4 clips. Drop in a recording, mark the moments you want to keep, and export them individually or combine them into one video. For uploads with a size limit, JVT can verify that the finished file fits before saving it.
 
+**Choose how JVT opens.** On first launch, choose **Simple** for quick clipping or **Advanced** for more editing controls. Change modes from the header without losing your edits or moving the playhead. The separate-window preference is independent of the mode. Drop finished recordings onto the editor to open the first supported file; additional supported recordings are saved as project references, not queued clips. In Advanced, use the project source picker to switch among them.
+
 ## Get started
 
 1. Download the Windows ZIP from [Releases](https://github.com/Janicxz/JVT/releases) and extract it to a writable folder.

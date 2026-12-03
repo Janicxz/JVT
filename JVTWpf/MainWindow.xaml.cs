@@ -34,7 +34,9 @@ namespace JVTWpf
         // Check if we're rendering same files with same settings again in clipmanager, skip unnecessary encoding jobs.
         public MainWindow() : this(null) { }
 
-        internal MainWindow(string layoutSettingsPath)
+        internal MainWindow(string layoutSettingsPath) : this(layoutSettingsPath, WorkspaceMode.Advanced) { }
+
+        internal MainWindow(string layoutSettingsPath, WorkspaceMode initialMode)
         {
             InitializeComponent();
             sourcePlayback = new FfmeEditorPlayback(ffmePlayer);
@@ -87,7 +89,7 @@ namespace JVTWpf
             };
             autoSaveSession.Unchecked += (sender, args) => recoveryTimer.Stop();
             RefreshRecoveryButton();
-            InitializeWorkspace(layoutSettingsPath);
+            InitializeWorkspace(layoutSettingsPath, initialMode);
             keyboardShortcutsMenu.Click += (sender, args) =>
                 new ShortcutWindow(ShortcutMap.Current, ShortcutMap.PreferencePath) { Owner = this }.ShowDialog();
             ShortcutMap.Changed += RefreshShortcutLabels;
@@ -143,7 +145,9 @@ namespace JVTWpf
             sourcePlayback.PositionChanged += FfmePlayer_PositionChanged;
             ffmePlayer.MediaFailed += (source, failure) => Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (!closing) recordingStatus.Text = UiText.Get("Preview could not open this recording. The older playback runtime may not support its codec.");
+                if (closing) return;
+                recordingStatus.Text = UiText.Get("Preview could not open this recording. The older playback runtime may not support its codec.");
+                if (!mediaReadyToPlay) RefreshEditorModeChrome();
             }));
             buttonPauseToggle.Click += ButtonPauseToggle_Click;
             this.Drop += MainWindow_Drop;
@@ -314,8 +318,10 @@ namespace JVTWpf
             }
             VideoClip selection = restoredSelection ?? (currentClip != null && !string.IsNullOrEmpty(currentClip.filePath) &&
                 currentClip.End > currentClip.Start ? currentClip : null);
-            return EditingSession.Capture(videoClips, selection,
+            var snapshot = EditingSession.Capture(videoClips, selection,
                 mediaReadyToPlay ? sourcePlayback.Position : restoredPlayhead, preset);
+            snapshot.ProjectSources = projectSources.Select(source => source.Path).ToList();
+            return snapshot;
         }
 
         internal void SaveSessionTo(string path)
@@ -347,6 +353,7 @@ namespace JVTWpf
             recordingRequest++;
             string previousSource = mediaReadyToPlay ? currentClip?.filePath : null;
             videoClips = queue;
+            SetProjectSources((saved.ProjectSources ?? new List<string>()).Concat(saved.AllClips().Select(clip => clip.Source)));
             editHistory.Clear();
             sessionPreset = saved.Preset;
             currentSessionPath = string.Equals(path, EditingSession.RecoveryPath, StringComparison.OrdinalIgnoreCase) ? null : path;
@@ -379,7 +386,7 @@ namespace JVTWpf
 
         private string[] MissingSessionSources()
         {
-            var paths = (videoClips).Select(clip => clip.filePath);
+            var paths = projectSources.Select(source => source.Path).Concat(videoClips.Select(clip => clip.filePath));
             if (currentClip != null) paths = paths.Concat(new[] { currentClip.filePath });
             if (restoredSelection != null) paths = paths.Concat(new[] { restoredSelection.filePath });
             return EditingSession.Missing(paths);
@@ -409,6 +416,8 @@ namespace JVTWpf
             if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
                 throw new InvalidOperationException(UiText.Get("Wait for the current export before relinking recordings."));
             foreach (var path in replacements.Values) EditingSession.ValidateRelink(path);
+            SetProjectSources(projectSources.Select(source =>
+                replacements.ContainsKey(source.Path) ? replacements[source.Path] : source.Path).ToArray());
             string previousSelection = currentClip?.filePath;
             var items = videoClips.AsEnumerable();
             if (currentClip != null) items = items.Concat(new[] { currentClip });
@@ -933,12 +942,11 @@ namespace JVTWpf
 
         private void MainWindow_Drop(object sender, DragEventArgs e)
         {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-            {
-                string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                Console.WriteLine("Got drag & drop: " + files[0]);
-                loadVideo(files[0]);
-            }
+            if (e.Handled || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || files.Length == 0) return;
+            e.Handled = true;
+            OpenDroppedProjectSources(files);
         }
 
         private void ButtonPauseToggle_Click(object sender, RoutedEventArgs e)
@@ -1002,6 +1010,8 @@ namespace JVTWpf
             if (HandleProxyMediaReady()) return;
             Console.WriteLine("Media ready to play");
             mediaReadyToPlay = true;
+            UpdateProjectSourcePicker(currentClip?.filePath);
+            RefreshEditorModeChrome();
             ReadOriginalSource();
             RefreshDetachMenu();
             if (currentClip?.filePath != null) Title = "JVT WPF · " + Path.GetFileName(currentClip.filePath);
@@ -1115,6 +1125,8 @@ namespace JVTWpf
 
         private void loadVideo(string videoPath)
         {
+            RegisterProjectSource(videoPath);
+            UpdateProjectSourcePicker(videoPath);
             if (restoredSelection != null && !string.Equals(restoredSelection.filePath, videoPath, StringComparison.OrdinalIgnoreCase))
             {
                 restoredSelection = null;
@@ -1123,6 +1135,7 @@ namespace JVTWpf
             recordingRequest++;
             Console.WriteLine("Loading video: " + videoPath);
             mediaReadyToPlay = false;
+            RefreshEditorModeChrome();
             RefreshDetachMenu();
             ResetPrecision();
             ResetProxySource(Path.GetFullPath(videoPath));

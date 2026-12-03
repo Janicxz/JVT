@@ -78,6 +78,7 @@ namespace JVTWpf
         [DataMember] public SessionClip Selection { get; set; }
         [DataMember] public long PlayheadTicks { get; set; }
         [DataMember] public ExportPreset Preset { get; set; }
+        [DataMember(EmitDefaultValue = false)] public List<string> ProjectSources { get; set; }
 
         internal static string RecoveryPath
         {
@@ -96,6 +97,9 @@ namespace JVTWpf
             if (Version != 1) throw new InvalidDataException("This JVT session version is not supported.");
             if (Clips == null || Clips.Count > 2000 || Clips.Any(clip => clip == null) || PlayheadTicks < 0 || Preset == null)
                 throw new InvalidDataException("The session is incomplete or too large.");
+            if (ProjectSources != null && (ProjectSources.Count > 2000 ||
+                ProjectSources.Any(path => !SessionClip.IsLocalSource(path))))
+                throw new InvalidDataException("This session contains invalid project media references.");
             foreach (var clip in Clips) clip.Validate();
             if (Selection != null) Selection.Validate();
             Preset.Validate();
@@ -126,7 +130,8 @@ namespace JVTWpf
         {
             Validate();
             path = Path.GetFullPath(path);
-            if (AllClips().Any(clip => string.Equals(Path.GetFullPath(clip.Source), path, StringComparison.OrdinalIgnoreCase)))
+            if (AllClips().Select(clip => clip.Source).Concat(ProjectSources ?? new List<string>())
+                .Any(source => string.Equals(Path.GetFullPath(source), path, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("A session file cannot replace an original recording.");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
