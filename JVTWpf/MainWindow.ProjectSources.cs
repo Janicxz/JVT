@@ -20,6 +20,7 @@ namespace JVTWpf
         private readonly ObservableCollection<ProjectSource> projectSources = new ObservableCollection<ProjectSource>();
         private bool updatingProjectPicker;
         private bool restoringProjectDraft;
+        private bool recoveryPlaybackPending;
 
         private readonly Dictionary<string, Tuple<VideoClip, TimeSpan>> sourceDrafts =
             new Dictionary<string, Tuple<VideoClip, TimeSpan>>(StringComparer.OrdinalIgnoreCase);
@@ -53,6 +54,7 @@ namespace JVTWpf
         private async void RestoreProjectDraftPlayback(VideoClip draft, TimeSpan position)
         {
             int request = recordingRequest;
+            recoveryPlaybackPending = true;
             Func<bool> current = () => !closing && mediaReadyToPlay && sourcePlayback.IsOpen && request == recordingRequest &&
                 sourceScrub == null && ReferenceEquals(currentClip, draft);
             try
@@ -77,6 +79,7 @@ namespace JVTWpf
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is OperationCanceledException)
             { if (!closing) Console.WriteLine("Project draft restore interrupted: " + ex.Message); }
+            finally { if (request == recordingRequest) recoveryPlaybackPending = false; }
         }
 
         private void RegisterProjectSource(string file)

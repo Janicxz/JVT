@@ -111,6 +111,7 @@
     <Compile Include="PortableUpdateWindow.cs" />
     <Compile Include="EditorPlayback.cs" />
     <Compile Include="EditingSession.cs" />
+    <Compile Include="MainWindow.Recovery.cs" />
     <Compile Include="RelinkSourcesWindow.cs" />
     <Compile Include="HighlightSelection.cs" />
     <Compile Include="ShortcutMap.cs" />

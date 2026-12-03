@@ -5129,6 +5129,16 @@ internal static class WindowsFFmpegSmoke
         typeof(MainWindow).GetMethod("WriteRecovery", fields).Invoke(window, new object[0]);
         var recover = (Button)window.FindName("recoverSessionButton");
         if (!recover.IsEnabled) throw new Exception("Recovery copy was not created.");
+        var sessionType = typeof(VideoClip).Assembly.GetType("JVTWpf.EditingSession", true);
+        var recoveryPath = (string)sessionType.GetProperty("RecoveryPath", BindingFlags.Static | BindingFlags.NonPublic)
+            .GetValue(null, null);
+        var recovery = sessionType.GetMethod("Load", BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new object[] { recoveryPath });
+        var recoveryWindowType = typeof(VideoClip).Assembly.GetType("JVTWpf.SessionRecoveryWindow", true);
+        var recoveryWindow = (Window)Activator.CreateInstance(recoveryWindowType, fields, null, new[] { recovery }, null);
+        recoveryWindow.Owner = window;
+        CapturePresetWindow(recoveryWindow, "jvt-issue-107-recovery.png");
+        recoveryWindow.Close();
         Console.WriteLine("Editing session, preset snapshot, missing-source recovery, source safety, and invalid-session rollback passed.");
     }
 }

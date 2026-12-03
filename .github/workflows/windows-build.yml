@@ -50,7 +50,7 @@ jobs:
           $hash = (Get-FileHash JVT-Windows-Portable.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  JVT-Windows-Portable.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
       - name: Check startup and exercise the real preview and software encoder
-        timeout-minutes: 5
+        timeout-minutes: 7
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -166,6 +166,7 @@ jobs:
           } finally {
             if (!$gui.HasExited) { Stop-Process -Id $gui.Id -Force }
           }
+          ./tests/WindowsRecoverySmoke.ps1 -Portable $portable -Sample $spaced
           $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework/v4.0.30319/csc.exe'
           $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.7.2'
           $smoke = Join-Path $bin 'WindowsFFmpegSmoke.exe'

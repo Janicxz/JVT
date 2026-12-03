@@ -231,7 +231,7 @@
             <Button x:Name="relinkSessionButton" Content="{local:UiTextExtension 'Relink missing…'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
             <Button x:Name="recoverSessionButton" Content="{local:UiTextExtension 'Recover'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,10,0"/>
             <CheckBox x:Name="autoSaveSession" Content="{local:UiTextExtension 'Autosave recovery'}" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
-                      ToolTip="{local:UiTextExtension 'Save a separate recovery copy every 30 seconds; never replaces a saved session.'}"/>
+                      ToolTip="{local:UiTextExtension 'Save unfinished edits locally every few seconds; never replaces a saved session.'}"/>
             <TextBlock x:Name="sessionStatus" Text="{local:UiTextExtension 'Sessions save edits, not video.'}" Foreground="{DynamicResource UiMuted}"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </DockPanel>
