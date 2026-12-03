@@ -22,6 +22,7 @@
                 </MenuItem>
                 <MenuItem x:Name="toggleInspectorMenu" Header="Show _inspector" IsCheckable="True"/>
                 <MenuItem x:Name="toggleQueueMenu" Header="Show clip _queue" IsCheckable="True"/>
+                <MenuItem x:Name="detailedQueueMenu" Header="Show _detailed queue columns" IsCheckable="True"/>
                 <MenuItem x:Name="resetWorkspaceMenu" Header="_Reset panel sizes"/>
             </MenuItem>
         </Menu>

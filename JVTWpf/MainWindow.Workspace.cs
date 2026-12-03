@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -13,6 +14,7 @@ namespace JVTWpf
         internal bool Unified = true;
         internal bool InspectorVisible = true;
         internal bool QueueVisible = true;
+        internal bool DetailedQueue;
         internal double InspectorWidth = 250;
         internal double QueueHeight = 155;
 
@@ -22,12 +24,13 @@ namespace JVTWpf
             try
             {
                 var lines = File.ReadAllLines(path);
-                if (lines.Length != 6 || lines[0] != "JVT-workspace-1") return result;
+                if ((lines.Length != 6 && lines.Length != 7) || lines[0] != "JVT-workspace-1") return result;
                 result.Unified = lines[1] != "separate";
                 result.InspectorVisible = lines[2] != "hidden";
                 result.QueueVisible = lines[3] != "hidden";
                 result.InspectorWidth = ReadSize(lines[4], 250, 190, 400);
                 result.QueueHeight = ReadSize(lines[5], 155, 94, 420);
+                result.DetailedQueue = lines.Length == 7 && lines[6] == "detailed";
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
             return result;
@@ -49,7 +52,7 @@ namespace JVTWpf
             {
                 File.WriteAllLines(temporary, new[] { "JVT-workspace-1", Unified ? "unified" : "separate",
                     InspectorVisible ? "visible" : "hidden", QueueVisible ? "visible" : "hidden",
-                    InspectorWidth.ToString(CultureInfo.InvariantCulture), QueueHeight.ToString(CultureInfo.InvariantCulture) });
+                    InspectorWidth.ToString(CultureInfo.InvariantCulture), QueueHeight.ToString(CultureInfo.InvariantCulture), DetailedQueue ? "detailed" : "compact" });
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
             }
@@ -69,6 +72,7 @@ namespace JVTWpf
         private Border workspaceInspector;
         private double? separateWidth, separateHeight, unifiedWidth, unifiedHeight;
         private bool switchingPreview;
+        private Task sequenceRelease = Task.CompletedTask;
 
         private void InitializeWorkspace(string settingsPath)
         {
@@ -124,6 +128,17 @@ namespace JVTWpf
                 ApplyWorkspaceGeometry();
                 SaveWorkspaceLayout();
             };
+            detailedQueueMenu.Click += (s, e) =>
+            {
+                if (!CommitQueueEdit())
+                {
+                    UpdateWorkspaceMenu();
+                    return;
+                }
+                workspaceLayout.DetailedQueue = detailedQueueMenu.IsChecked;
+                managerWindow?.SetCompactColumns(!workspaceLayout.DetailedQueue);
+                SaveWorkspaceLayout();
+            };
             resetWorkspaceMenu.Click += (s, e) =>
             {
                 workspaceLayout.InspectorWidth = 250;
@@ -157,6 +172,7 @@ namespace JVTWpf
             if (managerWindow == null) CreateWorkspaceManager();
             managerWindow.DockIn(this, queueHost, exportHost, workspaceClipTools);
             managerWindow.ShowDockedSequence = ShowDockedSequence;
+            managerWindow.SetCompactColumns(!workspaceLayout.DetailedQueue);
             workspaceInspector.SetBinding(FrameworkElement.DataContextProperty,
                 new Binding("SelectedItem") { Source = managerWindow.dataGridClips });
         }
@@ -169,7 +185,7 @@ namespace JVTWpf
                 return true;
             }
             if (ExportQueue.Shared.HasWork || (managerWindow != null &&
-                (managerWindow.IsExporting || !managerWindow.CanChangeHost)) || dockedSequence != null)
+                (managerWindow.IsExporting || !managerWindow.CanChangeHost)) || dockedSequence != null || !sequenceRelease.IsCompleted)
             {
                 const string message = "Finish exports or return from the open clip tool or sequence preview, then switch layouts.";
                 workspaceStatus.Text = message;
@@ -247,6 +263,8 @@ namespace JVTWpf
             resetWorkspaceMenu.IsEnabled = toggleInspectorMenu.IsEnabled = toggleQueueMenu.IsEnabled = workspaceLayout.Unified;
             toggleInspectorMenu.IsChecked = workspaceLayout.InspectorVisible;
             toggleQueueMenu.IsChecked = workspaceLayout.QueueVisible;
+            detailedQueueMenu.IsEnabled = workspaceLayout.Unified;
+            detailedQueueMenu.IsChecked = workspaceLayout.DetailedQueue;
         }
 
         private void SaveWorkspaceLayout()
@@ -261,6 +279,12 @@ namespace JVTWpf
         private void ShowDockedSequence()
         {
             if (switchingPreview || dockedSequence != null || !workspaceLayout.Unified) return;
+            if (!sequenceRelease.IsCompleted)
+            {
+                sourceTab.IsChecked = true;
+                workspaceStatus.Text = "Finishing the previous preview. Try Sequence preview again in a moment.";
+                return;
+            }
             if (videoClips.Count == 0 || !CommitQueueEdit())
             {
                 sourceTab.IsChecked = true;
@@ -282,15 +306,25 @@ namespace JVTWpf
             switchingPreview = true;
             try
             {
-                // Close stops the sequence timers, unsubscribes and disposes its own player.
-                dockedSequence.Close();
+                // Keep the sequence surface attached until the native player has stopped.
+                var sequence = dockedSequence;
                 dockedSequence = null;
-                sequenceHost.Content = null;
+                sequenceRelease = ReleaseSequenceAsync(sequence);
                 sequenceHost.Visibility = Visibility.Collapsed;
                 sourcePanel.Visibility = Visibility.Visible;
                 sourceTab.IsChecked = true;
             }
             finally { switchingPreview = false; }
+        }
+
+        private async Task ReleaseSequenceAsync(SequencePreviewWindow sequence)
+        {
+            try { await sequence.StopPlayback(); }
+            finally
+            {
+                sequence.Close();
+                sequenceHost.Content = null;
+            }
         }
     }
 }

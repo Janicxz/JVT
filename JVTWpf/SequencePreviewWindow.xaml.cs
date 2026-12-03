@@ -515,7 +515,19 @@ namespace JVTWpf
             }).Task;
         }
 
+        private Task closingPlayback;
+
+        internal Task StopPlayback()
+        {
+            return closingPlayback ?? (closingPlayback = StopPlaybackCore());
+        }
+
         private async void OnClosed(object sender, EventArgs e)
+        {
+            await StopPlayback();
+        }
+
+        private async Task StopPlaybackCore()
         {
             closing = true;
             playbackTimer.Stop();

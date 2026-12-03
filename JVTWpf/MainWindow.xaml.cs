@@ -643,8 +643,15 @@ namespace JVTWpf
                 await Dispatcher.InvokeAsync(new Action(Close)).Task.ConfigureAwait(false);
                 return;
             }
-            if (autoSaveSession.IsChecked == true) WriteRecovery();
             ShowSourcePreview();
+            if (!sequenceRelease.IsCompleted)
+            {
+                e.Cancel = true;
+                await sequenceRelease;
+                if (!closing) Close();
+                return;
+            }
+            if (autoSaveSession.IsChecked == true) WriteRecovery();
             managerWindow?.Close();
             StopTimelineRequest();
             recoveryTimer.Stop();

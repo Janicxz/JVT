@@ -39,9 +39,9 @@
                     <DataGridCheckBoxColumn x:Name="Encode" Binding="{Binding Encode}" Header="Encode"/>
                     <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume, ValidatesOnExceptions=True}" Header="Volume (0-250)"/>
                     <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="Legacy combine"/>
-                    <DataGridTextColumn Header="Effects" Binding="{Binding EffectsSummary}" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Crop" Binding="{Binding CropSummary}" IsReadOnly="True"/>
-                    <DataGridTextColumn Header="Audio mix" Binding="{Binding AudioMixSummary}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="EffectsColumn" Header="Effects" Binding="{Binding EffectsSummary}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="CropColumn" Header="Crop" Binding="{Binding CropSummary}" IsReadOnly="True"/>
+                    <DataGridTextColumn x:Name="AudioMixColumn" Header="Audio mix" Binding="{Binding AudioMixSummary}" IsReadOnly="True"/>
                     <DataGridCheckBoxColumn x:Name="MergeClips" Binding="{Binding Merge}" Header="Merge to single file"/>
                     <DataGridTextColumn x:Name="Filename" Binding="{Binding OutputName}" Header="Filename"/>
                     <DataGridTextColumn x:Name="ClipLength" Binding="{Binding Length}" Header="Length" IsReadOnly="True"/>

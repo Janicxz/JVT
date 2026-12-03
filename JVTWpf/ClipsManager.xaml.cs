@@ -40,6 +40,7 @@ namespace JVTWpf
         private ContentControl dockExport;
         private Panel dockTools;
         private int clipToolsIndex;
+        private int originalFilenameIndex;
         private bool closed;
         internal Action ShowDockedSequence { get; set; }
         internal bool CanChangeHost { get { return !loadingMixer && sequenceWindow == null; } }
@@ -202,6 +203,7 @@ namespace JVTWpf
             clipToolsIndex = exportToolbar.Children.IndexOf(clipTools);
             exportToolbar.Children.Remove(clipTools);
             tools.Children.Add(clipTools);
+            originalFilenameIndex = Filename.DisplayIndex >= 0 ? Filename.DisplayIndex : dataGridClips.Columns.IndexOf(Filename);
             managerRoot.Margin = new Thickness(10, 4, 10, 4);
             exportPanel.Margin = new Thickness(10, 0, 10, 8);
             exportPanel.Padding = new Thickness(8, 5, 8, 5);
@@ -214,6 +216,15 @@ namespace JVTWpf
             footer.Content = exportPanel;
         }
 
+        internal void SetCompactColumns(bool compact)
+        {
+            Visibility details = compact ? Visibility.Collapsed : Visibility.Visible;
+            Volume.Visibility = MergeAudio.Visibility = EffectsColumn.Visibility = CropColumn.Visibility = AudioMixColumn.Visibility = details;
+            Filename.Width = compact ? new DataGridLength(1, DataGridLengthUnitType.Star) : DataGridLength.Auto;
+            MergeClips.Header = compact ? "Merge" : "Merge to single file";
+            Filename.DisplayIndex = compact ? 1 : originalFilenameIndex;
+        }
+
         internal void ReleaseDock()
         {
             if (dockOwner == null) return;
@@ -222,6 +233,7 @@ namespace JVTWpf
             dockTools.Children.Remove(clipTools);
             exportToolbar.Children.Insert(clipToolsIndex, clipTools);
             managerRoot.Children.Add(exportPanel);
+            SetCompactColumns(false);
             if (!closed) Content = managerRoot;
             managerRoot.Margin = new Thickness(12);
             exportPanel.Margin = new Thickness(0, 10, 0, 0);

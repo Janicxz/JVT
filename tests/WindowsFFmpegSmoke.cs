@@ -1142,6 +1142,7 @@ internal static class WindowsFFmpegSmoke
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
         var path = Path.Combine(Environment.CurrentDirectory, "unified-config", "workspace.txt");
+        if (File.Exists(path)) File.Delete(path);
         var window = LayoutWindow(path);
         typeof(MainWindow).GetProperty("InitialRecording", nonpublic).SetValue(window, sample, null);
         var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
@@ -1175,6 +1176,51 @@ internal static class WindowsFFmpegSmoke
         window.UpdateLayout();
         if (Window.GetWindow((Button)manager.FindName("audioMixerButton")) != window || inspector.ActualWidth < 180)
             throw new Exception("Clip tools are not in the docked inspector.");
+        var volume = (DataGridColumn)manager.FindName("Volume");
+        var detailed = (MenuItem)window.FindName("detailedQueueMenu");
+        if (volume.Visibility != Visibility.Collapsed) throw new Exception("Unified queue did not start in compact mode.");
+        detailed.IsChecked = true;
+        detailed.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (volume.Visibility != Visibility.Visible) throw new Exception("Detailed queue columns cannot be restored.");
+        detailed.IsChecked = false;
+        detailed.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var mixerTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        bool correctMixer = false;
+        mixerTimer.Tick += (s, e) =>
+        {
+            foreach (Window dialog in Application.Current.Windows)
+            {
+                if (dialog.Title != "Audio mixer") continue;
+                correctMixer = dialog.Owner == window && ((DataGrid)dialog.FindName("trackRows")).Items.Count == 1;
+                dialog.Close();
+                mixerTimer.Stop();
+                break;
+            }
+        };
+        mixerTimer.Start();
+        try
+        {
+            ClickHistoryButton(manager, "audioMixerButton");
+            WaitForDispatcher(() => correctMixer && ((Button)manager.FindName("audioMixerButton")).IsEnabled,
+                "audio mixer opened and probed on the main workspace owner");
+        }
+        finally { mixerTimer.Stop(); }
+
+        var inspectorSplitter = (GridSplitter)window.FindName("inspectorSplitter");
+        var inspectorColumn = (ColumnDefinition)window.FindName("inspectorColumn");
+        inspectorColumn.Width = new GridLength(278);
+        window.UpdateLayout();
+        var resized = new System.Windows.Controls.Primitives.DragCompletedEventArgs(28, 0, false);
+        resized.RoutedEvent = System.Windows.Controls.Primitives.Thumb.DragCompletedEvent;
+        inspectorSplitter.RaiseEvent(resized);
+        var exportHost = (ContentControl)window.FindName("exportHost");
+        var compactQueue = (MenuItem)window.FindName("toggleQueueMenu");
+        compactQueue.IsChecked = false;
+        compactQueue.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if (((ContentControl)window.FindName("queueHost")).IsVisible || !exportHost.IsVisible)
+            throw new Exception("Hiding the queue also hid the export controls.");
+        compactQueue.IsChecked = true;
+        compactQueue.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 
         CapturePresetWindow(window, "jvt-unified-source.png");
         ClickHistoryButton(manager, "sequencePreviewButton");
@@ -1183,11 +1229,13 @@ internal static class WindowsFFmpegSmoke
         if (sequence.IsVisible || Window.GetWindow(sequencePlayer) != window || player.Parent != parent)
             throw new Exception("Sequence preview launched a window or moved the native source control.");
         ClickHistoryButton(sequence, "sequenceJump");
-        WaitForDispatcher(() => sequencePlayer.NaturalVideoWidth == 320 && !sequencePlayer.IsSeeking,
-            "docked sequence decoding and seeking");
+        WaitForDispatcher(() => sequencePlayer.NaturalVideoWidth == 320 && !sequencePlayer.IsSeeking &&
+            ((TextBlock)sequence.FindName("sequenceActive")).Text.Contains("Best moment"), "docked sequence decoding and seeking");
         CapturePresetWindow(window, "jvt-unified-sequence.png");
         ((RadioButton)window.FindName("sourceTab")).IsChecked = true;
-        WaitForDispatcher(() => !sequencePlayer.IsOpen, "docked sequence cleanup");
+        var released = (Task)typeof(MainWindow).GetField("sequenceRelease", nonpublic).GetValue(window);
+        WaitForDispatcher(() => released.IsCompleted && !sequencePlayer.IsOpen, "docked sequence cleanup");
+        released.GetAwaiter().GetResult();
         if (player.Parent != parent || !player.IsOpen) throw new Exception("Changing preview destroyed the source.");
 
         var preset = (ComboBox)manager.FindName("presetPicker");
@@ -1228,6 +1276,9 @@ internal static class WindowsFFmpegSmoke
 
         var restored = LayoutWindow(path);
         if (!((MenuItem)restored.FindName("separateLayoutMenu")).IsChecked) throw new Exception("Fallback was not saved.");
+        if (!(bool)switchLayout.Invoke(restored, new object[] { true, false }) ||
+            Math.Abs(((ColumnDefinition)restored.FindName("inspectorColumn")).Width.Value - 278) > 2)
+            throw new Exception("Workspace did not reload its saved splitter width.");
         restored.Close();
         window.Close();
         Console.WriteLine("Unified workspace verified: default dock, playback, queue, sequence, inspector, live fallback, active export safety, undo and persisted layout.");

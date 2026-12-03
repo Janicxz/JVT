@@ -17,7 +17,7 @@ The arrow keys let you nudge the playhead, and **Space** pauses or resumes previ
 
 JVT now opens in a single workspace. Switch between **Source preview** and **Sequence preview** above the player. Select a row in the **Clip queue** to inspect it, and use the sidebar for the audio mixer, crop, effects, and animation. The export footer keeps your preset, status, and **Quick export** visible; open **Settings…** for details.
 
-Drag the dividers to resize the queue and inspector. **View** can hide either panel or reset the sizes. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
+Drag the dividers to resize the queue and inspector. **View** can hide either panel, reveal the detailed queue columns, or reset the sizes. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
 
 ## Undo and redo
 
