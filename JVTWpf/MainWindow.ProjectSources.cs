@@ -69,9 +69,14 @@ namespace JVTWpf
                 var target = HighlightSelection.Clamp(position, SourceTimelineDuration);
                 if (target == SourceTimelineDuration && sourcePlayback.FrameRate > 0)
                     target = HighlightSelection.Clamp(target - TimeSpan.FromSeconds(1 / sourcePlayback.FrameRate), SourceTimelineDuration);
-                sourcePlayback.RequestSeek(target);
-                await WaitForScrubPositionAsync(target, current);
+                // The WPF Position property can still equal the previous source's
+                // position, suppressing its change notification even though the
+                // new decoder is at zero. Send an explicit guarded native seek.
+                var seek = sourcePlayback.SeekReadyAsync(target, current);
+                bool reached = await System.Threading.Tasks.Task.WhenAny(seek,
+                    System.Threading.Tasks.Task.Delay(3500)) == seek && await seek;
                 if (!current()) return;
+                if (!reached) Console.WriteLine("Restored preview did not confirm the requested position: " + target);
                 if (!sourcePlayback.IsPaused)
                     await AwaitScrubCommand(sourcePlayback.PauseAsync(current),
                         () => current() && sourcePlayback.IsPaused, "keep project draft paused");
