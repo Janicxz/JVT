@@ -110,50 +110,57 @@ jobs:
           Write-Host 'Launching extracted app on a spaced media path'
           Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
           $launchTimer = [System.Diagnostics.Stopwatch]::StartNew()
-          $gui = Start-Process $portableApp -ArgumentList @('--open', ('"{0}"' -f $spaced)) -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          $portableLog = Join-Path $env:RUNNER_TEMP 'jvt-portable-ui.log'
+          $portableErrors = Join-Path $env:RUNNER_TEMP 'jvt-portable-ui-errors.log'
+          $gui = Start-Process $portableApp -ArgumentList @('--open', ('"{0}"' -f $spaced)) -WorkingDirectory $env:RUNNER_TEMP -PassThru `
+            -RedirectStandardOutput $portableLog -RedirectStandardError $portableErrors
           try {
-            $deadline = (Get-Date).AddSeconds(40)
+            $deadline = (Get-Date).AddSeconds(45)
             $choseMode = $false
+            $skippedSetup = $false
+            $observed = @{}
+            $openedTitle = $null
+            $processCondition = [System.Windows.Automation.PropertyCondition]::new(
+              [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$gui.Id)
             do {
               Start-Sleep -Milliseconds 250
               $gui.Refresh()
               if ($gui.HasExited) { throw "Portable UI exited unexpectedly: $($gui.ExitCode)" }
-              if ($gui.MainWindowTitle -like '*recording with spaces.mp4*') { break }
-              if ($gui.MainWindowTitle -eq 'Setup wizard') {
+              $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+                [System.Windows.Automation.TreeScope]::Children, $processCondition)
+              foreach ($dialog in $windows) {
                 try {
-                  $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($gui.MainWindowHandle)
-                  $skip = $dialog.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-                    [System.Windows.Automation.PropertyCondition]::new(
-                      [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'skipRecordingSetup'))
-                  if ($null -ne $skip -and $skip.Current.IsEnabled) {
-                    $skip.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-                  }
-                } catch [System.Windows.Automation.ElementNotAvailableException] { }
-              }
-              if (!$choseMode -and $gui.MainWindowTitle -eq 'Welcome to JVT') {
-                try {
-                  $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($gui.MainWindowHandle)
+                  $title = $dialog.Current.Name
+                  if (!$observed.ContainsKey($title)) { Write-Host "Portable window: $title"; $observed[$title] = $true }
+                  if ($title -like '*recording with spaces.mp4*') { $openedTitle = $title; break }
+                  $actionId = $null
+                  if (!$skippedSetup -and $title -eq 'Setup wizard') { $actionId = 'skipRecordingSetup' }
+                  elseif (!$choseMode -and $title -eq 'Welcome to JVT') { $actionId = 'confirmWorkspaceMode' }
+                  if ($null -eq $actionId) { continue }
                   $condition = [System.Windows.Automation.PropertyCondition]::new(
-                    [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'confirmWorkspaceMode')
+                    [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $actionId)
                   $control = $dialog.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
-                  if ($null -ne $control) {
-                    $pattern = $control.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-                    $pattern.Invoke()
-                    $choseMode = $true
-                  }
+                  if ($null -eq $control -or !$control.Current.IsEnabled) { continue }
+                  $control.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                  Write-Host "Invoked portable UI action: $actionId"
+                  if ($actionId -eq 'skipRecordingSetup') { $skippedSetup = $true } else { $choseMode = $true }
                 } catch [System.Windows.Automation.ElementNotAvailableException] { }
               }
+              if ($openedTitle) { break }
             } while ((Get-Date) -lt $deadline)
-            if ($gui.MainWindowTitle -notlike '*recording with spaces.mp4*') { throw 'Portable UI did not open the spaced recording.' }
+            if (!$openedTitle) {
+              Get-Content $portableLog,$portableErrors -Tail 30 -ErrorAction SilentlyContinue
+              throw "Portable UI did not open the spaced recording. Observed: $($observed.Keys -join ', ')."
+            }
             $setupFile = Join-Path $portable 'settings/recording-setup.json'
-            if (!(Test-Path $setupFile) -or (Test-Path (Join-Path $portable 'settings/recording-folders.json'))) {
+            if (!$skippedSetup -or !(Test-Path $setupFile) -or (Test-Path (Join-Path $portable 'settings/recording-folders.json'))) {
               throw 'Portable setup skip did not persist completion or unexpectedly created a recording folder preference.'
             }
             $modeFile = Join-Path $portable 'settings/workspace-mode.txt'
             if (!$choseMode -or !(Test-Path $modeFile) -or (Get-Content $modeFile -Raw) -notmatch 'simple') {
               throw 'Portable startup did not show, confirm, and save the preselected Simple mode.'
             }
-            Write-Host "Extracted portable app opened media from a different working directory: $($gui.MainWindowTitle); elapsed $($launchTimer.ElapsedMilliseconds) ms"
+            Write-Host "Extracted portable app opened media from a different working directory: $openedTitle; elapsed $($launchTimer.ElapsedMilliseconds) ms"
             [void]$gui.CloseMainWindow()
             [void]$gui.WaitForExit(5000)
           } finally {

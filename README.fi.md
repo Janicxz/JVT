@@ -7,9 +7,14 @@ JVT on Windows-sovellus pitkien tallenteiden leikkaamiseen ja lyhyiden klippien 
 Valitse ensimmäisellä käynnistyksellä **Yksinkertainen** nopeaan leikkaamiseen tai **Edistynyt**, jos haluat enemmän muokkaustyökaluja. Voit vaihtaa tilaa yläpalkista menettämättä muokkauksia tai toistokohtaa. Erillisten ikkunoiden asetus ei muutu tilaa vaihdettaessa. Pudota valmiit tallenteet editoriin: ensimmäinen tuettu tallenne avautuu ja muut lisätään lähteiksi, ei vientijonoon. Edistyneessä tilassa voit vaihtaa tallennetta projektin lähdevalitsimesta.
 
 Jos jono on tyhjä, merkitse tallenteesta lyhyempi alue ja valitse **Vie merkitty alue** (tai Ctrl+Enter). JVT vie alueen valitulla esiasetuksella lisäämättä leikettä jonoon. Kun jonossa on leikkeitä, pikavienti käyttää vientiin tai yhdistämiseen valittuja leikkeitä. Merkitsemätöntä tallennetta ei viedä automaattisesti.
+
 Uusi asennus tarkistaa ensin toiston ja viennin työkalut. Voit ohittaa valinnaiset vaiheet tai valita tallennussovellukset ja hyväksyä ehdotetut kansiot. Levyn haku käynnistyy vain, jos valitset levyn ja käynnistät haun itse. Valitse erikseen viimeaikaiset tallenteet, mediakirjaston indeksointi, kansioiden seuranta tai uusimman tallenteen lataus käynnistyksessä. Seuranta ei käynnistä automaattista vientiä. Avaa ohjattu käyttöönotto uudelleen **Ohje → Ohjattu käyttöönotto…**.
 
 Avaa **Ohje → Pikaopas…**, jos haluat ohjeet FFmpeg-asennukseen ja ensimmäisen leikkeen tekoon ilman internetyhteyttä. **Ohje → Opastettu kierros…** korostaa editorin painikkeita vaihe kerrallaan. Kierroksen voi keskeyttää tai aloittaa alusta milloin vain. Se ei muokkaa tallenteita eikä käynnistä vientiä.
+
+Edistyneessä tilassa voit vaihtaa tallennetta lähdevalitsimesta tai hakea sitä projektin mediasta. JVT muistaa aiemman tallenteen merkityn alueen ja toistokohdan saman istunnon aikana. Projektiviite ei ole vientijonon leike, eikä viitteen poistaminen poista tiedostoa.
+
+Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nykyinen merkitty alue**. **Tiedosto → Vie koko tallenne…** käyttää alkuperäistä kestoa ja valittua esiasetusta. JVT pyytää vahvistuksen, jos koko tallenne kestää vähintään kymmenen minuuttia.
 
 ## Aloita tästä
 
@@ -18,6 +23,20 @@ Avaa **Ohje → Pikaopas…**, jos haluat ohjeet FFmpeg-asennukseen ja ensimmäi
 3. Ota suomi käyttöön valitsemalla **View → Language → Suomi**. Tallenna mahdolliset keskeneräiset työt ja käynnistä JVT uudelleen. Voit palata englantiin samasta valikosta.
 4. Vedä tallenne esikatseluun. Merkitse leikkeen alku näppäimellä **I** ja loppu näppäimellä **O**. Lisää leike jonoon näppäimellä **X**. Toista tarvittaessa.
 5. Valitse vientiesiasetus ja vie leikkeet. **Ctrl+Enter** käynnistää pikaviennin nykyisillä asetuksilla. Voit yhdistää useita leikkeitä valitsemalla ne yhdistettäviksi jonossa.
+
+## Mistä löydän toiminnot?
+
+| Kun haluat… | Avaa |
+| --- | --- |
+| Avaa tallenne, siirry ajassa tai lisää leike | **Editori**. Yksinkertaisessa tilassa painikkeet ovat valmiiksi näkyvissä. |
+| Järjestä, leikkaa, monista, jaa tai poista leike | **Näytä jono** ja leikkeen pikavalikko |
+| Säädä rajausta, sommittelua, maskeja, tehosteita, ääntä tai animaatiota | **Edistynyt → Editori**, valitse leike ja avaa tarkastin **Näytä**-valikosta |
+| Etsi projektin lähteitä tai selaa indeksoituja tallenteita | **Edistynyt → Media** tai **Kirjasto → Mediakirjasto** |
+| Säädä esiasetusta, koodekkia, laatua, tiedostonimiä tai kokorajaa | Vientiesiasetuksen **Asetukset…** tai **Edistynyt → Asetukset** |
+| Tarkista vientityöt tai jaa valmiita tiedostoja | **Edistynyt → Viennit**, vientijono tai vientihistoria |
+| Tallenna tai palauta istunto tai linkitä puuttuva tallenne | **Tiedosto** |
+| Vaihda kieltä, esikatseluasettelua tai pikanäppäimiä | **Näytä** ja **Asetukset** |
+| Tarkista FFmpeg tai avaa pikaopas | **Ohje** |
 
 ## Valmiiden vientitiedostojen jakaminen
 

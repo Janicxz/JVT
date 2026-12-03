@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -134,11 +135,18 @@ namespace JVTWpf
             {
                 var picker = new Microsoft.Win32.OpenFileDialog { Title = UiText.Get("Open recording"),
                     Filter = UiText.Get("Video files") + "|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.m4v;*.wmv;*.flv;*.ts|" + UiText.Get("All files") + "|*.*" };
-                if (picker.ShowDialog(this) == true) { ShowSourcePreview(); loadVideo(picker.FileName); }
+                if (picker.ShowDialog(this) == true) OpenProjectSource(picker.FileName);
             };
             openRecordingMenu.Click += (s, e) => openRecording();
             openSessionMenu.Click += (s, e) => openSessionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             saveSessionMenu.Click += (s, e) => saveSessionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            explicitMarkedExportMenu.Click += (s, e) => StartExplicitSourceExport(false);
+            explicitFullExportMenu.Click += (s, e) => StartExplicitSourceExport(true);
+            fileMenu.SubmenuOpened += (s, e) =>
+            {
+                explicitMarkedExportMenu.IsEnabled = MarkedRangeForQuickExport() != null;
+                explicitFullExportMenu.IsEnabled = FullRecordingForExport() != null;
+            };
             relinkSessionMenu.Click += (s, e) => relinkSessionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             recoverSessionMenu.Click += (s, e) => recoverSessionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             emptyOpenVideo.Click += (s, e) => openRecording();
@@ -146,6 +154,17 @@ namespace JVTWpf
             quickQueueToggle.Click += (s, e) =>
             {
                 workspaceLayout.QueueVisible = !workspaceLayout.QueueVisible;
+                ApplyWorkspaceGeometry();
+                SaveWorkspaceLayout();
+            };
+            workspaceAdvancedEdits.Click += (s, e) =>
+            {
+                ChangeWorkspaceMode(WorkspaceMode.Advanced);
+                if (workspaceMode != WorkspaceMode.Advanced) return;
+                ShowDestination(WorkspaceDestination.Editor);
+                workspaceLayout.QueueVisible = workspaceLayout.InspectorVisible = true;
+                var first = videoClips.FirstOrDefault(HasAdvancedEdits);
+                if (first != null) managerWindow.dataGridClips.SelectedItem = first;
                 ApplyWorkspaceGeometry();
                 SaveWorkspaceLayout();
             };
@@ -227,6 +246,7 @@ namespace JVTWpf
                 ResizeWorkspaceWindow(true);
                 EnsureWorkspaceManager();
             }
+            SizeChanged += (sender, args) => UpdatePreviewMinimum();
             ApplyWorkspaceGeometry();
         }
 
@@ -335,7 +355,7 @@ namespace JVTWpf
             if (unified) { separateWidth = Width; separateHeight = Height; }
             else { unifiedWidth = Width; unifiedHeight = Height; }
             var work = SystemParameters.WorkArea;
-            MinHeight = unified ? Math.Min(590, work.Height) : 250;
+            MinHeight = unified ? Math.Min(490, work.Height) : 250;
             Width = Math.Min(work.Width, (unified ? unifiedWidth : separateWidth) ?? 900);
             Height = Math.Min(work.Height, (unified ? unifiedHeight : separateHeight) ?? 565);
         }
@@ -343,8 +363,15 @@ namespace JVTWpf
         private void UpdateWorkspaceMinimums()
         {
             if (workspaceLayout == null) return;
-            MinHeight = workspaceLayout.Unified ? Math.Min(SystemParameters.WorkArea.Height, visualTimelineToggle.IsChecked == true ? 650 : 590)
+            MinHeight = workspaceLayout.Unified ? Math.Min(SystemParameters.WorkArea.Height, visualTimelineToggle.IsChecked == true ? 550 : 490)
                 : visualTimelineToggle.IsChecked == true ? 430 : 250;
+        }
+
+        private void UpdatePreviewMinimum()
+        {
+            if (workspaceLayout == null) return;
+            double height = ActualHeight > 0 ? ActualHeight : Height;
+            previewRow.MinHeight = !workspaceLayout.Unified ? 0 : height < 575 ? 172 : 262;
         }
 
         private void ApplyWorkspaceGeometry()
@@ -360,7 +387,7 @@ namespace JVTWpf
             inspectorColumn.MaxWidth = inspector ? 400 : double.PositiveInfinity;
             inspectorColumn.Width = new GridLength(inspector ? workspaceLayout.InspectorWidth : 0);
             inspectorDividerColumn.Width = new GridLength(inspector ? 6 : 0);
-            previewRow.MinHeight = unified ? 262 : 0;
+            UpdatePreviewMinimum();
             queueRow.MinHeight = queue ? 94 : 0;
             queueRow.MaxHeight = queue ? Math.Min(420, Math.Max(110, SystemParameters.WorkArea.Height * 0.39)) : double.PositiveInfinity;
             queueRow.Height = new GridLength(queue ? workspaceLayout.QueueHeight : 0);

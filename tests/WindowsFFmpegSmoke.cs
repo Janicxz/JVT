@@ -2928,13 +2928,34 @@ internal static class WindowsFFmpegSmoke
                 throw new Exception("Simple showed the advanced inspector.");
             ClickHistoryButton(window, "buttonPauseToggle");
             WaitForDispatcher(() => player.IsPaused, "Simple pause before marking");
-            ClickHistoryButton(window, "buttonClipAdd");
+            RaiseShortcut((Button)window.FindName("buttonClipStart"), Key.I);
+            var positionBeforeOut = player.Position;
+            typeof(MainWindow).GetMethod("SeekClamped", hidden).Invoke(window, new object[] { TimeSpan.FromSeconds(0.9) });
+            WaitForDispatcher(() => Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 0.9) < 0.15,
+                "the keyboard workflow playhead to reach the out-point");
+            RaiseShortcut((Button)window.FindName("buttonClipEnd"), Key.O);
+            RaiseShortcut((Button)window.FindName("buttonClipAdd"), Key.X);
             if (queue.Count != 1 || !quick.IsVisible) throw new Exception("Simple lost its clip queue or Quick export.");
+            var keyboardClip = (VideoClip)queue[0];
+            if (keyboardClip.Start <= TimeSpan.Zero || Math.Abs((keyboardClip.Start - positionBeforeOut).TotalSeconds) > 0.15 ||
+                Math.Abs(keyboardClip.End.TotalSeconds - 0.9) > 0.2)
+                throw new Exception("I/O/X did not queue the selected source range.");
             var queued = queue[0];
             ClickHistoryButton(window, "quickQueueToggle");
             if (((FrameworkElement)window.FindName("queueHost")).Visibility != Visibility.Visible)
                 throw new Exception("Simple queue did not expand.");
             CapturePresetWindow(window, "jvt-issue-91-simple.png");
+            ClickHistoryButton(window, "quickQueueToggle");
+            window.Width = 910; window.Height = 512; window.UpdateLayout();
+            var root = (FrameworkElement)window.Content;
+            var footer = (FrameworkElement)window.FindName("exportHost");
+            var video = (FrameworkElement)window.FindName("dockPanelPlayerContainer");
+            var footerBottom = footer.TranslatePoint(new Point(0, footer.ActualHeight), root).Y;
+            if (!quick.IsVisible || video.ActualHeight < 120 || footerBottom > root.ActualHeight + 1)
+                throw new Exception("Core controls do not fit the compact logical viewport.");
+            CapturePresetWindow(window, "jvt-issue-91-compact-logical.png");
+            window.Width = 1366; window.Height = 768; window.UpdateLayout();
+            ClickHistoryButton(window, "quickQueueToggle");
 
             var simple = (RadioButton)window.FindName("simpleModeButton");
             var advanced = (RadioButton)window.FindName("advancedModeButton");
@@ -2961,6 +2982,12 @@ internal static class WindowsFFmpegSmoke
             typeof(MainWindow).GetMethod("ImportIntoProjectMedia", hidden).Invoke(window, new object[] { new[] { alternate } });
             if (!window.Title.EndsWith(Path.GetFileName(sample)) || queue.Count != 1)
                 throw new Exception("Adding a project source from Media reopened playback or queued a clip.");
+            var filter = (TextBox)typeof(MainWindow).GetField("projectMediaSearch", hidden).GetValue(window);
+            var projectRows = (ListBox)typeof(MainWindow).GetField("projectMediaRows", hidden).GetValue(window);
+            filter.Text = "second video";
+            if (projectRows.Items.Count != 1 || project.Items.Count != 2)
+                throw new Exception("Project media search changed the independent source picker.");
+            filter.Clear();
             CapturePresetWindow(window, "jvt-issue-91-media.png");
             exportsTab.IsChecked = true;
             var exports = host.Content as TabControl;
@@ -2990,7 +3017,9 @@ internal static class WindowsFFmpegSmoke
             var snapshot = typeof(MainWindow).GetMethod("SnapshotSession", hidden).Invoke(window, null);
             var sources = (IList)snapshot.GetType().GetProperty("ProjectSources").GetValue(snapshot, null);
             if (!sources.Contains(alternate)) throw new Exception("Project sources were not retained in the session snapshot.");
-            Action requestExport = () => typeof(ClipsManager).GetMethod("RequestQuickExport", hidden).Invoke(manager, null);
+            var exportCommand = Enum.Parse(assembly.GetType("JVTWpf.EditorCommand", true), "QuickExport");
+            Action requestExport = () => typeof(MainWindow).GetMethod("HandleEditorShortcut", hidden).Invoke(window,
+                new object[] { exportCommand, Key.Enter, false });
             var queueType = assembly.GetType("JVTWpf.ExportQueue", true);
             var shared = queueType.GetProperty("Shared", stat).GetValue(null, null);
             var jobs = (IList)queueType.GetField("Jobs", hidden).GetValue(shared);
@@ -3017,7 +3046,15 @@ internal static class WindowsFFmpegSmoke
             requestExport();
             WaitForDispatcher(() => jobs.Count > before, "the marked-range export to be submitted");
             var job = (ExportJob)jobs[jobs.Count - 1];
+            if (job.State != "Pending" && job.State != "Running")
+                throw new Exception("The export was not active when testing workspace switches.");
+            advanced.IsChecked = true;
+            exportsTab.IsChecked = true;
+            if (!(host.Content is TabControl) || !object.ReferenceEquals(job, jobs[jobs.Count - 1]) || queue.Count != 0)
+                throw new Exception("Navigating during export lost the active job or altered the queue.");
             WaitForDispatcher(() => job.State == "Completed" || job.State == "Failed", "the marked-range export to finish");
+            editorTab.IsChecked = true;
+            simple.IsChecked = true;
             string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", markedRange.OutputName);
             if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
                 throw new Exception("The marked range did not render without altering the queue: " + job.Details);
@@ -3037,6 +3074,62 @@ internal static class WindowsFFmpegSmoke
                     throw new Exception("Quick export did not encode the marked duration: " + raw);
             }
             CapturePresetWindow(window, "jvt-issue-91-marked-range.png");
+            var drop = typeof(MainWindow).GetMethod("OpenDroppedProjectSources", hidden);
+            drop.Invoke(window, new object[] { new[] { alternate } });
+            WaitForDispatcher(() => window.Title.EndsWith("second video.mp4"), "the second project source");
+            drop.Invoke(window, new object[] { new[] { dropped } });
+            if (!TryWaitForDispatcher(() => window.Title.EndsWith("dropped video.mp4") && player.IsPaused &&
+                Math.Abs(((player.ActualPosition ?? player.Position) - markedRange.End).TotalSeconds) < 0.18, 25000))
+                throw new Exception("Restored draft did not settle. Title: " + window.Title +
+                    ", paused: " + player.IsPaused + ", playhead: " + (player.ActualPosition ?? player.Position) + ", expected near: " + markedRange.End);
+            var resumedDraft = (VideoClip)typeof(MainWindow).GetMethod("MarkedRangeForQuickExport", hidden).Invoke(window, null);
+            if (resumedDraft == null || resumedDraft.Start != markedRange.Start || resumedDraft.End != markedRange.End || queue.Count != 0)
+                throw new Exception("Switching sources lost the earlier draft marks or changed the queue.");
+            var full = (VideoClip)typeof(MainWindow).GetMethod("FullRecordingForExport", hidden).Invoke(window, null);
+            if (full == null || full.Start != TimeSpan.Zero || full.End <= resumedDraft.End)
+                throw new Exception("The explicit whole-recording export inherited the shorter draft range.");
+            int beforeWhole = jobs.Count;
+            var wholeMenu = (MenuItem)window.FindName("explicitFullExportMenu");
+            wholeMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            WaitForDispatcher(() => jobs.Count > beforeWhole, "the explicitly requested whole recording to enqueue");
+            var wholeJob = (ExportJob)jobs[jobs.Count - 1];
+            WaitForDispatcher(() => wholeJob.State == "Completed" || wholeJob.State == "Failed", "the whole recording to finish");
+            string wholeOutput = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", full.OutputName);
+            if (wholeJob.State != "Completed" || !File.Exists(wholeOutput) || queue.Count != 0)
+                throw new Exception("Whole-recording export altered the queue or did not finish: " + wholeJob.Details);
+            var editedClip = FastClip(dropped, "mode-equivalence-advanced.mp4", 0.1, 1.8, false);
+            var effectsProperty = typeof(VideoClip).GetProperty("Effects", hidden);
+            var effects = Activator.CreateInstance(effectsProperty.PropertyType, true);
+            effects.GetType().GetProperty("Speed").SetValue(effects, 1.5d, null);
+            effects.GetType().GetProperty("VideoIn").SetValue(effects, 0.2d, null);
+            effectsProperty.SetValue(editedClip, effects, null);
+            queue.Add(editedClip);
+            Action<string> exportAndCheck = name =>
+            {
+                editedClip.OutputName = name;
+                int priorJobs = jobs.Count;
+                requestExport();
+                WaitForDispatcher(() => jobs.Count > priorJobs, "the current mode's edited clip export");
+                var modeJob = (ExportJob)jobs[jobs.Count - 1];
+                WaitForDispatcher(() => modeJob.State == "Completed" || modeJob.State == "Failed", "the edited clip to finish");
+                if (modeJob.State != "Completed") throw new Exception("The edited clip could not be exported: " + modeJob.Details);
+            };
+            advanced.IsChecked = true;
+            editorTab.IsChecked = true;
+            exportAndCheck("mode-equivalence-advanced.mp4");
+            simple.IsChecked = true;
+            if (!((Button)window.FindName("workspaceAdvancedEdits")).IsVisible)
+                throw new Exception("Simple hid the indication that this clip has advanced edits.");
+            exportAndCheck("mode-equivalence-simple.mp4");
+            string outputFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+            string advancedFrames = Path.Combine(folder, "advanced.md5");
+            string simpleFrames = Path.Combine(folder, "simple.md5");
+            RunFfmpeg(ffmpeg, "-y -i \"" + Path.Combine(outputFolder, "mode-equivalence-advanced.mp4") + "\" -map 0:v:0 -f framemd5 \"" + advancedFrames + "\"");
+            RunFfmpeg(ffmpeg, "-y -i \"" + Path.Combine(outputFolder, "mode-equivalence-simple.mp4") + "\" -map 0:v:0 -f framemd5 \"" + simpleFrames + "\"");
+            var advancedHashes = File.ReadAllLines(advancedFrames).Where(line => !line.StartsWith("#", StringComparison.Ordinal)).ToArray();
+            var simpleHashes = File.ReadAllLines(simpleFrames).Where(line => !line.StartsWith("#", StringComparison.Ordinal)).ToArray();
+            if (advancedHashes.Length == 0 || !advancedHashes.SequenceEqual(simpleHashes) || queue.Count != 1)
+                throw new Exception("The advanced edit's exported frames or queue changed in Simple.");
         }
         finally { CloseFixtureSource(window); }
         Console.WriteLine("Workspace modes verified: chooser dismissal, confirmed preference, Finnish UI, paused state and undo across mode switches, and multi-file drops.");

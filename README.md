@@ -7,20 +7,39 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 **Choose how JVT opens.** On first launch, choose **Simple** for quick clipping or **Advanced** for more editing controls. Change modes from the header without losing your edits or moving the playhead. The separate-window preference is independent of the mode. Drop finished recordings onto the editor to open the first supported file; additional supported recordings are saved as project references, not queued clips. In Advanced, use the project source picker to switch among them.
 
 **Export a marked range without adding it to the queue.** With an empty queue, adjust the in or out point to mark a shorter range, then use **Export marked range** (or Ctrl+Enter). JVT exports that selection using the active preset without adding a clip. With clips in the queue, Quick export uses enabled clips and does not fall back to the marked range. An unmarked recording is never exported automatically.
+
 **Setup wizard.** On a fresh installation, JVT checks the playback runtime and standalone tools first. You can skip the optional recording setup or choose the apps you use and approve suggested folders. Drive search runs only if you select drives and start it. You decide whether approved folders appear in Recent recordings, are indexed, are watched for finished clips, or supply a recording at startup. Watching folders does not enable automatic exports. Run it again from **Help → Setup wizard…**.
 
 Open **Help → Quick-start guide…** for offline instructions on setting up FFmpeg and making a clip. **Help → Interactive tour…** highlights real editor controls in order. You can stop or restart it at any time; following the tour never edits or exports anything on its own.
+
+**Switching sources.** In Advanced, use the source picker or search Project media to reopen a recording already in the project. JVT remembers the draft range and playback position for sources you switch between during the current editing session. Project references are not queued clips and removing a reference does not delete the recording.
+
+To export a different range without touching queued clips, choose **File → Export current marked range**. **File → Export entire recording…** uses the original full duration and the active preset, without queue edits. JVT asks before exporting an entire recording of ten minutes or longer.
 
 ## Get started
 
 1. Download the Windows ZIP from [Releases](https://github.com/Janicxz/JVT/releases) and extract it to a writable folder.
 2. Follow the [FFmpeg setup](#ffmpeg-setup) below, then open `JVTWpf.exe`.
 3. Drag a local video onto the player. Scrub or play to the first frame you want and select **Mark in** (`I`). Select **Mark out** (`O`) at the end, then **Add clip** (`X`). Repeat for each clip.
-4. Review the **Clip queue** and check **Merge** on the clips to include in a single video. If you use separate windows, select **Encode** to open the Clip Manager first. Choose a preset or open **Settings…**, then select **Export…** or **Quick export**. The results window shows the actual sizes. Select a result to **Copy output path** or **Open output folder**.
+4. Review the **Clip queue** and check **Merge** on the clips to include in a single video. If you use separate windows, select **Encode** to open the Clip Manager first. Choose a preset or open **Settings…**, then select **Export…** or **Quick export**. For a quick export in the unified workspace, check progress in **Export queue** and use **Export history** or **Advanced → Exports** to find the verified output. Detailed exports can also show the results window.
 
 **Max size (MiB)** applies to each output, including the merged video. Use `0` for no cap. If an export is too large, JVT retries at a lower bitrate. If it still cannot fit, JVT reports the failure and leaves any existing copy of that output intact.
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
+
+## Where to find things
+
+| What you want to do | Where to go |
+| --- | --- |
+| Open, seek, mark and add a clip | **Editor**; in Simple, these are already visible |
+| Reorder, trim, duplicate, split, or remove queued clips | **Show queue**, then select a row or use its context menu |
+| Set crop, framing, effects, privacy masks, audio, or animation | **Advanced → Editor**, select a clip, then show the inspector from **View** |
+| Find and switch project sources or browse indexed recordings | **Advanced → Media**, or **Library → Media library** |
+| Set presets, codec, quality, output names or size caps | **Settings…** beside the export preset, or **Advanced → Settings** |
+| Check jobs, retry, or share finished files | **Advanced → Exports**, **Export queue**, or **Library → Export history** |
+| Save, recover, or relink a project | **File** menu |
+| Change language, preview layout or shortcuts | **View** and **Settings** menus |
+| Install or repair FFmpeg or learn the editor | **Help** menu |
 
 ## Capture a gameplay screenshot
 
