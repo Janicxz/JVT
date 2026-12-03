@@ -185,7 +185,7 @@ namespace JVTWpf
             if (recordingBrowser != null) { recordingBrowser.Activate(); return; }
             recordingBrowser = new RecentRecordingsWindow(RecordingFolders.DefaultPath, path =>
             {
-                loadVideo(path);
+                OpenProjectSource(path);
                 recordingBrowser.Close();
                 Activate();
             }, async path =>
@@ -235,7 +235,7 @@ namespace JVTWpf
                     if (closing || request != recordingRequest) return;
                     if (recording != null && RecentRecordings.Ready(recording.Path))
                     {
-                        loadVideo(recording.Path);
+                        OpenProjectSource(recording.Path);
                         recordingStatus.Text = UiText.Format("Loaded {0}", recording.Name);
                     }
                     else if (interactive) recordingStatus.Text = UiText.Get("No finished recordings found in your folders.");
@@ -355,6 +355,7 @@ namespace JVTWpf
             recordingRequest++;
             string previousSource = mediaReadyToPlay ? currentClip?.filePath : null;
             videoClips = queue;
+            sourceDrafts.Clear();
             SetProjectSources((saved.ProjectSources ?? new List<string>()).Concat(saved.AllClips().Select(clip => clip.Source)));
             editHistory.Clear();
             sessionPreset = saved.Preset;
@@ -418,6 +419,14 @@ namespace JVTWpf
             if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
                 throw new InvalidOperationException(UiText.Get("Wait for the current export before relinking recordings."));
             foreach (var path in replacements.Values) EditingSession.ValidateRelink(path);
+            foreach (var replacement in replacements)
+            {
+                Tuple<VideoClip, TimeSpan> draft;
+                if (!sourceDrafts.TryGetValue(replacement.Key, out draft)) continue;
+                sourceDrafts.Remove(replacement.Key);
+                draft.Item1.filePath = replacement.Value;
+                if (!sourceDrafts.ContainsKey(replacement.Value)) sourceDrafts[replacement.Value] = draft;
+            }
             SetProjectSources(projectSources.Select(source =>
                 replacements.ContainsKey(source.Path) ? replacements[source.Path] : source.Path).ToArray());
             string previousSelection = currentClip?.filePath;
@@ -778,6 +787,35 @@ namespace JVTWpf
             clip.OutputName = string.Format(CultureInfo.InvariantCulture, "{0} - selection {1}-{2}ms.mp4",
                 Path.GetFileNameWithoutExtension(clip.filePath), (long)from.TotalMilliseconds, (long)to.TotalMilliseconds);
             return clip;
+        }
+
+        internal VideoClip FullRecordingForExport()
+        {
+            if (!workspaceLayout.Unified || currentDestination != WorkspaceDestination.Editor ||
+                !mediaReadyToPlay || dockedSequence != null || currentClip == null || !File.Exists(currentClip.filePath))
+                return null;
+            var duration = SourceTimelineDuration;
+            if (duration <= TimeSpan.Zero) return null;
+            return new VideoClip
+            {
+                filePath = currentClip.filePath, Start = TimeSpan.Zero, End = duration, Length = duration,
+                OutputName = Path.GetFileNameWithoutExtension(currentClip.filePath) + " - full recording.mp4",
+                Volume = 100, Encode = true, HasAudio = originalSourceAudio, MultiTrackAudio = originalSourceStreams >= 3,
+                inputFileCodec = originalSourceCodec, forceOverwrite = false
+            };
+        }
+
+        private void StartExplicitSourceExport(bool entireRecording)
+        {
+            var clip = entireRecording ? FullRecordingForExport() : MarkedRangeForQuickExport();
+            if (clip == null) return;
+            if (entireRecording && clip.Length >= TimeSpan.FromMinutes(10) &&
+                MessageBox.Show(this, UiText.Format("Export all {0} of this recording using the active preset?",
+                    SequencePreviewWindow.Clock(clip.Length)), UiText.Get("Export entire recording…"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                return;
+            EnsureWorkspaceManager();
+            managerWindow.ExportHighlight(clip);
         }
 
         private void CreateWorkspaceManager()

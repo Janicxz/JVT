@@ -327,6 +327,11 @@ namespace JVTWpf
             target["Render and find your output"] = "Vie ja löydä tiedosto";
             target["Choose an export preset, then click Quick export. With an empty queue, a shorter marked range can export on its own. Find finished files in Exports or Export history."] = "Valitse viennin esiasetus ja käytä pikavientiä. Tyhjällä jonolla voit viedä lyhyemmän merkityn alueen sellaisenaan. Valmiit tiedostot löytyvät Viennit-näkymästä tai vientihistoriasta.";
             target["Use the Editor footer or open the separate queue window. The tour never starts an export for you."] = "Käytä editorin alapalkkia tai avaa erillinen jonoikkuna. Kierros ei käynnistä vientiä puolestasi.";
+            target["Search project media"] = "Hae projektin mediasta";
+            target["Inspect advanced edits"] = "Tarkastele edistyneitä muokkauksia";
+            target["Export current marked range"] = "Vie nykyinen merkitty alue";
+            target["Export entire recording…"] = "Vie koko tallenne…";
+            target["Export all {0} of this recording using the active preset?"] = "Viedäänkö koko {0} kestävä tallenne valitulla esiasetuksella?";
             target["Clip effects"] = "Leikkeen tehosteet";
             target["Clipboard is busy. Try again or copy from the path field."] = "Leikepöytä on varattu. Yritä uudelleen tai kopioi polku tekstikentästä.";
             target["Close"] = "Sulje";

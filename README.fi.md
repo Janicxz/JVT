@@ -10,6 +10,9 @@ Jos jono on tyhjä, merkitse tallenteesta lyhyempi alue ja valitse **Vie merkitt
 Uusi asennus tarkistaa ensin toiston ja viennin työkalut. Voit ohittaa valinnaiset vaiheet tai valita tallennussovellukset ja hyväksyä ehdotetut kansiot. Levyn haku käynnistyy vain, jos valitset levyn ja käynnistät haun itse. Valitse erikseen viimeaikaiset tallenteet, mediakirjaston indeksointi, kansioiden seuranta tai uusimman tallenteen lataus käynnistyksessä. Seuranta ei käynnistä automaattista vientiä. Avaa ohjattu käyttöönotto uudelleen **Ohje → Ohjattu käyttöönotto…**.
 
 Avaa **Ohje → Pikaopas…**, jos haluat ohjeet FFmpeg-asennukseen ja ensimmäisen leikkeen tekoon ilman internetyhteyttä. **Ohje → Opastettu kierros…** korostaa editorin painikkeita vaihe kerrallaan. Kierroksen voi keskeyttää tai aloittaa alusta milloin vain. Se ei muokkaa tallenteita eikä käynnistä vientiä.
+Edistyneessä tilassa voit vaihtaa tallennetta lähdevalitsimesta tai hakea sitä projektin mediasta. JVT muistaa aiemman tallenteen merkityn alueen ja toistokohdan saman istunnon aikana. Projektiviite ei ole vientijonon leike, eikä viitteen poistaminen poista tiedostoa.
+
+Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nykyinen merkitty alue**. **Tiedosto → Vie koko tallenne…** käyttää alkuperäistä kestoa ja valittua esiasetusta. JVT pyytää vahvistuksen, jos koko tallenne kestää vähintään kymmenen minuuttia.
 
 ## Aloita tästä
 

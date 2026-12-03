@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace JVTWpf
 {
@@ -23,6 +24,7 @@ namespace JVTWpf
         private ExportQueueWindow dockedExportQueue;
         private ExportHistoryWindow dockedExportHistory;
         private ListBox projectMediaRows;
+        private TextBox projectMediaSearch;
         private TextBlock projectMediaStatus;
 
         private void InitializeAdvancedDestinations()
@@ -150,7 +152,23 @@ namespace JVTWpf
                 Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap };
             DockPanel.SetDock(projectMediaStatus, Dock.Bottom);
             project.Children.Add(projectMediaStatus);
-            projectMediaRows = new ListBox { Name = "projectMediaRows", DisplayMemberPath = "Name", ItemsSource = projectSources };
+            var search = projectMediaSearch = new TextBox { MinWidth = 210, Margin = new Thickness(6, 0, 0, 5) };
+            System.Windows.Automation.AutomationProperties.SetName(search, UiText.Get("Search project media"));
+            controls.Children.Add(new TextBlock { Text = UiText.Get("Search project media"), Margin = new Thickness(6, 2, 0, 0) });
+            controls.Children.Add(search);
+            var view = new CollectionViewSource { Source = projectSources };
+            view.Filter += (sender, args) =>
+            {
+                var item = args.Item as ProjectSource;
+                args.Accepted = item != null && item.Path.IndexOf(search.Text.Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
+            };
+            search.TextChanged += (sender, args) => view.View.Refresh();
+            projectMediaRows = new ListBox { Name = "projectMediaRows", DisplayMemberPath = "Name", ItemsSource = view.View };
+            projectMediaRows.SelectionChanged += (sender, args) =>
+            {
+                var item = projectMediaRows.SelectedItem as ProjectSource;
+                if (item != null) projectMediaStatus.Text = item.Path + (File.Exists(item.Path) ? "" : " · " + UiText.Get("Missing"));
+            };
             System.Windows.Automation.AutomationProperties.SetName(projectMediaRows, UiText.Get("Project media"));
             projectMediaRows.MouseDoubleClick += (s, e) =>
             { if (ItemsControl.ContainerFromElement(projectMediaRows, e.OriginalSource as DependencyObject) is ListBoxItem) OpenSelectedProjectSource(); };
@@ -167,7 +185,7 @@ namespace JVTWpf
                 {
                     RegisterProjectSource(path);
                     if (queueOnly) await QueueRecordingAsync(path);
-                    else { ShowSourcePreview(); loadVideo(path); }
+                    else OpenProjectSource(path);
                 });
                 library.Content = dockedMediaLibrary.TakeContentForDock(this);
             };
@@ -201,7 +219,7 @@ namespace JVTWpf
             }
             if (mediaReadyToPlay && StringComparer.OrdinalIgnoreCase.Equals(source.Path, currentClip?.filePath))
                 ShowDestination(WorkspaceDestination.Editor);
-            else { ShowSourcePreview(); loadVideo(source.Path); }
+            else OpenProjectSource(source.Path);
         }
 
         private void RemoveSelectedProjectSource()
@@ -215,6 +233,7 @@ namespace JVTWpf
                 return;
             }
             projectSources.Remove(source);
+            sourceDrafts.Remove(source.Path);
             updateChangesUnsaved = true;
         }
 

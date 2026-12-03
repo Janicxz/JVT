@@ -45,6 +45,9 @@
                 <MenuItem x:Name="relinkSessionMenu" Header="{local:UiTextExtension 'Relink missing…'}"/>
                 <MenuItem x:Name="recoverSessionMenu" Header="{local:UiTextExtension 'Recover'}"
                           IsEnabled="{Binding IsEnabled, ElementName=recoverSessionButton}"/>
+                <Separator/>
+                <MenuItem x:Name="explicitMarkedExportMenu" Header="{local:UiTextExtension 'Export current marked range'}"/>
+                <MenuItem x:Name="explicitFullExportMenu" Header="{local:UiTextExtension 'Export entire recording…'}"/>
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Library'}">
                 <MenuItem Header="{local:UiTextExtension 'Export history'}" Click="OpenExportHistory"/>
@@ -157,6 +160,8 @@
         </ScrollViewer>
         <DockPanel Height="30" VerticalAlignment="Top" Margin="10,8,10,0" LastChildFill="True">
             <Button x:Name="quickQueueToggle" DockPanel.Dock="Right" Padding="8,4" Visibility="Collapsed"/>
+            <Button x:Name="workspaceAdvancedEdits" DockPanel.Dock="Right" Padding="8,4" Margin="4,0"
+                    Content="{local:UiTextExtension 'Inspect advanced edits'}" Visibility="Collapsed"/>
             <ComboBox x:Name="projectSourcePicker" DockPanel.Dock="Right" Margin="4,0,4,0" Width="140"
                       AutomationProperties.Name="{local:UiTextExtension 'Project source'}" Visibility="Collapsed">
                 <ComboBox.ItemTemplate>

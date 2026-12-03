@@ -2935,6 +2935,17 @@ internal static class WindowsFFmpegSmoke
             if (((FrameworkElement)window.FindName("queueHost")).Visibility != Visibility.Visible)
                 throw new Exception("Simple queue did not expand.");
             CapturePresetWindow(window, "jvt-issue-91-simple.png");
+            ClickHistoryButton(window, "quickQueueToggle");
+            window.Width = 910; window.Height = 512; window.UpdateLayout();
+            var root = (FrameworkElement)window.Content;
+            var footer = (FrameworkElement)window.FindName("exportHost");
+            var video = (FrameworkElement)window.FindName("dockPanelPlayerContainer");
+            var footerBottom = footer.TranslatePoint(new Point(0, footer.ActualHeight), root).Y;
+            if (!quick.IsVisible || video.ActualHeight < 120 || footerBottom > root.ActualHeight + 1)
+                throw new Exception("Core controls do not fit the compact logical viewport.");
+            CapturePresetWindow(window, "jvt-issue-91-compact-logical.png");
+            window.Width = 1366; window.Height = 768; window.UpdateLayout();
+            ClickHistoryButton(window, "quickQueueToggle");
 
             var simple = (RadioButton)window.FindName("simpleModeButton");
             var advanced = (RadioButton)window.FindName("advancedModeButton");
@@ -2961,6 +2972,12 @@ internal static class WindowsFFmpegSmoke
             typeof(MainWindow).GetMethod("ImportIntoProjectMedia", hidden).Invoke(window, new object[] { new[] { alternate } });
             if (!window.Title.EndsWith(Path.GetFileName(sample)) || queue.Count != 1)
                 throw new Exception("Adding a project source from Media reopened playback or queued a clip.");
+            var filter = (TextBox)typeof(MainWindow).GetField("projectMediaSearch", hidden).GetValue(window);
+            var projectRows = (ListBox)typeof(MainWindow).GetField("projectMediaRows", hidden).GetValue(window);
+            filter.Text = "second video";
+            if (projectRows.Items.Count != 1 || project.Items.Count != 2)
+                throw new Exception("Project media search changed the independent source picker.");
+            filter.Clear();
             CapturePresetWindow(window, "jvt-issue-91-media.png");
             exportsTab.IsChecked = true;
             var exports = host.Content as TabControl;
@@ -3017,7 +3034,15 @@ internal static class WindowsFFmpegSmoke
             requestExport();
             WaitForDispatcher(() => jobs.Count > before, "the marked-range export to be submitted");
             var job = (ExportJob)jobs[jobs.Count - 1];
+            if (job.State != "Pending" && job.State != "Running")
+                throw new Exception("The export was not active when testing workspace switches.");
+            advanced.IsChecked = true;
+            exportsTab.IsChecked = true;
+            if (!(host.Content is TabControl) || !object.ReferenceEquals(job, jobs[jobs.Count - 1]) || queue.Count != 0)
+                throw new Exception("Navigating during export lost the active job or altered the queue.");
             WaitForDispatcher(() => job.State == "Completed" || job.State == "Failed", "the marked-range export to finish");
+            editorTab.IsChecked = true;
+            simple.IsChecked = true;
             string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", markedRange.OutputName);
             if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
                 throw new Exception("The marked range did not render without altering the queue: " + job.Details);
@@ -3037,6 +3062,28 @@ internal static class WindowsFFmpegSmoke
                     throw new Exception("Quick export did not encode the marked duration: " + raw);
             }
             CapturePresetWindow(window, "jvt-issue-91-marked-range.png");
+            var drop = typeof(MainWindow).GetMethod("OpenDroppedProjectSources", hidden);
+            drop.Invoke(window, new object[] { new[] { alternate } });
+            WaitForDispatcher(() => window.Title.EndsWith("second video.mp4"), "the second project source");
+            drop.Invoke(window, new object[] { new[] { dropped } });
+            WaitForDispatcher(() => window.Title.EndsWith("dropped video.mp4") && player.IsPaused &&
+                Math.Abs((player.Position - markedRange.End).TotalSeconds) < 0.18,
+                "the first project source and its paused playhead to return");
+            var resumedDraft = (VideoClip)typeof(MainWindow).GetMethod("MarkedRangeForQuickExport", hidden).Invoke(window, null);
+            if (resumedDraft == null || resumedDraft.Start != markedRange.Start || resumedDraft.End != markedRange.End || queue.Count != 0)
+                throw new Exception("Switching sources lost the earlier draft marks or changed the queue.");
+            var full = (VideoClip)typeof(MainWindow).GetMethod("FullRecordingForExport", hidden).Invoke(window, null);
+            if (full == null || full.Start != TimeSpan.Zero || full.End <= resumedDraft.End)
+                throw new Exception("The explicit whole-recording export inherited the shorter draft range.");
+            int beforeWhole = jobs.Count;
+            var wholeMenu = (MenuItem)window.FindName("explicitFullExportMenu");
+            wholeMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            WaitForDispatcher(() => jobs.Count > beforeWhole, "the explicitly requested whole recording to enqueue");
+            var wholeJob = (ExportJob)jobs[jobs.Count - 1];
+            WaitForDispatcher(() => wholeJob.State == "Completed" || wholeJob.State == "Failed", "the whole recording to finish");
+            string wholeOutput = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", full.OutputName);
+            if (wholeJob.State != "Completed" || !File.Exists(wholeOutput) || queue.Count != 0)
+                throw new Exception("Whole-recording export altered the queue or did not finish: " + wholeJob.Details);
         }
         finally { CloseFixtureSource(window); }
         Console.WriteLine("Workspace modes verified: chooser dismissal, confirmed preference, Finnish UI, paused state and undo across mode switches, and multi-file drops.");

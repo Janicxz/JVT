@@ -536,7 +536,7 @@ namespace JVTWpf
             mediaLibraryWindow = new MediaLibraryWindow(MediaLibrary.DefaultPath, async (path, queueOnly) =>
             {
                 if (queueOnly) { await QueueRecordingAsync(path); ButtonEncode_Click(null, null); }
-                else { loadVideo(path); mediaLibraryWindow?.Close(); Activate(); }
+                else { OpenProjectSource(path); mediaLibraryWindow?.Close(); Activate(); }
             }) { Owner = this };
             mediaLibraryWindow.Closed += (s, e) => mediaLibraryWindow = null;
             mediaLibraryWindow.Show();

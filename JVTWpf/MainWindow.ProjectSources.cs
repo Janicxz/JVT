@@ -19,6 +19,33 @@ namespace JVTWpf
 
         private readonly ObservableCollection<ProjectSource> projectSources = new ObservableCollection<ProjectSource>();
         private bool updatingProjectPicker;
+        private readonly Dictionary<string, Tuple<VideoClip, TimeSpan>> sourceDrafts =
+            new Dictionary<string, Tuple<VideoClip, TimeSpan>>(StringComparer.OrdinalIgnoreCase);
+
+        private void OpenProjectSource(string file)
+        {
+            string target = Path.GetFullPath(file);
+            ShowSourcePreview();
+            if (mediaReadyToPlay && currentClip != null && !string.IsNullOrEmpty(currentClip.filePath))
+            {
+                string previous = Path.GetFullPath(currentClip.filePath);
+                if (StringComparer.OrdinalIgnoreCase.Equals(previous, target))
+                {
+                    if (currentDestination != WorkspaceDestination.Editor) ShowDestination(WorkspaceDestination.Editor);
+                    return;
+                }
+                if (currentClip.End > currentClip.Start && (sourceDrafts.Count < 2000 || sourceDrafts.ContainsKey(previous)))
+                    sourceDrafts[previous] = Tuple.Create(currentClip.CopyForEditingOrExport(), sourcePlayback.ActualPosition);
+            }
+            Tuple<VideoClip, TimeSpan> draft;
+            if (sourceDrafts.TryGetValue(target, out draft))
+            {
+                restoredSelection = draft.Item1.CopyForEditingOrExport();
+                restoredPlayhead = draft.Item2;
+            }
+            loadVideo(target);
+        }
+
 
         private void RegisterProjectSource(string file)
         {
@@ -57,8 +84,7 @@ namespace JVTWpf
                 UpdateProjectSourcePicker(currentClip?.filePath);
                 return;
             }
-            ShowSourcePreview();
-            loadVideo(source.Path);
+            OpenProjectSource(source.Path);
         }
 
         internal void OpenDroppedProjectSources(IEnumerable<string> paths)
@@ -71,10 +97,14 @@ namespace JVTWpf
                 return;
             }
             foreach (var path in valid) RegisterProjectSource(path);
-            ShowSourcePreview();
-            if (!StringComparer.OrdinalIgnoreCase.Equals(valid[0], currentClip?.filePath) || !mediaReadyToPlay)
-                loadVideo(valid[0]);
+            OpenProjectSource(valid[0]);
             workspaceStatus.Text = UiText.Format("{0} recording(s) added to project media.", valid.Length);
+        }
+
+        private static bool HasAdvancedEdits(VideoClip clip)
+        {
+            return clip.Effects?.RequiresEncoding == true || clip.Crop != null || clip.CustomAudio != null || clip.Loudness != null ||
+                clip.MergeAudioTracks || clip.Volume != 100;
         }
 
         private void RefreshEditorModeChrome()
@@ -82,6 +112,7 @@ namespace JVTWpf
             if (workspaceLayout == null) return;
             bool simple = workspaceLayout.Unified && workspaceMode == WorkspaceMode.Simple;
             quickQueueToggle.Visibility = workspaceLayout.Unified ? Visibility.Visible : Visibility.Collapsed;
+            workspaceAdvancedEdits.Visibility = simple && videoClips.Any(HasAdvancedEdits) ? Visibility.Visible : Visibility.Collapsed;
             quickQueueToggle.Content = UiText.Format(workspaceLayout.QueueVisible ? "Hide queue ({0})" : "Show queue ({0})",
                 videoClips?.Count ?? 0);
             emptyDropSurface.Visibility = workspaceLayout.Unified && !mediaReadyToPlay ? Visibility.Visible : Visibility.Collapsed;
