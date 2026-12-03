@@ -94,3 +94,7 @@ Kestopalkki huomioi nopeusmuutokset. Napsauta palkkia siirtyäksesi vastaavaan k
 ### Pikanäppäimet
 
 Valitse **Asetukset → Pikanäppäimet…**. Etsi komento, valitse se ja anna uusi pikanäppäin. Muutokset tulevat käyttöön tallennettaessa. Voit palauttaa yhden komennon tai kaikki oletukset. Tekstikenttien ja valikoiden tavalliset näppäimet säilyvät ennallaan.
+
+## Laatuperusteinen koodaus
+
+Vientiasetuksissa voit valita **Laatuperusteinen koodaus** kiinteän bittinopeuden sijaan. Pienempi arvo tuottaa yleensä tarkemman ja suuremman tiedoston. Asteikko riippuu valitusta koodaimesta: CRF (libx264/libx265), CQ (NVENC), QP (AMF) tai ICQ (Quick Sync). Jos käytössä on kokoraja, se ohittaa laatutavoitteen ja JVT tarkistaa valmiin tiedoston koon. Nopea virtakopiointi säilyttää lähteen laadun.

@@ -85,6 +85,7 @@ namespace JVTWpf
             var encoder = new FFmpegEncoder(clips)
             {
                 SoftwareCodec = preset.Codec == "HEVC" ? "libx265" : "libx264",
+                Quality = preset.LimitMiB == 0 ? preset.Quality : null,
                 HardwareCodec = hardware,
                 RetryOnCpu = retryOnCpu,
                 EncoderNotice = notice,

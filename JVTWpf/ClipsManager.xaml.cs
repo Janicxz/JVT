@@ -181,6 +181,10 @@ namespace JVTWpf
             foreach (var box in new[] { comboBoxResolution, comboBoxFPS, comboBoxBitrate, comboBoxFileSizeMax })
                 box.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((sender, args) =>
                     Dispatcher.BeginInvoke(new Action(RefreshEffectiveSettings))));
+            qualityMode.Checked += (sender, args) => RefreshEffectiveSettings();
+            qualityMode.Unchecked += (sender, args) => RefreshEffectiveSettings();
+            qualityValue.TextChanged += (sender, args) => RefreshEffectiveSettings();
+            RefreshEffectiveSettings();
             codecPicker.SelectionChanged += (sender, args) => RefreshEffectiveSettings();
             checkBoxFastExport.Checked += (sender, args) => RefreshEffectiveSettings();
             checkBoxFastExport.Unchecked += (sender, args) => RefreshEffectiveSettings();
@@ -288,6 +292,8 @@ namespace JVTWpf
             comboBoxResolution.Text = preset.Width + "x" + preset.Height;
             comboBoxFPS.Text = preset.Fps.ToString(CultureInfo.InvariantCulture);
             comboBoxBitrate.Text = preset.Bitrate.ToString(CultureInfo.InvariantCulture);
+            qualityMode.IsChecked = preset.Quality.HasValue;
+            qualityValue.Text = (preset.Quality ?? 23).ToString(CultureInfo.InvariantCulture);
             comboBoxFileSizeMax.Text = preset.LimitMiB.ToString(CultureInfo.InvariantCulture);
             codecPicker.SelectedIndex = preset.Codec == "HEVC" ? 1 : 0;
             checkBoxFastExport.IsChecked = preset.Fast;
@@ -303,7 +309,10 @@ namespace JVTWpf
                 !int.TryParse(resolution[1], out height) || !int.TryParse(comboBoxFPS.Text, out fps) ||
                 !int.TryParse(comboBoxBitrate.Text, out bitrate) || !int.TryParse(comboBoxFileSizeMax.Text, out limit))
                 throw new InvalidDataException(UiText.Get("Enter a resolution such as 1280x720 and whole numbers for FPS, bitrate, and size."));
-            var preset = new ExportPreset { Name = presets.Active, Width = width, Height = height, Fps = fps,
+            int quality = 0;
+            if (qualityMode.IsChecked == true && !int.TryParse(qualityValue.Text, out quality))
+                throw new InvalidDataException(UiText.Get("Quality must be a whole number from 1 to 51."));
+            var preset = new ExportPreset { Quality = qualityMode.IsChecked == true ? (int?)quality : null, Name = presets.Active, Width = width, Height = height, Fps = fps,
                 Bitrate = bitrate, LimitMiB = limit, Codec = codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264",
                 Fast = checkBoxFastExport.IsChecked == true };
             preset.Validate();
@@ -544,6 +553,7 @@ namespace JVTWpf
         private void RefreshEffectiveSettings()
         {
             if (applyingPreset) return;
+            qualityValue.IsEnabled = qualityMode.IsChecked == true;
             try
             {
                 var preset = ReadCurrentPreset();
@@ -555,6 +565,16 @@ namespace JVTWpf
                 if (h264 && active != null && !active.Ready && active.Id != H264EncoderProbe.Cpu && cpuReady &&
                     retryH264OnCpu.IsChecked == true)
                     label = UiText.Format("{0} (saved hardware unavailable)", UiText.Get(H264EncoderProbe.Label(H264EncoderProbe.Cpu)));
+                bool qualityEnabled = preset.Quality.HasValue;
+                string scale = !h264 || active == null ? "CRF"
+                    : active.Id == "h264_nvenc" ? "CQ" : active.Id == "h264_qsv" ? "ICQ" : active.Id == "h264_amf" ? "QP" : "CRF";
+                qualityScale.Text = scale + " (1–51)";
+                qualityStatus.Text = !qualityEnabled ? "" : preset.LimitMiB > 0
+                    ? UiText.Get("The size cap overrides quality and uses verified bitrate retries.")
+                    : h264 && active != null && active.Ready && active.Id != H264EncoderProbe.Cpu && !active.QualityReady
+                        ? UiText.Get("The hardware quality probe failed. Choose software or enable CPU fallback.")
+                        : preset.Fast ? UiText.Get("Quality applies only when encoding, not to Fast stream copy.")
+                        : UiText.Get("Lower values mean higher quality. Scales are not equivalent.");
                 effectiveSettings.Text = UiText.Get(presets.Active) + "  |  " + preset.Describe(label);
             }
             catch (InvalidDataException ex) { effectiveSettings.Text = ex.Message; }
@@ -576,7 +596,15 @@ namespace JVTWpf
             if (probing && presets.PreferredH264Encoder != null && presets.PreferredH264Encoder != H264EncoderProbe.Cpu)
                 throw new InvalidOperationException(UiText.Get("JVT is still checking the saved hardware encoder. Try again when the check finishes."));
             if (chosen == null) throw new InvalidOperationException(UiText.Get("Choose a working H.264 encoder."));
-            if (chosen.Ready) return chosen.Id == H264EncoderProbe.Cpu ? null : chosen.Id;
+            if (chosen.Ready)
+            {
+                if (chosen.Id == H264EncoderProbe.Cpu) return null;
+                if (!preset.Quality.HasValue || preset.LimitMiB > 0 || chosen.QualityReady) return chosen.Id;
+                if (!cpuReady || retryH264OnCpu.IsChecked != true)
+                    throw new InvalidOperationException(UiText.Get("The hardware quality probe failed. Choose software or enable CPU fallback."));
+                notice = UiText.Get("CPU fallback (hardware quality unavailable)");
+                return null;
+            }
             if (chosen.Id != H264EncoderProbe.Cpu && cpuReady && retryH264OnCpu.IsChecked == true)
             {
                 notice = UiText.Format("CPU fallback ({0} unavailable)", UiText.Get(H264EncoderProbe.Label(chosen.Id)));

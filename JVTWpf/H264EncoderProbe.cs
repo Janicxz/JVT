@@ -10,17 +10,21 @@ namespace JVTWpf
 {
     internal sealed class H264EncoderOption
     {
-        internal H264EncoderOption(string id, string label, bool ready, string detail)
+        internal H264EncoderOption(string id, string label, bool ready, string detail) : this(id, label, ready, detail, false) { }
+
+        internal H264EncoderOption(string id, string label, bool ready, string detail, bool qualityReady)
         {
             Id = id;
             Label = label;
             Ready = ready;
             Detail = detail;
+            QualityReady = qualityReady;
         }
 
         public string Id { get; private set; }
         public string Label { get; private set; }
         public bool Ready { get; private set; }
+        public bool QualityReady { get; private set; }
         public string Detail { get; private set; }
     }
 
@@ -58,10 +62,13 @@ namespace JVTWpf
             return await Task.WhenAll(Ids.Select(id => Task.Run(() =>
             {
                 if (!registered.Contains(id)) return new H264EncoderOption(id, Label(id), false, "Not included in this FFmpeg build.");
-                var result = run(executable, "-f lavfi -i color=c=black:s=128x128:r=30 -frames:v 2 -an -pix_fmt " +
-                    PixelFormat(id) + " -c:v " + id + " -f null -");
+                string command = "-f lavfi -i color=c=black:s=128x128:r=30 -frames:v 2 -an -pix_fmt " +
+                    PixelFormat(id) + " -c:v " + id + " ";
+                var result = run(executable, command + "-f null -");
+                bool qualityReady = id == Cpu || result.Item1 == 0 &&
+                    run(executable, command + FFmpegEncoder.QualityOptions(id, 23) + " -f null -").Item1 == 0;
                 return new H264EncoderOption(id, Label(id), result.Item1 == 0,
-                    result.Item1 == 0 ? "Test encode passed." : Reason(result.Item3));
+                    result.Item1 == 0 ? "Test encode passed." : Reason(result.Item3), qualityReady);
             }))).ConfigureAwait(false);
         }
 

@@ -239,3 +239,9 @@ You can also save a named effect preset from a single clip. Effect presets have 
 Open **Settings → Keyboard shortcuts…** to search and rebind the editor's existing commands. Select a row and choose **Capture shortcut**; the new binding replaces that command's former bindings. Use **Reset selected** to restore a single command and its aliases, or **Reset defaults** for the whole editor. Changes apply when you save and are kept in the current portable or standard settings location.
 
 Duplicate, reserved, and unsupported bindings are flagged before saving. Text fields, combo boxes, and menus retain their normal keyboard behavior. The same shortcuts are used in both workspace layouts; command availability still depends on the active editor.
+
+### Quality-based encoding
+
+In export settings, enable **Quality-based encoding** instead of targeting a fixed bitrate. Lower values usually preserve more detail and produce larger files. The number means CRF for libx264/libx265, CQ for NVENC, QP for AMF, or ICQ for Quick Sync. These scales are not equivalent, and CPU retries use the value as CRF. JVT tests hardware quality mode before using it.
+
+A nonzero maximum size takes priority: JVT switches to its bounded bitrate retries and verifies the actual output size. Compatible Fast stream copies retain source quality; the chosen rate control only applies if encoding is required.

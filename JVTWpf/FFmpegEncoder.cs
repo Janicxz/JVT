@@ -34,6 +34,7 @@ namespace JVTWpf
     {
         private ObservableCollection<VideoClip> videoClips;
         internal string SoftwareCodec { get; set; } = "libx264";
+        internal int? Quality { get; set; }
         internal string HardwareCodec { get; set; } = "h264_nvenc";
         internal bool RetryOnCpu { get; set; } = true;
         internal string EncoderNotice { get; set; }
@@ -257,7 +258,7 @@ namespace JVTWpf
                         string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
                             "{0}{1}{2}{3} -r {4} {5}{8} -t {6:c} -y \"{7}\"",
-                            input, codec, videoFilter, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary, outputSeek),
+                            input, codec, videoFilter, RateOptions(video, clipSizeLimit, Quality, codec), videoFramerate, audioOptions, duration, temporary, outputSeek),
                             titleFile == null ? null : staging);
                         if (audio != 0 && clip.Loudness != null)
                             ClipLoudness.ValidateEncodedPeak(temporary, audioTracks, clip.Loudness.Ceiling, Cancellation);
@@ -341,7 +342,7 @@ namespace JVTWpf
                 Publish(results, WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(
                     destination, CanOverwrite(destination), maxBytes, seconds, videoBitrate, 192, 1,
                     (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                        format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary)),
+                        format, inputs, codec, RateOptions(video, maxBytes, Quality, codec), audio, silence, streams, merge.Count, sync, temporary)),
                     Cancellation)));
                 FinishStage();
             }
@@ -375,11 +376,28 @@ namespace JVTWpf
             }
         }
 
-        private static string RateOptions(int video, long maxBytes)
+        private static string RateOptions(int video, long maxBytes, int? quality, string codecArguments)
         {
+            if (maxBytes == 0 && quality.HasValue)
+                return QualityOptions(codecArguments.Split(' ')[1], quality.Value);
             return maxBytes == 0
                 ? string.Format(CultureInfo.InvariantCulture, "-b:v {0}k", video)
                 : string.Format(CultureInfo.InvariantCulture, "-b:v {0}k -maxrate {0}k -bufsize {1}k", video, (long)video * 2);
+        }
+
+        internal static string QualityOptions(string codec, int quality)
+        {
+            if (quality < 1 || quality > 51) throw new ArgumentOutOfRangeException(nameof(quality));
+            string q = quality.ToString(CultureInfo.InvariantCulture);
+            switch (codec)
+            {
+                case "libx264":
+                case "libx265": return "-crf " + q;
+                case "h264_nvenc": return "-rc vbr -cq " + q + " -b:v 0";
+                case "h264_amf": return "-rc cqp -qp_i " + q + " -qp_p " + q + " -qp_b " + q;
+                case "h264_qsv": return "-global_quality " + q;
+                default: throw new InvalidOperationException(UiText.Get("This encoder does not support JVT's quality mode."));
+            }
         }
 
         private double ClipSeconds(VideoClip clip)

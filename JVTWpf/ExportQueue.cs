@@ -28,7 +28,7 @@ namespace JVTWpf
             ExportNaming naming, string hardware, bool retryOnCpu, string notice)
         {
             clips = snapshot;
-            this.preset = preset;
+            this.preset = preset?.Snapshot();
             this.naming = naming == null ? null : new ExportNaming { Enabled = naming.Enabled,
                 Template = naming.Template, Label = naming.Label };
             this.hardware = hardware;
@@ -67,7 +67,7 @@ namespace JVTWpf
         {
             var encoder = new FFmpegEncoder(clips) {
                 SoftwareCodec = preset?.Codec == "HEVC" ? "libx265" : "libx264",
-                HardwareCodec = hardware, RetryOnCpu = retryOnCpu, EncoderNotice = notice,
+                Quality = preset?.Quality, HardwareCodec = hardware, RetryOnCpu = retryOnCpu, EncoderNotice = notice,
                 ApprovedOverwrites = approved, OutputPlan = plan, Cancellation = token, OutputPublished = published
             };
             encoder.OnEncodingProgress += (s, e) => progress(e);
