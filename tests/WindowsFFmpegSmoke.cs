@@ -1206,6 +1206,14 @@ internal static class WindowsFFmpegSmoke
         var snap = (CheckBox)window.FindName("snapKeys");
         var loop = (CheckBox)window.FindName("loopRange");
         var status = (TextBlock)window.FindName("fastStatus");
+        var presetField = typeof(MainWindow).GetField("sessionPreset", own);
+        var previousPreset = presetField.GetValue(window);
+        var presetType = typeof(VideoClip).Assembly.GetType("JVTWpf.ExportPresets", true);
+        var defaults = presetType.GetMethod("Defaults", shared).Invoke(null, new object[0]);
+        var presetsForTest = (IList)presetType.GetProperty("Items").GetValue(defaults, null);
+        // Earlier integration cases persist a Discord preset with a size cap.
+        // Pin the compatible, unlimited Fast preset so this checks keyframe gating.
+        presetField.SetValue(window, presetsForTest[0]);
         toggle.IsChecked = true;
         WaitForDispatcher(() => snap.IsEnabled, "keyframe indexing in the source timeline");
         var raw = player.Seek(TimeSpan.FromSeconds(1.34));
@@ -1239,6 +1247,7 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => pause.GetAwaiter().IsCompleted && player.IsPaused, "pause after verifying the loop");
         CapturePresetWindow(window, "jvt-issue-45.png");
         loop.IsChecked = snap.IsChecked = toggle.IsChecked = false;
+        presetField.SetValue(window, previousPreset);
         Console.WriteLine("Precision controls: long VFR index/cache, missing probe, cancellation, exact vs snapped cuts, Fast fallback, and playback loop passed.");
     }
 
