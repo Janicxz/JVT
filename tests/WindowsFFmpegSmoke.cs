@@ -702,8 +702,8 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Sequence did not list merge cuts, compute duration, or report a missing recording.");
         ClickHistoryButton(preview, "sequenceJump");
         WaitForDispatcher(() => active.Text.Contains("ranked opener"), "the first real sequence recording (" + status.Text + ")");
-        if (player.NaturalVideoWidth != 320 || Math.Abs(player.Position.TotalSeconds - 0.25) > 0.15)
-            throw new Exception("Sequence did not seek to the first cut's source in-point.");
+        WaitForDispatcher(() => player.NaturalVideoWidth == 320 && !player.IsSeeking &&
+            Math.Abs(player.Position.TotalSeconds - 0.25) <= 0.15, "the first sequence frame at the source in-point");
         CapturePresetWindow(preview, "jvt-sequence-preview.png");
 
         ClickHistoryButton(preview, "sequencePlay");
