@@ -49,3 +49,9 @@ Toiminnot eivät muuta alkuperäistä tallennetta ja ne voi kumota yksi kerralla
 ### FFmpegin asennusavustaja
 
 Avaa **Ohje → FFmpegin asennus ja korjaus…** nähdäksesi esikatselukirjastojen, ffmpeg.exe:n ja ffprobe.exe:n tilan. Avustaja voi tarkistaa puretun paikallisen kansion ajamatta sen ohjelmia. JVT ei lataa tai korvaa FFmpeg-tiedostoja, joten tarkista paketin lähde ja tarkistussummat ja varmuuskopioi vanhat tiedostot ennen kopiointia. Käynnistä JVT uudelleen DLL-muutosten jälkeen.
+
+## Vientihistoria
+
+Avaa **Kirjasto → Vientihistoria**. Etsi aiempia vientejä nimellä tai polulla, rajaa luetteloa tilan tai päivämäärän mukaan ja lajittele napsauttamalla sarakeotsikkoa. Voit avata tiedoston Windowsin oletussovelluksessa, kopioida tiedoston tai polun tai avata kansion. Puuttuvat tiedostot merkitään luetteloon. Myös keskeytyneen viennin valmiit tiedostot näkyvät.
+
+JVT pitää paikallisissa asetuksissa enintään 500 uusinta merkintää. Lähdetiedostoista tallennetaan vain lukumäärä, ei nimiä tai polkuja. Historiasta poistaminen ei poista mediatiedostoja.

@@ -107,6 +107,7 @@ internal static class WindowsFFmpegSmoke
             TestPresetUi(dir, sample);
             TestOutputNaming(dir, sample);
             TestBackgroundExportQueue(dir, sample);
+            TestExportHistory(dir, sample);
             TestVideoCrop(dir, sample);
             TestClipEffects(dir);
             TestAnimatedExports(dir, sample);
@@ -1259,6 +1260,143 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => clock.ElapsedMilliseconds >= 180, "idle time with loop enabled while paused");
         if (!player.IsPaused || Math.Abs(player.Position.TotalSeconds - 2) > 0.13)
             throw new Exception("Loop altered a paused playhead.");
+    }
+
+
+    private static void TestExportHistory(string dir, string sample)
+    {
+        const BindingFlags visible = BindingFlags.Instance | BindingFlags.Public;
+        const BindingFlags internalInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var historyType = assembly.GetType("JVTWpf.ExportHistory", true);
+        var shared = historyType.GetProperty("Shared", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null, null);
+        var read = historyType.GetMethod("Read", internalInstance);
+        var record = historyType.GetMethod("Record", internalInstance);
+        var sharedEntries = (IList)read.Invoke(shared, new object[0]);
+        object retry = null;
+        foreach (var row in sharedEntries)
+        {
+            var output = (string)row.GetType().GetProperty("Path", visible).GetValue(row, null);
+            if (Path.GetFileName(output) == "queue-retry (2).mp4" &&
+                row.GetType().GetProperty("RetryOf", visible).GetValue(row, null) != null)
+                retry = row;
+        }
+        if (retry == null) throw new Exception("Retried output was not persisted with its predecessor.");
+
+        string testPath = Path.Combine(Path.GetTempPath(), "JVT history " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(testPath);
+        var historyWindowType = assembly.GetType("JVTWpf.ExportHistoryWindow", true);
+        string badInput = Path.Combine(testPath, "private-recording-not-media.mp4");
+        File.WriteAllText(badInput, "not a recording");
+        string partialName = "history-partial-äö.mp4";
+        string fullOutput = Path.Combine(dir, "videos", partialName);
+        if (File.Exists(fullOutput)) File.Delete(fullOutput);
+        var clips = new ObservableCollection<VideoClip>
+        {
+            FastClip(sample, partialName, 0, 0.6, false),
+            FastClip(badInput, "history-failed.mp4", 0, 0.6, false)
+        };
+        var manager = OpenPresetManager(clips, Path.Combine(testPath, "presets.json"));
+        manager.Show();
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        var export = typeof(ClipsManager).GetMethod("ExportCurrentAsync", internalInstance);
+        var failure = (Task)export.Invoke(manager, new object[] { true });
+        WaitForDispatcher(() => failure.IsCompleted, "partial history export");
+        if (!failure.IsFaulted || !File.Exists(fullOutput))
+            throw new Exception("The first output did not survive a real second-output failure.");
+        GC.KeepAlive(failure.Exception);
+        ClickHistoryButton(manager, "exportQueueButton");
+        var queueWindow = System.Linq.Enumerable.Single(
+            System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export queue");
+        var queueRows = (DataGrid)queueWindow.FindName("jobRows");
+        var partialJob = (ExportJob)queueRows.Items[queueRows.Items.Count - 1];
+        var jobId = (Guid)typeof(ExportJob).GetField("Id", internalInstance).GetValue(partialJob);
+        queueWindow.Close();
+        manager.Close();
+
+        Window window = null;
+        try
+        {
+            var path = Path.Combine(testPath, "history.json");
+            var isolated = Activator.CreateInstance(historyType, internalInstance, null, new object[] { path }, null);
+            // Seed 500 old records without 500 disk writes, then record a real partial job.
+            var date = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var firstOld = Guid.NewGuid();
+            var seed = new string[500];
+            for (int i = 0; i < seed.Length; i++)
+            {
+                string id = (i == 0 ? firstOld : Guid.NewGuid()).ToString();
+                seed[i] = "{"Id":"" + id + "","JobId":"" + id +
+                    "","CreatedUtc":"/Date(1577836800000)/","State":"Failed","SourceCount":1,"Bytes":0}";
+            }
+            File.WriteAllText(path, "{"Version":1,"Entries":[" + string.Join(",", seed) + "]}");
+            record.Invoke(isolated, new object[] { partialJob });
+            var reopened = Activator.CreateInstance(historyType, internalInstance, null, new object[] { path }, null);
+            var persisted = (IList)read.Invoke(reopened, new object[0]);
+            if (persisted.Count != 500 || File.ReadAllText(path).Contains("private-recording-not-media"))
+                throw new Exception("History exceeded retention or saved sensitive source names.");
+            object saved = persisted[0];
+            var entry = saved.GetType();
+            if ((Guid)entry.GetProperty("JobId", visible).GetValue(saved, null) != jobId ||
+                !(bool)entry.GetProperty("IsPartial", visible).GetValue(saved, null) ||
+                (long)entry.GetProperty("Bytes", visible).GetValue(saved, null) != new FileInfo(fullOutput).Length ||
+                (int)entry.GetProperty("SourceCount", visible).GetValue(saved, null) != 2)
+                throw new Exception("Partial history omitted the latest actual-size output or source count.");
+
+            // Unknown versions are not overwritten.
+            string futurePath = Path.Combine(testPath, "future.json");
+            const string future = "{"Version":99,"Entries":[]}";
+            File.WriteAllText(futurePath, future);
+            var futureHistory = Activator.CreateInstance(historyType, internalInstance, null, new object[] { futurePath }, null);
+            record.Invoke(futureHistory, new object[] { partialJob });
+            if (File.ReadAllText(futurePath) != future) throw new Exception("History overwrote an unknown schema version.");
+
+            var removeBefore = historyType.GetMethod("RemoveBefore", internalInstance);
+            if (!(bool)removeBefore.Invoke(reopened, new object[] { date.AddDays(1) }) ||
+                ((IList)read.Invoke(reopened, new object[0])).Count != 1 || !File.Exists(fullOutput))
+                throw new Exception("Age-based history removal retained old metadata or deleted the output.");
+
+            // Open a populated real Windows view and check filter/search plus system file clipboard.
+            window = (Window)Activator.CreateInstance(historyWindowType, internalInstance, null, new[] { shared }, null);
+            window.Show();
+            var rows = (DataGrid)historyWindowType.GetField("Rows", internalInstance).GetValue(window);
+            var search = (TextBox)historyWindowType.GetField("Search", internalInstance).GetValue(window);
+            var state = (ComboBox)historyWindowType.GetField("StateFilter", internalInstance).GetValue(window);
+            var dateFilter = (ComboBox)historyWindowType.GetField("DateFilter", internalInstance).GetValue(window);
+            var copy = (Button)historyWindowType.GetField("CopyFile", internalInstance).GetValue(window);
+            search.Text = "history-partial";
+            state.SelectedIndex = 4;
+            dateFilter.SelectedIndex = 2;
+            if (rows.Items.Count != 1) throw new Exception("Search, partial status or date filter returned the wrong rows.");
+            rows.SelectedIndex = 0;
+            copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var files = Clipboard.GetFileDropList();
+            if (files.Count != 1 || files[0] != fullOutput) throw new Exception("History did not copy the Unicode output as a native file.");
+            search.Text = "";
+            state.SelectedIndex = 0;
+            rows.SelectedIndex = 0;
+            CapturePresetWindow(window, "jvt-issue-54.png");
+
+            var remove = historyType.GetMethod("Remove", internalInstance);
+            if (!(bool)remove.Invoke(reopened, new object[] { new[] { (Guid)entry.GetProperty("Id", visible).GetValue(saved, null) } }) ||
+                ((IList)read.Invoke(reopened, new object[0])).Count != 0 || !File.Exists(fullOutput))
+                throw new Exception("Forgetting the selected history record deleted media or retained the entry.");
+
+            // Simulate someone removing the output from Explorer, not from JVT.
+            File.Delete(fullOutput);
+            state.SelectedIndex = 5;
+            search.Text = "history-partial";
+            if (rows.Items.Count != 1 || !(bool)entry.GetProperty("Missing", visible).GetValue(rows.Items[0], null))
+                throw new Exception("Removed output was not marked as missing or lost its history entry.");
+        }
+        finally
+        {
+            if (window != null) window.Close();
+            if (File.Exists(fullOutput)) File.Delete(fullOutput);
+            Directory.Delete(testPath, true);
+        }
+        Console.WriteLine("Export history verified: terminal partial/retry records, Unicode clipboard, filters, missing files, retention and metadata-only removal.");
     }
 
     private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)

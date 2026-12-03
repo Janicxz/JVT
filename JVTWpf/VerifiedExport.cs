@@ -16,6 +16,7 @@ namespace JVTWpf
 
         public string Path { get; private set; }
         public long Bytes { get; private set; }
+        internal DateTime PublishedUtc { get; } = DateTime.UtcNow;
         public int Attempts { get; private set; }
         public string Mode { get; private set; }
 

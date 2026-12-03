@@ -43,6 +43,9 @@ namespace JVTWpf
             this.clipIndex = clipIndex;
         }
 
+        internal int SourceCount { get { return clips.Where(item => item.Encode || item.Merge || animation != null)
+            .Select(item => item.filePath).Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count(); } }
         internal bool AutomaticNames { get { return animation != null || naming?.Enabled == true; } }
         internal string Title
         {
@@ -76,6 +79,8 @@ namespace JVTWpf
 
     public sealed class ExportJob : INotifyPropertyChanged
     {
+        internal readonly Guid Id = Guid.NewGuid();
+        internal Guid? RetryOf { get; set; }
         internal readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
         internal readonly TaskCompletionSource<List<ExportResult>> Completion =
             new TaskCompletionSource<List<ExportResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -165,14 +170,14 @@ namespace JVTWpf
             return Jobs.Where(job => !job.Completion.Task.IsCompleted).SelectMany(job => job.Plan.Paths).ToArray();
         } }
 
-        internal ExportJob Enqueue(ExportSnapshot snapshot, ExportPlan plan, ISet<string> approved)
+        internal ExportJob Enqueue(ExportSnapshot snapshot, ExportPlan plan, ISet<string> approved, Guid? retryOf = null)
         {
             dispatcher.VerifyAccess();
             if (Jobs.Count(candidate => !candidate.Completion.Task.IsCompleted) >= PendingLimit)
                 throw new InvalidOperationException("The export queue is full. Wait or cancel a pending job.");
             foreach (var old in Jobs.Where(candidate => candidate.Completion.Task.IsCompleted).Take(Math.Max(0, Jobs.Count - 99)).ToArray())
                 Jobs.Remove(old);
-            var job = new ExportJob(snapshot, plan, approved);
+            var job = new ExportJob(snapshot, plan, approved) { RetryOf = retryOf };
             Jobs.Add(job);
             StartNext();
             return job;
@@ -193,7 +198,7 @@ namespace JVTWpf
             if (!job.CanRetry) return null;
             // Keep every already published file, including valid partial results from the earlier attempt.
             return Enqueue(job.Snapshot, job.Snapshot.Plan(Reservations, true),
-                new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase), job.Id);
         }
 
         internal async Task CancelAll()
@@ -209,6 +214,7 @@ namespace JVTWpf
         {
             job.Change("Cancelled", job.Outputs.Count == 0 ? UiText.Get("No files were published.") :
                 UiText.Format("Kept {0} completed output(s).", job.Outputs.Count));
+            ExportHistory.Shared.Record(job);
             job.Completion.TrySetCanceled();
             job.Cancellation.Dispose();
         }
@@ -237,6 +243,7 @@ namespace JVTWpf
                 await dispatcher.InvokeAsync(() =>
                 {
                     job.Change("Completed", UiText.Format("{0} output(s) saved.", results.Count));
+                    ExportHistory.Shared.Record(job);
                     job.Completion.TrySetResult(results);
                     job.Cancellation.Dispose();
                 }).Task.ConfigureAwait(false);
@@ -250,6 +257,7 @@ namespace JVTWpf
                 await dispatcher.InvokeAsync(() =>
                 {
                     job.Change("Failed", UiText.Get(ex.Message) + (job.Outputs.Count == 0 ? "" : UiText.Get(" Completed outputs were kept.")));
+                    ExportHistory.Shared.Record(job);
                     job.Completion.TrySetException(ex);
                     job.Cancellation.Dispose();
                 }).Task.ConfigureAwait(false);

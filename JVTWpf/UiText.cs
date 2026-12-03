@@ -22,10 +22,12 @@ namespace JVTWpf
             var target = new Dictionary<string, string>(StringComparer.Ordinal);
             AddDialogTranslations(target);
             AddCoreTranslations(target);
+            AddHistoryTranslations(target);
             return target;
         }
 
         static partial void AddDialogTranslations(Dictionary<string, string> target);
+        static partial void AddHistoryTranslations(Dictionary<string, string> target);
 
         internal static string Get(string english)
         {
