@@ -20,6 +20,10 @@ namespace JVTWpf
         [DataMember] public string Codec { get; set; }
         [DataMember] public bool Fast { get; set; }
 
+        [DataMember(EmitDefaultValue = false)] public int? Quality { get; set; }
+
+        internal ExportPreset Snapshot() { return (ExportPreset)MemberwiseClone(); }
+
         internal void Validate()
         {
             if (string.IsNullOrWhiteSpace(Name) || Width < 2 || Height < 2 ||
@@ -28,14 +32,17 @@ namespace JVTWpf
                 LimitMiB < 0 || LimitMiB > 102400 ||
                 (Codec != "H.264" && Codec != "HEVC"))
                 throw new InvalidDataException(UiText.Get("Use even dimensions from 2 to 8192, 1–240 FPS, 16–250000 kb/s, and a size limit of 0–102400 MiB."));
+            if (Quality.HasValue && (Quality.Value < 1 || Quality.Value > 51))
+                throw new InvalidDataException(UiText.Get("Quality must be a whole number from 1 to 51."));
             if (Fast && Codec != "H.264")
                 throw new InvalidDataException(UiText.Get("Fast stream copy currently supports H.264. Choose H.264 or turn Fast off."));
         }
 
         internal string Describe(string encoder)
         {
-            string encode = string.Format(CultureInfo.InvariantCulture, "{0} × {1} · {2} FPS · {3:N0} kb/s · {4}{5} · {6}",
-                Width, Height, Fps, Bitrate, Codec, string.IsNullOrEmpty(encoder) ? "" : " / " + encoder,
+            string encode = string.Format(CultureInfo.InvariantCulture, "{0} × {1} · {2} FPS · {3} · {4}{5} · {6}",
+                Width, Height, Fps, Quality.HasValue && LimitMiB == 0 ? UiText.Get("Quality target") + " " + Quality.Value
+                    : Bitrate.ToString("N0", CultureInfo.InvariantCulture) + " kb/s", Codec, string.IsNullOrEmpty(encoder) ? "" : " / " + encoder,
                 LimitMiB == 0 ? UiText.Get("No size cap") : UiText.Format("{0} MiB per output", LimitMiB));
             return Fast && LimitMiB == 0 ? UiText.Get("Fast: keep source settings when compatible. Accurate fallback: ") + encode
                 : UiText.Get("Accurate: ") + encode + (Fast ? UiText.Get(" (cap requires encoding)") : "");

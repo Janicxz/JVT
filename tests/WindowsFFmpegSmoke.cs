@@ -98,6 +98,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
+            TestQualityRateControl(dir, sample);
             TestBulkAttributes(sample);
             TestOutputNaming(dir, sample);
             TestBackgroundExportQueue(dir, sample);
@@ -419,6 +420,87 @@ internal static class WindowsFFmpegSmoke
         manager.Close();
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
         Console.WriteLine("Bulk attributes: extended selection, WPF attribute dialog, independent copies, undo and redo passed.");
+    }
+
+    private static void TestQualityRateControl(string dir, string sample)
+    {
+        const BindingFlags staticPrivate = BindingFlags.Static | BindingFlags.NonPublic;
+        var encoder = typeof(VideoClip).Assembly.GetType("JVTWpf.FFmpegEncoder");
+        var options = encoder.GetMethod("QualityOptions", staticPrivate);
+        string[] ids = { "libx264", "libx265", "h264_nvenc", "h264_amf", "h264_qsv" };
+        string[] expected = { "-crf 23", "-crf 23", "-rc vbr -cq 23 -b:v 0",
+            "-rc cqp -qp_i 23 -qp_p 23 -qp_b 23", "-global_quality 23" };
+        for (int i = 0; i < ids.Length; i++)
+            if ((string)options.Invoke(null, new object[] { ids[i], 23 }) != expected[i])
+                throw new Exception("Incorrect quality option for " + ids[i]);
+        try
+        {
+            options.Invoke(null, new object[] { "copy", 23 });
+            throw new Exception("An unsupported encoder accepted a quality option.");
+        }
+        catch (TargetInvocationException ex)
+        {
+            if (!(ex.InnerException is InvalidOperationException)) throw;
+        }
+        var probe = typeof(VideoClip).Assembly.GetType("JVTWpf.H264EncoderProbe");
+        var detect = probe.GetMethod("DetectAsync", staticPrivate, null,
+            new[] { typeof(string), typeof(Func<string, string, Tuple<int, string, string>>) }, null);
+        Func<string, string, Tuple<int, string, string>> probeFixture = (file, args) =>
+        {
+            if (args == "-encoders") return Tuple.Create(0, " V..... libx264\n V..... h264_amf\n", "");
+            if (args.Contains("-rc cqp")) return Tuple.Create(1, "", "Quality mode unavailable");
+            return Tuple.Create(0, "", "");
+        };
+        var detected = ProbeResults((Task)detect.Invoke(null, new object[] { "ffmpeg.exe", probeFixture }));
+        if (!IsReady(detected, "h264_amf")) throw new Exception("Failed quality probe hid an otherwise working encoder.");
+        foreach (var option in detected)
+        {
+            if ((string)option.GetType().GetProperty("Id").GetValue(option, null) != "h264_amf") continue;
+            if ((bool)option.GetType().GetProperty("QualityReady").GetValue(option, null))
+                throw new Exception("An encoder without working quality mode was flagged ready for quality.");
+        }
+        var rate = encoder.GetMethod("RateOptions", staticPrivate);
+        if ((string)rate.Invoke(null, new object[] { 512, 123000L, 23, "-c:v h264_nvenc " }) !=
+            "-b:v 512k -maxrate 512k -bufsize 1024k")
+            throw new Exception("Size cap did not override hardware quality.");
+        string name = "quality-control-smoke.mp4";
+        string target = Path.Combine(dir, "videos", name);
+        string path = Path.Combine(Environment.CurrentDirectory, "quality-rate-control", "export-presets.json");
+        if (File.Exists(target)) File.Delete(target);
+        var clips = new ObservableCollection<VideoClip> { FastClip(sample, name, 0, 1, false) };
+        clips[0].Length = TimeSpan.FromSeconds(1);
+        var manager = OpenPresetManager(clips, path);
+        manager.Height = 650;
+        manager.Show();
+        ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        var quality = (CheckBox)manager.FindName("qualityMode");
+        if (quality.IsChecked == true) throw new Exception("Old presets should default to bitrate.");
+        quality.IsChecked = true;
+        var targetValue = (TextBox)manager.FindName("qualityValue");
+        targetValue.Text = "27";
+        ClickHistoryButton(manager, "savePresetButton");
+        byte[] settings = File.ReadAllBytes(path);
+        targetValue.Text = "52";
+        ClickHistoryButton(manager, "savePresetButton");
+        if (!System.Linq.Enumerable.SequenceEqual(settings, File.ReadAllBytes(path)))
+            throw new Exception("Invalid quality unexpectedly replaced saved settings.");
+        manager.Close();
+
+        manager = OpenPresetManager(clips, path);
+        manager.Height = 650;
+        manager.Show();
+        if (((CheckBox)manager.FindName("qualityMode")).IsChecked != true ||
+            ((TextBox)manager.FindName("qualityValue")).Text != "27")
+            throw new Exception("Quality controls were not restored with the preset.");
+        CapturePresetWindow(manager, "jvt-issue-63.png");
+        var command = (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command;
+        var state = (TextBlock)manager.FindName("presetStatus");
+        RunQuickCommand(manager, command, () => File.Exists(target) && state.Text.Contains("output(s) saved"));
+        RunFfmpeg(Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe"), "-c:v h264 -i \"" + target + "\" -map 0:v:0 -f null NUL");
+        manager.Close();
+        Console.WriteLine("Quality rate control: codec-specific flags, cap precedence, preset persistence and real CRF H.264 encode passed.");
     }
 
     private static void TestPresetUi(string dir, string sample)

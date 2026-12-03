@@ -35,6 +35,15 @@ namespace JVTWpf
             target["Apply selected attributes"] = "Käytä valittuja ominaisuuksia";
             target["Checking clip compatibility…"] = "Tarkistetaan leikkeiden yhteensopivuutta…";
             target["Applied attributes to {0} clip(s)."] = "Ominaisuudet otettiin käyttöön {0} leikkeessä.";
+            target["Quality-based encoding"] = "Laatuperusteinen koodaus";
+            target["Lower values mean higher quality. Scales are not equivalent."] = "Pienempi arvo tarkoittaa parempaa laatua. Asteikot eivät vastaa toisiaan.";
+            target["Quality must be a whole number from 1 to 51."] = "Laadun on oltava kokonaisluku väliltä 1–51.";
+            target["The size cap overrides quality and uses verified bitrate retries."] = "Kokoraja ohittaa laatutavoitteen. Bittinopeutta säädetään ja tiedoston koko tarkistetaan.";
+            target["The hardware quality probe failed. Choose software or enable CPU fallback."] = "Laitteistokoodauksen laatutesti epäonnistui. Valitse ohjelmistokoodaus tai salli varakoodaus suorittimella.";
+            target["Quality applies only when encoding, not to Fast stream copy."] = "Laatutavoite koskee vain koodausta, ei nopeaa virtakopiointia.";
+            target["CPU fallback (hardware quality unavailable)"] = "Varakoodaus suorittimella (laitteiston laatutila ei toimi)";
+            target["Quality target"] = "Laatutavoite";
+            target["This encoder does not support JVT's quality mode."] = "Tämä koodain ei tue JVT:n laatutilaa.";
             target["_File"] = "_Tiedosto";
             target["_Open recording…"] = "_Avaa tallenne…";
             target["_View"] = "_Näytä";
