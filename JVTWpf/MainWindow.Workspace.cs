@@ -161,6 +161,8 @@ namespace JVTWpf
                 var wizard = new RecordingSetupWizard { Owner = this };
                 if (wizard.ShowDialog() == true) RefreshRecordingWatchers();
             };
+            quickStartGuideMenu.Click += (s, e) => ShowQuickStartGuide();
+            interactiveTourMenu.Click += (s, e) => ShowEditorTour();
             ffmpegSetupMenu.Click += (s, e) => new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot) { Owner = this }.ShowDialog();
             preferredUiLanguage = UiText.Language;
             UpdateLanguageMenu();
