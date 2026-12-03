@@ -25,3 +25,7 @@ Windows CI also exercises capped and unlimited exports, exact byte limits, retri
 
 - [Hybrid H.264 trimming study](research/HYBRID-RENDER.md): fixture-only investigation; not part of the app.
 - [Playback backend and WPF modernization study](research/PLAYBACK-BACKEND.md): prototype and migration gates; the production backend is unchanged.
+
+## Playback proxy qualification
+
+The Windows suite uses generated fixed- and variable-frame-rate clips, compares packet timestamps via FFprobe, validates two decoded seeks, then opens the actual proxy and original in FFME. This is not a performance result for real recordings. To qualify performance on a physical Windows system, use copies of a long 4K OBS capture and a 4K ShadowPlay capture. Record the original codec, pixel size, nominal FPS, video timing (constant or variable), audio layout and storage medium. Generate the 360p/540p/720p H.264 proxies on the same drive, noting generation time, output size and any rejection. With playback paused, repeat the same ten short and long seeks in each Original and Proxy mode, under comparable cold and warm cache conditions; record median and slowest seek to the correct displayed frame and compare resulting in/out timestamps. Verify separately that exporting those marks still reads the original. Do not compare positions alone or infer a speedup from proxy size.

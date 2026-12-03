@@ -42,6 +42,12 @@ Avaa **Tehosteet… → Zoomaus ja panorointi…**. Yksi avainruutu säilyttää
 
 Valitse leike jonosta ja avaa **Renderöity esikatselu…**. Voit tarkistaa lyhyen osan leikkeestä tai leikkauksen seuraavaan leikkeeseen. Esikatselu käyttää viennin tehosteita ja äänimiksausta. Pikakopiointia ja tiedostokokorajaa ei esikatsella, eikä lähdetiedostoja tai leikejonoa muuteta.
 
+## Esikatselun välitystiedostot
+
+Valitse **Asetukset → Toiston suorituskyky** ja määritä tarkkuus, laatu, välimuistikansio ja enimmäiskoko. Luo nykyisestä tallenteesta välitystiedosto ja valitse **Käytä välitystiedostoa**. Alkuperäiseen tallenteeseen voi palata milloin tahansa. Välimuistin tyhjennys ei poista alkuperäisiä tallenteita.
+
+Välitystiedosto vaikuttaa vain lähteen esikatseluun. JVT tarkistaa aikaleimat, keston ja siirtymisen kahdessa kohdassa. Jos tarkistus epäonnistuu, käytä alkuperäistä tallennetta. Vienti ja tallennetut istunnot käyttävät aina alkuperäistä tallennetta.
+
 ## FFmpeg
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:

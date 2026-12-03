@@ -78,18 +78,18 @@ namespace JVTWpf
         private void ReadVisualTimelineSource()
         {
             if (visualTimelineToggle.IsChecked != true || closing) return;
-            if (!mediaReadyToPlay || sourcePlayback.Duration <= TimeSpan.Zero || currentClip == null)
+            if (!mediaReadyToPlay || SourceTimelineDuration <= TimeSpan.Zero || currentClip == null)
             {
                 ResetVisualTimeline();
                 return;
             }
             string path = currentClip.filePath;
             if (timelinePath == null || !string.Equals(path, timelinePath, StringComparison.OrdinalIgnoreCase) ||
-                timelineLength != sourcePlayback.Duration.Ticks)
+                timelineLength != SourceTimelineDuration.Ticks)
             {
                 timelinePath = path;
-                timelineLength = sourcePlayback.Duration.Ticks;
-                timelineAudio = sourcePlayback.HasAudio;
+                timelineLength = SourceTimelineDuration.Ticks;
+                timelineAudio = originalSourceAudio;
                 SetTimelineViewport(0, timelineLength);
             }
             DrawTimelineMarkers(sourcePlayback.Position);

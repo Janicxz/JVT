@@ -51,6 +51,7 @@ internal static class WindowsFFmpegSmoke
             TestHighlightUi(window, player, dir);
             TestVisualTimeline(window, player, dir, sample);
             TestPrecision(window, player, dir, sample);
+            TestPlaybackProxies(window, player, dir, sample);
             TestEditingSessions(window, player, sample);
             TestClipEditingHistory(window, player, sample);
             CloseFixtureSource(window);
@@ -2224,6 +2225,122 @@ internal static class WindowsFFmpegSmoke
     {
         WaitForDispatcher(() => task.IsCompleted, context);
         task.GetAwaiter().GetResult();
+    }
+
+    private static void TestPlaybackProxies(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags methods = BindingFlags.Static | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var type = assembly.GetType("JVTWpf.ProxyOptions", true);
+        string root = Path.Combine(Environment.CurrentDirectory, "test proxies");
+        var options = Activator.CreateInstance(type, members, null, new object[] { root, 360, 24, 1 }, null);
+        var originalOptions = typeof(MainWindow).GetField("proxyOptions", members);
+        var previousOptions = originalOptions.GetValue(window);
+        originalOptions.SetValue(window, options);
+        var cache = assembly.GetType("JVTWpf.ProxyCache", true);
+        var create = cache.GetMethod("Create", methods);
+        var find = cache.GetMethod("Find", methods);
+        var clear = cache.GetMethod("Clear", methods);
+        var token = System.Threading.CancellationToken.None;
+        var silence = new Action<string>(delegate { });
+        var optsArgs = new object[] { options };
+        string work = Path.Combine(root, "JVT-proxy-v1");
+        Directory.CreateDirectory(work);
+        string unrelated = Path.Combine(work, "unrelated-media.mp4");
+        File.Copy(sample, unrelated, true);
+        var current = (VideoClip)typeof(MainWindow).GetField("currentClip", members).GetValue(window);
+        var currentQueue = (IList)typeof(MainWindow).GetField("videoClips", members).GetValue(window);
+        int queueCount = currentQueue.Count;
+        byte[] sourceBytes = File.ReadAllBytes(sample);
+        var dialogType = assembly.GetType("JVTWpf.ProxySettingsWindow", true);
+        var dialog = (Window)Activator.CreateInstance(dialogType, members, null, new object[] { window }, null);
+        dialog.Show();
+        ClickHistoryButton(dialog, "proxyGenerate");
+        var status = (TextBlock)dialog.FindName("proxyState");
+        var proxyButton = (Button)dialog.FindName("proxySwitch");
+        WaitForDispatcher(() => proxyButton.IsEnabled, "verified cache publication for the preview proxy");
+        string path = (string)find.Invoke(null, new object[] { sample, options });
+        if (path == null || !File.Exists(path) || !status.Text.Contains("validated proxy"))
+            throw new Exception("The validated preview proxy was not published.");
+        var seek = player.Seek(TimeSpan.FromSeconds(1.31));
+        WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && Math.Abs(player.Position.TotalSeconds - 1.31) < 0.1,
+            "a known original seek before opening the proxy");
+        ClickHistoryButton(dialog, "proxySwitch");
+        WaitForDispatcher(() => status.Text.Contains("Proxy · exports") && player.IsPaused,
+            "the proxy switch preserving a paused editor");
+        if (Math.Abs(player.Position.TotalSeconds - 1.31) > 0.11 ||
+            !string.Equals(player.MediaInfo.MediaSource, path, StringComparison.OrdinalIgnoreCase) ||
+            !object.ReferenceEquals(current, typeof(MainWindow).GetField("currentClip", members).GetValue(window)) ||
+            current.filePath != sample)
+            throw new Exception("Switching preview altered the authoritative clip or playhead.");
+        ClickHistoryButton(window, "buttonClipAdd");
+        if (currentQueue.Count != queueCount + 1 || ((VideoClip)currentQueue[currentQueue.Count - 1]).filePath != sample ||
+            ((VideoClip)typeof(MainWindow).GetField("currentClip", members).GetValue(window)).filePath != sample)
+            throw new Exception("Adding a clip during preview used the proxy as its original.");
+        currentQueue.RemoveAt(currentQueue.Count - 1);
+        if ((int)clear.Invoke(null, optsArgs) != 0 || !File.Exists(path) || !File.Exists(unrelated))
+            throw new Exception("Cache clear touched an active proxy or an unrelated file.");
+
+        CapturePresetWindow(dialog, "jvt-issue-62.png");
+        ClickHistoryButton(dialog, "proxySwitch");
+        WaitForDispatcher(() => !status.Text.Contains("Switching") && player.IsPaused &&
+            string.Equals(player.MediaInfo.MediaSource, sample, StringComparison.OrdinalIgnoreCase),
+            "restoring the original source after preview");
+        dialog.Close();
+        originalOptions.SetValue(window, previousOptions);
+        string ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        string vfr = Path.Combine(root, "delay-free variable frame timing.mp4");
+        RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=160x96:r=24 -t 3 -vf \"select='not(mod(n,3))+not(mod(n,7))'\" " +
+            "-fps_mode vfr -c:v libx264 -preset ultrafast -an \"" + vfr + "\"");
+        string vfrProxy = (string)create.Invoke(null, new object[] { vfr, options, token, silence });
+        if (!File.Exists(vfrProxy)) throw new Exception("The compatible VFR proxy did not pass actual seek verification.");
+        File.SetLastWriteTimeUtc(vfr, File.GetLastWriteTimeUtc(vfr).AddMinutes(-4));
+        if (find.Invoke(null, new object[] { vfr, options }) != null)
+            throw new Exception("A modified source incorrectly reused a proxy.");
+        File.Delete(vfr);
+        if (find.Invoke(null, new object[] { vfr, options }) != null)
+            throw new Exception("A missing source incorrectly reused a proxy.");
+
+        string cancelledSource = Path.Combine(root, "cancel me.mp4");
+        File.Copy(sample, cancelledSource, true);
+        using (var cancellation = new System.Threading.CancellationTokenSource())
+        {
+            Action<string> cancel = stage => { if (stage == "Generating proxy…") cancellation.Cancel(); };
+            try
+            {
+                create.Invoke(null, new object[] { cancelledSource, options, cancellation.Token, cancel });
+                throw new Exception("A cancelled proxy was published.");
+            }
+            catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+        }
+        if (Directory.GetFiles(work, "*.tmp.mp4").Length != 0 ||
+            find.Invoke(null, new object[] { cancelledSource, options }) != null)
+            throw new Exception("A cancelled proxy left a finished entry or partial output.");
+
+        string shifted = Path.Combine(root, "positive time origin.mp4");
+        RunFfmpeg(ffmpeg, "-y -i \"" + sample + "\" -map 0:v:0 -an -c copy -output_ts_offset 2 \"" + shifted + "\"");
+        try
+        {
+            create.Invoke(null, new object[] { shifted, options, token, silence });
+            throw new Exception("A nonzero timeline offset was accepted without normalization evidence.");
+        }
+        catch (TargetInvocationException ex) { if (!(ex.InnerException is InvalidDataException)) throw; }
+        var trim = cache.GetMethod("Trim", methods);
+        var pin = cache.GetMethod("Pin", methods);
+        var unpin = cache.GetMethod("Unpin", methods);
+        pin.Invoke(null, new object[] { path });
+        try
+        {
+            trim.Invoke(null, new object[] { work, new FileInfo(path).Length, 0L, false });
+            if (!File.Exists(path) || File.Exists(vfrProxy))
+                throw new Exception("Budget eviction did not keep the active proxy and discard the unused one.");
+        }
+        finally { unpin.Invoke(null, new object[] { path }); }
+        if ((int)clear.Invoke(null, optsArgs) != 1 || File.Exists(path) || File.Exists(vfrProxy) || !File.Exists(unrelated) ||
+            !System.Linq.Enumerable.SequenceEqual(sourceBytes, File.ReadAllBytes(sample)))
+            throw new Exception("Clearing the cache did not protect original or unrelated files.");
+        Console.WriteLine("Proxy preview verified: actual source swap and resume position, export references retained, VFR seek validation, rejection, cancellation and safe clear.");
     }
 
     private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)

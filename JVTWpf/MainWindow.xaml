@@ -50,6 +50,7 @@
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Settings'}">
                 <MenuItem x:Name="keyboardShortcutsMenu" Header="{local:UiTextExtension 'Keyboard shortcuts…'}"/>
+                <MenuItem x:Name="playbackPerformanceMenu" Header="{local:UiTextExtension 'Playback performance'}"/>
             </MenuItem>
                 </Menu>
             </DockPanel>
@@ -107,6 +108,7 @@
                           ToolTip="{local:UiTextExtension 'Show thumbnail and waveform seeking'}"/>
             <Button x:Name="explorerSetupButton" Content="{local:UiTextExtension 'Explorer…'}" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0"
                     ToolTip="{local:UiTextExtension 'Optional Windows Explorer Open with JVT command'}"/>
+            <Button x:Name="sourceProxyButton" Content="{local:UiTextExtension 'Original'}" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0"/>
             <TextBlock x:Name="recordingStatus" Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
         <Border x:Name="highlightToolbar" Grid.Row="1" Height="46" VerticalAlignment="Top" Margin="10,3,10,0"

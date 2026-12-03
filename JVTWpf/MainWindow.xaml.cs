@@ -41,6 +41,7 @@ namespace JVTWpf
             InitializeVisualTimeline();
             InitializePrecision();
             explorerSetupButton.IsEnabled = !AppPaths.IsX64Evaluation;
+            InitializeProxy();
             explorerSetupButton.Click += (sender, args) => new ExplorerSetupWindow { Owner = this }.ShowDialog();
             videoClips = new EditingQueue(editHistory, Enumerable.Empty<VideoClip>());
             editHistory.Changed += RefreshEditHistory;
@@ -364,6 +365,7 @@ namespace JVTWpf
             }
             else
             {
+                ResetProxySource(null);
                 mediaReadyToPlay = false;
                 ResetPrecision();
                 if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();
@@ -489,7 +491,7 @@ namespace JVTWpf
                 case EditorCommand.MarkOut: SetClipEnd(); break;
                 case EditorCommand.AddClip: if (!repeat) AddClip(); break;
                 case EditorCommand.JumpStart: SeekClamped(TimeSpan.Zero); break;
-                case EditorCommand.JumpEnd: SeekClamped(sourcePlayback.Duration); break;
+                case EditorCommand.JumpEnd: SeekClamped(SourceTimelineDuration); break;
                 case EditorCommand.SeekForward: SeekClamped(sourcePlayback.Position + TimeSpan.FromSeconds(1)); break;
                 case EditorCommand.SeekBackward: SeekClamped(sourcePlayback.Position - TimeSpan.FromSeconds(1)); break;
                 case EditorCommand.JumpIn: SeekClamped(currentClip.Start); break;
@@ -573,14 +575,14 @@ namespace JVTWpf
 
         private void SeekClamped(TimeSpan position)
         {
-            var duration = sourcePlayback.Duration;
+            var duration = SourceTimelineDuration;
             if (duration > TimeSpan.Zero) sourcePlayback.RequestSeek(HighlightSelection.Clamp(position, duration));
         }
 
         private async void StepFrame(bool forward)
         {
             if (stepping || sourcePlayback.FrameRate <= 0 ||
-                (forward && sourcePlayback.Position >= sourcePlayback.Duration) ||
+                (forward && sourcePlayback.Position >= SourceTimelineDuration) ||
                 (!forward && sourcePlayback.Position <= TimeSpan.Zero)) return;
             stepping = true;
             try
@@ -612,12 +614,12 @@ namespace JVTWpf
         private bool TryGetHighlight(out TimeSpan start, out TimeSpan end)
         {
             start = end = TimeSpan.Zero;
-            if (!mediaReadyToPlay || !sourcePlayback.IsOpen || currentClip == null)
+            if (!mediaReadyToPlay || !CheckActiveProxy() || !sourcePlayback.IsOpen || currentClip == null)
             {
                 highlightStatus.Text = UiText.Get("Open a recording first.");
                 return false;
             }
-            if (!HighlightSelection.TryRange(sourcePlayback.Duration, sourcePlayback.Position,
+            if (!HighlightSelection.TryRange(SourceTimelineDuration, sourcePlayback.Position,
                 SelectedHighlightLength, out start, out end))
             {
                 highlightStatus.Text = UiText.Get("Move the playhead forward to mark a highlight.");
@@ -696,6 +698,7 @@ namespace JVTWpf
                 if (autoSaveSession.IsChecked == true) WriteRecovery();
                 managerWindow?.Close();
                 StopTimelineRequest();
+                ResetProxySource(null);
                 ResetPrecision();
                 loopTimer.Stop();
                 recoveryTimer.Stop();
@@ -846,7 +849,7 @@ namespace JVTWpf
 
         private void AddClip()
         {
-            if (!mediaReadyToPlay)
+            if (!mediaReadyToPlay || !CheckActiveProxy())
             {
                 Console.WriteLine("No media loaded yet. Can't add clip");
                 return;
@@ -869,7 +872,7 @@ namespace JVTWpf
 
         private void SetClipEnd()
         {
-            if (!mediaReadyToPlay)
+            if (!mediaReadyToPlay || !CheckActiveProxy())
             {
                 Console.WriteLine("No media loaded yet. Can't select clip end");
                 return;
@@ -887,7 +890,7 @@ namespace JVTWpf
         }
         private void SetClipStart()
         {
-            if (!mediaReadyToPlay)
+            if (!mediaReadyToPlay || !CheckActiveProxy())
             {
                 Console.WriteLine("No media loaded yet. Can't select clip start");
                 return;
@@ -903,6 +906,7 @@ namespace JVTWpf
 
         private BitmapSource CapturePlayerThumbnail()
         {
+            if (activeProxy != null || proxySwitching != null) return null;
             Size playerSize = ffmePlayer.RenderSize;
             if (playerSize.Width < 1 || playerSize.Height < 1) return null;
             double scale = Math.Min(1, 200 / playerSize.Width);
@@ -998,8 +1002,10 @@ namespace JVTWpf
         }
         private void FfmePlayer_MediaReady(object sender, EventArgs e)
         {
+            if (HandleProxyMediaReady()) return;
             Console.WriteLine("Media ready to play");
             mediaReadyToPlay = true;
+            ReadOriginalSource();
             if (currentClip?.filePath != null) Title = "JVT WPF · " + Path.GetFileName(currentClip.filePath);
             if (ApplyRestoredSelection()) { ReadVisualTimelineSource(); ReadPrecisionSource(); return; }
 
@@ -1028,7 +1034,7 @@ namespace JVTWpf
             restoredSelection = null;
             restoredPlayhead = TimeSpan.Zero;
             resetInterface();
-            var duration = sourcePlayback.Duration;
+            var duration = SourceTimelineDuration;
             var end = HighlightSelection.Clamp(restored.End, duration);
             var start = HighlightSelection.Clamp(restored.Start, duration);
             if (end > start)
@@ -1045,13 +1051,13 @@ namespace JVTWpf
 
         private void UpdateInterface()
         {
-            playerTimeSliderCustom.CurrentSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.CurrentSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
             playerTimeSliderCustom.CurrentSlider.Minimum = 0;
-            playerTimeSliderCustom.Maximum = sourcePlayback.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.Maximum = SourceTimelineDuration.TotalMilliseconds;
             playerTimeSliderCustom.Minimum = 0;
-            playerTimeSliderCustom.EndSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.EndSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Minimum = 0;
-            playerTimeSliderCustom.StartSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.StartSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Minimum = 0;
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
@@ -1060,29 +1066,29 @@ namespace JVTWpf
         // Reset clip UI and prepare clip info
         private void resetInterface()
         {
-            playerTimeSliderCustom.CurrentSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.CurrentSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
             playerTimeSliderCustom.CurrentSlider.Minimum = 0;
-            playerTimeSliderCustom.Maximum = sourcePlayback.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.Maximum = SourceTimelineDuration.TotalMilliseconds;
             playerTimeSliderCustom.Minimum = 0;
-            playerTimeSliderCustom.EndSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.EndSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Minimum = 0;
-            playerTimeSliderCustom.StartSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.StartSlider.Maximum = SourceTimelineDuration.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Minimum = 0;
             playerTimeSliderCustom.EndSlider.Value = playerTimeSliderCustom.Maximum;
             playerTimeSliderCustom.StartSlider.Value = playerTimeSliderCustom.Minimum;
             currentClip = new VideoClip();
-            currentClip.filePath = sourcePlayback.MediaPath;
+            currentClip.filePath = originalSourcePath;
             currentClip.OutputName = System.IO.Path.GetFileName(currentClip.filePath);
             currentClip.Volume = 100;
             currentClip.Encode = true;
             currentClip.Start = TimeSpan.Zero;
-            currentClip.End = sourcePlayback.Duration;
-            currentClip.Length = sourcePlayback.Duration;
+            currentClip.End = SourceTimelineDuration;
+            currentClip.Length = SourceTimelineDuration;
 
-            currentClip.inputFileCodec = sourcePlayback.VideoCodec;
-            Console.WriteLine("has audio : " + sourcePlayback.HasAudio);
-            currentClip.HasAudio = sourcePlayback.HasAudio;
-            if (sourcePlayback.StreamCount >= 3) // Has extra audio tracks/streams
+            currentClip.inputFileCodec = originalSourceCodec;
+            Console.WriteLine("has audio : " + originalSourceAudio);
+            currentClip.HasAudio = originalSourceAudio;
+            if (originalSourceStreams >= 3) // Has extra audio tracks/streams
             {
                 currentClip.MultiTrackAudio = true;
                 currentClip.MergeAudioTracks = true;
@@ -1134,6 +1140,7 @@ namespace JVTWpf
             Console.WriteLine("Loading video: " + videoPath);
             mediaReadyToPlay = false;
             ResetPrecision();
+            ResetProxySource(Path.GetFullPath(videoPath));
             if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();
             requestClipLoad = false;
 
