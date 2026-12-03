@@ -3287,6 +3287,9 @@ internal static class WindowsFFmpegSmoke
         Action<string> waitForScrub = description =>
             WaitForDispatcher(() => session.GetValue(main) == null, description);
 
+        // Don't overlap the first native pause with FFME's autoplay initialization.
+        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.4,
+            "the source to settle into steady playback before a drag");
         // Exercise the gesture controller wired to the slider and the real decoder.
         begin.Invoke(main, new object[] { TimeSpan.FromSeconds(0.7) });
         WaitForDispatcher(() => player.IsPaused && near(0.7), "pause and seek during scrub");

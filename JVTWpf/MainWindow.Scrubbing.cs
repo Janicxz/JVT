@@ -125,7 +125,8 @@ namespace JVTWpf
                     int phase = await Dispatcher.InvokeAsync(() => !current() ? -1 : sourcePlayback.IsPlaying ? 1 : 0)
                         .Task.ConfigureAwait(false);
                     if (phase < 0) break;
-                    if (phase > 0 && !await AwaitScrubCommand(sourcePlayback.PauseAsync(current)).ConfigureAwait(false))
+                    if (phase > 0 && !await AwaitScrubCommand(sourcePlayback.PauseAsync(current),
+                        () => current() && sourcePlayback.IsPaused, "pause").ConfigureAwait(false))
                         break;
 
                     TimeSpan target = TimeSpan.Zero;
@@ -159,7 +160,8 @@ namespace JVTWpf
                     if (next == 2)
                     {
                         await AwaitScrubCommand(sourcePlayback.PlayAsync(
-                            () => current() && revision == scrub.Revision && !scrub.Held)).ConfigureAwait(false);
+                            () => current() && revision == scrub.Revision && !scrub.Held),
+                            () => current() && sourcePlayback.IsPlaying, "resume").ConfigureAwait(false);
                         if (await Dispatcher.InvokeAsync(() => !current() || revision == scrub.Revision)
                             .Task.ConfigureAwait(false)) break;
                     }
@@ -183,11 +185,17 @@ namespace JVTWpf
             }
         }
 
-        private static async Task<bool> AwaitScrubCommand(Task<bool> command)
+        private async Task<bool> AwaitScrubCommand(Task<bool> command, Func<bool> reached, string operation)
         {
-            if (await Task.WhenAny(command, Task.Delay(2500)).ConfigureAwait(false) == command)
-                return await command.ConfigureAwait(false);
-            Console.WriteLine("Preview did not acknowledge a scrub playback command.");
+            // FFME can publish the new state before its command task completes.
+            // Observe either signal without sending a second command behind it.
+            for (int attempt = 0; attempt < 120; attempt++)
+            {
+                if (await Dispatcher.InvokeAsync(reached).Task.ConfigureAwait(false)) return true;
+                if (await Task.WhenAny(command, Task.Delay(50)).ConfigureAwait(false) == command)
+                    return await command.ConfigureAwait(false);
+            }
+            Console.WriteLine("Preview did not acknowledge scrub " + operation + ".");
             return false;
         }
 
