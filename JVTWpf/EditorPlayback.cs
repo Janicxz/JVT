@@ -34,7 +34,6 @@ namespace JVTWpf
         void RequestSeek(TimeSpan target);
         Task<bool> OpenReadyAsync(string path);
         Task<bool> SeekReadyAsync(TimeSpan target, Func<bool> isCurrent);
-        Task<bool> SeekAsync(TimeSpan target, Func<bool> isCurrent);
         Task<bool> PauseAsync(Func<bool> isCurrent = null);
         Task<bool> PlayAsync(Func<bool> isCurrent = null);
         Task<bool> StepAsync(bool forward);
@@ -115,7 +114,6 @@ namespace JVTWpf
             return await operation;
         }
 
-        public Task<bool> SeekAsync(TimeSpan target, Func<bool> isCurrent) { return Command(() => player.Seek(target), isCurrent); }
         public Task<bool> PauseAsync(Func<bool> isCurrent = null) { return Command(() => player.IsOpen ? player.Pause() : Task.FromResult(true).ConfigureAwait(false), isCurrent); }
         public Task<bool> PlayAsync(Func<bool> isCurrent = null) { return Command(() => player.Play(), isCurrent); }
         public Task<bool> StepAsync(bool forward) { return Command(() => forward ? player.StepForward() : player.StepBackward()); }

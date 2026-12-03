@@ -143,12 +143,15 @@
                     <Button x:Name="timelineZoomOut" Content="−" Padding="7,0" Margin="0,0,3,0" DockPanel.Dock="Left" ToolTip="{local:UiTextExtension 'Zoom out'}"/>
                     <Button x:Name="timelineFit" Content="{local:UiTextExtension 'Fit'}" Padding="7,0" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                     <Button x:Name="timelineEditClip" Content="{local:UiTextExtension 'Edit clip…'}" Padding="7,0" Margin="0,0,10,0" DockPanel.Dock="Left"/>
+                    <TextBlock x:Name="timelinePlayhead" DockPanel.Dock="Right" FontFamily="Consolas" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{local:UiTextExtension 'Playhead'}"/>
                     <TextBlock x:Name="timelineVisibleRange" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
                     <TextBlock x:Name="timelineStatus" Text="{local:UiTextExtension 'Open a recording to see thumbnails and its waveform.'}" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
-                <local:TimelineSurface x:Name="timelineSurface" Grid.Row="1"/>
+                <local:TimelineSurface x:Name="timelineSurface" Grid.Row="1"
+                                       ToolTip="{local:UiTextExtension 'Click or drag to seek. Drag the bottom handles to trim.'}"/>
             </Grid>
         </Border>
         <DockPanel Grid.Row="2" Height="30" VerticalAlignment="Top" Margin="10,4,10,0" LastChildFill="True">

@@ -104,6 +104,7 @@ namespace JVTWpf
 
         private void CancelSourceScrub()
         {
+            timelineSurface.CancelPointer();
             if (sourceScrub == null) return;
             sourceScrub = null;
             if (playerTimeSliderCustom.CurrentSlider.IsMouseCaptured)
@@ -112,55 +113,99 @@ namespace JVTWpf
 
         private async Task RunSourceScrubAsync(SourceScrub scrub)
         {
+            // All gesture and playback properties belong to the WPF dispatcher.
+            // FFME completes commands off-thread, and callers are not guaranteed
+            // to have a DispatcherSynchronizationContext to capture.
             Func<bool> current = () => ReferenceEquals(sourceScrub, scrub) && CanScrubSource();
             try
             {
                 long sent = -1;
-                while (current())
+                while (true)
                 {
-                    if (sourcePlayback.IsPlaying && !await sourcePlayback.PauseAsync(current)) break;
-                    if (!current()) break;
-                    var revision = scrub.Revision;
-                    var target = scrub.Target;
-                    if (revision != sent)
+                    int phase = await Dispatcher.InvokeAsync(() => !current() ? -1 : sourcePlayback.IsPlaying ? 1 : 0)
+                        .Task.ConfigureAwait(false);
+                    if (phase < 0) break;
+                    if (phase > 0 && !await AwaitScrubCommand(sourcePlayback.PauseAsync(current)).ConfigureAwait(false))
+                        break;
+
+                    TimeSpan target = TimeSpan.Zero;
+                    long revision = -1;
+                    bool held = false;
+                    bool pending = await Dispatcher.InvokeAsync(() =>
                     {
-                        // Only one native operation at a time; pointer moves replace
-                        // the pending target instead of filling the native command queue.
-                        // Exact end-of-stream has no decodable frame; request its
-                        // last frame while leaving the UI mapped to the true boundary.
+                        if (!current()) return false;
+                        revision = scrub.Revision;
+                        held = scrub.Held;
+                        target = scrub.Target;
                         if (target == SourceTimelineDuration && sourcePlayback.FrameRate > 0)
                             target = HighlightSelection.Clamp(target - TimeSpan.FromSeconds(1 / sourcePlayback.FrameRate),
                                 SourceTimelineDuration);
-                        if (scrub.Held)
-                            await sourcePlayback.SeekAsync(target, () => current() && revision == scrub.Revision);
-                        else
-                            await sourcePlayback.SeekReadyAsync(target, () => current() && revision == scrub.Revision);
-                        if (!current()) break;
-                        sent = revision;
-                    }
-                    if (scrub.Held || revision != scrub.Revision)
+                        if (revision != sent) sourcePlayback.RequestSeek(target);
+                        return true;
+                    }).Task.ConfigureAwait(false);
+                    if (!pending) break;
+                    if (revision != sent && !held)
+                        await WaitForScrubPositionAsync(target, () => current() && revision == scrub.Revision)
+                            .ConfigureAwait(false);
+                    sent = revision;
+
+                    int next = await Dispatcher.InvokeAsync(() =>
                     {
-                        await Task.Delay(16);
-                        continue;
+                        if (!current()) return -1;
+                        if (scrub.Held || revision != scrub.Revision) return 1;
+                        return scrub.Resume ? 2 : 0;
+                    }).Task.ConfigureAwait(false);
+                    if (next <= 0) break;
+                    if (next == 2)
+                    {
+                        await AwaitScrubCommand(sourcePlayback.PlayAsync(
+                            () => current() && revision == scrub.Revision && !scrub.Held)).ConfigureAwait(false);
+                        if (await Dispatcher.InvokeAsync(() => !current() || revision == scrub.Revision)
+                            .Task.ConfigureAwait(false)) break;
                     }
-                    if (scrub.Resume)
-                        await sourcePlayback.PlayAsync(() => current() && revision == scrub.Revision && !scrub.Held);
-                    if (!current() || revision == scrub.Revision) break;
+                    await Task.Delay(33).ConfigureAwait(false);
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is OperationCanceledException)
             {
-                Console.WriteLine("Preview scrub interrupted: " + ex.Message);
+                Console.WriteLine("Preview scrub interrupted: " + ex);
             }
             finally
             {
-                if (ReferenceEquals(sourceScrub, scrub))
-                {
-                    CancelSourceScrub();
-                    if (CanScrubSource()) buttonPauseToggle.Content = sourcePlayback.IsPaused
-                        ? UiText.Get("▶️ Resume") : UiText.Get("⏸ Pause");
-                }
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (!ReferenceEquals(sourceScrub, scrub)) return;
+                        CancelSourceScrub();
+                        if (CanScrubSource()) buttonPauseToggle.Content = sourcePlayback.IsPaused
+                            ? UiText.Get("▶️ Resume") : UiText.Get("⏸ Pause");
+                    }).Task.ConfigureAwait(false);
             }
+        }
+
+        private static async Task<bool> AwaitScrubCommand(Task<bool> command)
+        {
+            if (await Task.WhenAny(command, Task.Delay(2500)).ConfigureAwait(false) == command)
+                return await command.ConfigureAwait(false);
+            Console.WriteLine("Preview did not acknowledge a scrub playback command.");
+            return false;
+        }
+
+        private async Task WaitForScrubPositionAsync(TimeSpan target, Func<bool> current)
+        {
+            for (int check = 0; check < 36; check++)
+            {
+                bool finished = await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!current()) return true;
+                    double fps = sourcePlayback.FrameRate;
+                    double tolerance = fps > 0 ? Math.Max(0.06, Math.Min(0.30, 1.0 / fps)) : 0.1;
+                    return Math.Abs((sourcePlayback.ActualPosition - target).TotalSeconds) <= tolerance;
+                }).Task.ConfigureAwait(false);
+                if (finished) return;
+                await Task.Delay(30).ConfigureAwait(false);
+            }
+            Console.WriteLine("Preview did not confirm the requested scrub position: " + target);
         }
 
         private void UpdateSourceSliderBounds()

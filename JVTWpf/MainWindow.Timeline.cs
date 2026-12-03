@@ -34,10 +34,10 @@ namespace JVTWpf
             timelineBack.Click += (s, e) => PanTimeline(-1);
             timelineForward.Click += (s, e) => PanTimeline(1);
             timelineFit.Click += (s, e) => SetTimelineViewport(0, timelineLength);
-            timelineSurface.SeekRequested += time =>
-            {
-                if (mediaReadyToPlay && sourcePlayback.IsOpen) SeekClamped(time);
-            };
+            timelineSurface.ScrubStarted += BeginSourceScrub;
+            timelineSurface.ScrubMoved += time => MoveSourceScrub(time, true);
+            timelineSurface.ScrubCompleted += time => MoveSourceScrub(time, false);
+            timelineSurface.MarkRequested += CommitTimelineMark;
             timelineDelay.Tick += async (s, e) =>
             {
                 timelineDelay.Stop();
@@ -47,7 +47,18 @@ namespace JVTWpf
 
         private void ToggleVisualTimeline(bool show)
         {
+            bool transferFocus = show ? playerTimeSliderCustom.IsKeyboardFocusWithin : timelineSurface.IsKeyboardFocused;
+            if (sourceScrub?.Held == true) MoveSourceScrub(sourceScrub.Target, false);
+            timelineSurface.CancelPointer();
+            var slider = playerTimeSliderCustom.CurrentSlider;
+            if (slider.IsMouseCaptured) slider.ReleaseMouseCapture();
             visualTimelinePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            playerTimeSliderCustom.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            if (transferFocus)
+            {
+                if (show) timelineSurface.Focus();
+                else slider.Focus();
+            }
             UpdateWorkspaceMinimums();
             if (show) ReadVisualTimelineSource();
             else ResetVisualTimeline();
@@ -66,10 +77,12 @@ namespace JVTWpf
         private void ResetVisualTimeline()
         {
             StopTimelineRequest();
+            timelineSurface.CancelPointer();
             timelinePath = null;
             timelineLength = 0;
             timelineSurface.Preview = null;
             timelineSurface.ViewStart = timelineSurface.ViewEnd = timelineSurface.PlayTicks = 0;
+            timelinePlayhead.Text = SequencePreviewWindow.Clock(TimeSpan.Zero);
             timelineSurface.InvalidateVisual();
             RefreshTimelineControls();
             timelineStatus.Text = UiText.Get("Open a recording to see thumbnails and its waveform.");
@@ -92,16 +105,28 @@ namespace JVTWpf
                 timelineAudio = originalSourceAudio;
                 SetTimelineViewport(0, timelineLength);
             }
-            DrawTimelineMarkers(sourcePlayback.Position);
+            DrawTimelineMarkers(sourceScrub?.Target ?? sourcePlayback.Position);
         }
 
         private void DrawTimelineMarkers(TimeSpan position)
         {
             if (visualTimelineToggle.IsChecked != true || currentClip == null) return;
             timelineSurface.PlayTicks = position.Ticks;
+            timelinePlayhead.Text = SequencePreviewWindow.Clock(position);
             timelineSurface.InTicks = currentClip.Start.Ticks;
             timelineSurface.OutTicks = currentClip.End.Ticks;
             timelineSurface.InvalidateVisual();
+        }
+
+        private void CommitTimelineMark(bool input, TimeSpan position)
+        {
+            if (!CanScrubSource() || !CheckActiveProxy() || sourceScrub != null) return;
+            var cut = ResolveCut(HighlightSelection.Clamp(position, SourceTimelineDuration), input);
+            var start = input ? cut : currentClip.Start;
+            var end = input ? currentClip.End : cut;
+            if (start >= end || (start == currentClip.Start && end == currentClip.End)) return;
+            currentClip.EditRange(start, end, currentClip.thumbnail, editHistory, RestoreTrimView);
+            UpdateRangeMarkers();
         }
 
         private void ZoomTimeline(double scale)

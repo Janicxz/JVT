@@ -151,15 +151,19 @@ namespace JVTWpf
         internal long[] KeyTicks;
         internal TimelinePreview Preview;
         internal long ViewStart, ViewEnd, PlayTicks, InTicks, OutTicks;
-        internal event Action<TimeSpan> SeekRequested = delegate { };
-        private DateTime lastSeek;
+        internal event Action<TimeSpan> ScrubStarted = delegate { };
+        internal event Action<TimeSpan> ScrubMoved = delegate { };
+        internal event Action<TimeSpan> ScrubCompleted = delegate { };
+        internal event Action<bool, TimeSpan> MarkRequested = delegate { };
         private bool dragging;
+        private bool? dragMarkIn;
+        private long pointerTicks;
 
         public TimelineSurface()
         {
             Focusable = true;
             Cursor = Cursors.Hand;
-            System.Windows.Automation.AutomationProperties.SetName(this, "Thumbnail and waveform seek area");
+            System.Windows.Automation.AutomationProperties.SetName(this, UiText.Get("Thumbnail and waveform seek area"));
         }
 
         protected override void OnRender(DrawingContext dc)
@@ -196,7 +200,9 @@ namespace JVTWpf
             }
             if (ViewEnd > ViewStart)
             {
-                double left = X(InTicks, width), right = X(OutTicks, width);
+                long input = dragMarkIn == true ? pointerTicks : InTicks;
+                long output = dragMarkIn == false ? pointerTicks : OutTicks;
+                double left = X(input, width), right = X(output, width);
                 if (right > left) dc.DrawRectangle(ClipShade, null, new Rect(left, 0, right - left, height));
                 if (KeyTicks != null)
                 {
@@ -219,11 +225,29 @@ namespace JVTWpf
                         dc.DrawGeometry(KeyDiamond, null, diamond);
                     }
                 }
-                Marker(dc, ClipLine, InTicks, height, width);
-                Marker(dc, ClipLine, OutTicks, height, width);
+                DrawMarkHandle(dc, input, true, height, width);
+                DrawMarkHandle(dc, output, false, height, width);
                 Marker(dc, PlayLine, PlayTicks, height, width);
             }
+            if (IsKeyboardFocused && width > 2 && height > 2)
+                dc.DrawRectangle(null, PlayLine, new Rect(1, 1, width - 2, height - 2));
             dc.Pop();
+        }
+
+        protected override void OnIsKeyboardFocusedChanged(DependencyPropertyChangedEventArgs e)
+        {
+            base.OnIsKeyboardFocusedChanged(e);
+            InvalidateVisual();
+        }
+
+        private void DrawMarkHandle(DrawingContext dc, long ticks, bool input, double height, double width)
+        {
+            if (ticks < ViewStart || ticks > ViewEnd) return;
+            Marker(dc, ClipLine, ticks, height, width);
+            double x = X(ticks, width);
+            double from = Math.Max(0, Math.Min(width - 1, input ? x : x - 9));
+            dc.DrawRectangle(ClipLine.Brush, null, new Rect(from, Math.Max(0, height - 10),
+                Math.Min(9, width - from), Math.Min(10, height)));
         }
 
         private double X(long ticks, double width)
@@ -241,43 +265,95 @@ namespace JVTWpf
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonDown(e);
-            if (ViewEnd <= ViewStart) return;
+            if (ViewEnd <= ViewStart || !CaptureMouse()) return;
             Focus();
-            dragging = CaptureMouse();
-            Seek(e.GetPosition(this).X, true);
+            var point = e.GetPosition(this);
+            StartPointer(point.X, HitMarkHandle(point));
             e.Handled = true;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (dragging && e.LeftButton == MouseButtonState.Pressed) Seek(e.GetPosition(this).X, false);
+            if (!dragging) return;
+            double x = e.GetPosition(this).X;
+            if (e.LeftButton == MouseButtonState.Pressed) MovePointer(x);
+            else { EndPointer(x); ReleaseMouseCapture(); }
+            e.Handled = true;
         }
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonUp(e);
             if (!dragging) return;
-            dragging = false;
+            EndPointer(e.GetPosition(this).X);
             ReleaseMouseCapture();
-            Seek(e.GetPosition(this).X, true);
             e.Handled = true;
         }
 
         protected override void OnLostMouseCapture(MouseEventArgs e)
         {
-            dragging = false;
             base.OnLostMouseCapture(e);
+            if (!dragging) return;
+            if (!dragMarkIn.HasValue) ScrubCompleted(TimeSpan.FromTicks(pointerTicks));
+            dragging = false;
+            dragMarkIn = null;
+            InvalidateVisual();
         }
 
-        internal void Seek(double x, bool force)
+        internal void CancelPointer()
         {
-            var now = DateTime.UtcNow;
-            if (!force && now - lastSeek < TimeSpan.FromMilliseconds(65)) return;
-            lastSeek = now;
-            PlayTicks = TimelineSampler.TimeAt(x, ActualWidth, ViewStart, ViewEnd);
+            dragging = false;
+            dragMarkIn = null;
+            if (IsMouseCaptured) ReleaseMouseCapture();
             InvalidateVisual();
-            SeekRequested(TimeSpan.FromTicks(PlayTicks));
+        }
+
+        private bool? HitMarkHandle(Point point)
+        {
+            if (point.Y < ActualHeight - 12) return null;
+            double left = X(InTicks, ActualWidth), right = X(OutTicks, ActualWidth);
+            bool input = InTicks >= ViewStart && InTicks <= ViewEnd && point.X >= left - 2 && point.X <= left + 10;
+            bool output = OutTicks >= ViewStart && OutTicks <= ViewEnd && point.X >= right - 10 && point.X <= right + 2;
+            if (input && output) return Math.Abs(point.X - left) <= Math.Abs(point.X - right);
+            return input ? (bool?)true : output ? (bool?)false : null;
+        }
+
+        internal void StartPointer(double x, bool? markIn)
+        {
+            dragging = true;
+            dragMarkIn = markIn;
+            pointerTicks = PointerTime(x);
+            if (!markIn.HasValue) ScrubStarted(TimeSpan.FromTicks(pointerTicks));
+            InvalidateVisual();
+        }
+
+        internal void MovePointer(double x)
+        {
+            if (!dragging) return;
+            pointerTicks = PointerTime(x);
+            if (!dragMarkIn.HasValue) ScrubMoved(TimeSpan.FromTicks(pointerTicks));
+            InvalidateVisual();
+        }
+
+        internal void EndPointer(double x)
+        {
+            if (!dragging) return;
+            var target = TimeSpan.FromTicks(PointerTime(x));
+            var markIn = dragMarkIn;
+            dragging = false;
+            dragMarkIn = null;
+            if (markIn.HasValue) MarkRequested(markIn.Value, target);
+            else ScrubCompleted(target);
+            InvalidateVisual();
+        }
+
+        private long PointerTime(double x)
+        {
+            long ticks = TimelineSampler.TimeAt(x, ActualWidth, ViewStart, ViewEnd);
+            if (dragMarkIn == true) return Math.Min(ticks, Math.Max(0, OutTicks - 1));
+            if (dragMarkIn == false) return Math.Max(ticks, InTicks + 1);
+            return ticks;
         }
 
         private static Brush FrozenBrush(string color)
