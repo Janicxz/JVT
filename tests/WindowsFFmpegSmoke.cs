@@ -3065,6 +3065,7 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "storyboard source playback");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "paused storyboard source");
+        ClickHistoryButton(window, "buttonEncode"); // Open the collapsed queue as a user would.
         var manager = (ClipsManager)mainType.GetField("managerWindow", internals).GetValue(window);
         var queue = (IList)mainType.GetField("videoClips", internals).GetValue(window);
         var grid = (DataGrid)manager.FindName("dataGridClips");
