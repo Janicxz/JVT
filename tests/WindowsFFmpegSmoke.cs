@@ -2833,14 +2833,12 @@ internal static class WindowsFFmpegSmoke
             File.WriteAllLines(config, new[] { "JVT-workspace-1", "separate", "visible", "visible", "250", "155" });
         var main = LayoutWindow(config);
         typeof(MainWindow).GetProperty("InitialRecording", members).SetValue(main, sample, null);
-        var player = (Unosquare.FFME.MediaElement)main.FindName("ffmePlayer");
         var queue = (IList)typeof(MainWindow).GetField("videoClips", members).GetValue(main);
         var add = (Button)main.FindName("buttonClipAdd");
         ClipsManager manager = null;
-        main.Show();
         try
         {
-            WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "shortcut workspace playback");
+            ShowFixtureSource(main, unified ? "unified shortcut workspace" : "legacy shortcut workspace");
             main.Activate();
             add.Focus();
             RaiseShortcut(add, Key.F7);
@@ -2861,7 +2859,7 @@ internal static class WindowsFFmpegSmoke
         finally
         {
             if (manager != null) manager.Close();
-            main.Close();
+            CloseFixtureSource(main);
         }
     }
 
