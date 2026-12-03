@@ -128,7 +128,8 @@ namespace JVTWpf
             foreach (string line in output.Split('\n'))
             {
                 var fields = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-                if (fields.Length >= 3 && fields[0].Length == 3 && fields[0].All(c => ".TSC".IndexOf(c) >= 0)
+                // FFmpeg 8+ removed the command-support column; older builds list three flags.
+                if (fields.Length >= 3 && (fields[0].Length == 2 || fields[0].Length == 3) && fields[0].All(c => ".TSC".IndexOf(c) >= 0)
                     && fields[2] == "V->V") result.Add(fields[1]);
             }
             return result;

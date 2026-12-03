@@ -1461,6 +1461,10 @@ internal static class WindowsFFmpegSmoke
         Array.Reverse(inverse);
         stackProp.SetValue(reversed, inverse, null);
         var entryType = entries.GetType().GetElementType();
+        var parsed = (ISet<string>)entryType.GetMethod("ParseFilters", stat).Invoke(null, new object[] {
+            "Filters:\r\n T.. = Timeline support\r\n T.C eq V->V old\r\n TS gblur V->V new\r\n .. audio A->A no"
+        });
+        if (!parsed.SetEquals(new[] { "eq", "gblur" })) throw new Exception("Filter discovery did not handle both FFmpeg listing formats.");
         var require = entryType.GetMethod("RequireSupported", stat, null,
             new[] { typeof(IEnumerable<>).MakeGenericType(entryType), typeof(ISet<string>) }, null);
         try
