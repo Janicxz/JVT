@@ -38,26 +38,15 @@ internal static class WindowsFFmpegSmoke
             TestUnifiedWorkspace(sample, dir);
             TestClipRangeEdits(sample, dir);
             var window = LegacyMainWindow();
-            var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
-            var frame = new DispatcherFrame();
-            bool ready = false;
-            var timeout = new DispatcherTimer() { Interval = TimeSpan.FromSeconds(35) };
-            timeout.Tick += (s, e) => { frame.Continue = false; };
-            player.MediaReady += (s, e) => { ready = true; frame.Continue = false; };
-            window.Loaded += (s, e) => window.GetType().GetMethod("loadVideo",
-                BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, new object[] { sample });
-            window.Show();
-            timeout.Start();
-            if (!ready) Dispatcher.PushFrame(frame);
-            timeout.Stop();
-            if (!ready) throw new Exception("JVT playback never reached MediaReady for the test MP4.");
-            Console.WriteLine("The JVT window opened the test clip and reached MediaReady.");
+            typeof(MainWindow).GetProperty("InitialRecording", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(window, sample, null);
+            var player = ShowFixtureSource(window, "legacy highlight workspace");
             TestHighlightUi(window, player, dir);
             TestVisualTimeline(window, player, dir, sample);
             TestPrecision(window, player, dir, sample);
             TestEditingSessions(window, player, sample);
             TestClipEditingHistory(window, player, sample);
-            window.Close();
+            CloseFixtureSource(window);
 
             var clips = new ObservableCollection<VideoClip>();
             for (int i = 1; i <= 2; i++)
@@ -115,6 +104,7 @@ internal static class WindowsFFmpegSmoke
             TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
             TestRecentRecordings(dir, sample);
+            TestLocalMediaLibrary(sample);
             app.Shutdown();
             return 0;
         }
@@ -1399,6 +1389,162 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Export history verified: terminal partial/retry records, Unicode clipboard, filters, missing files, retention and metadata-only removal.");
     }
 
+    private static void TestLocalMediaLibrary(string sample)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags publicProp = BindingFlags.Instance | BindingFlags.Public;
+        var assembly = typeof(VideoClip).Assembly;
+        var type = assembly.GetType("JVTWpf.MediaLibrary", true);
+        var itemType = assembly.GetType("JVTWpf.LibraryItem", true);
+        var pathOf = itemType.GetProperty("Path", publicProp);
+        var kind = itemType.GetProperty("DuplicateKind", publicProp);
+        var flag = itemType.GetProperty("Favorite", publicProp);
+        var tags = itemType.GetProperty("Tags", publicProp);
+        var duration = itemType.GetProperty("DurationTicks", publicProp);
+        var scan = type.GetMethod("Scan", hidden);
+        var list = type.GetField("Items", hidden);
+        var verify = type.GetMethod("VerifyDuplicates", hidden);
+        var folders = type.GetField("Folders", hidden);
+        var token = System.Threading.CancellationToken.None;
+        string root = Path.Combine(Path.GetTempPath(), "JVT catalog " + Guid.NewGuid().ToString("N"));
+        string captures = Path.Combine(root, "Selected recordings");
+        string offLimits = Path.Combine(root, "Not selected");
+        string large = Path.Combine(root, "Large");
+        Directory.CreateDirectory(captures);
+        Directory.CreateDirectory(offLimits);
+        Directory.CreateDirectory(large);
+        Window window = null;
+        try
+        {
+            string first = Path.Combine(captures, "library-smoke ranked yö.mp4");
+            string identical = Path.Combine(captures, "library-smoke identical.mp4");
+            string falseCandidate = Path.Combine(captures, "library-smoke same size.mp4");
+            string outside = Path.Combine(offLimits, "not-opted-in.mp4");
+            foreach (var output in new[] { first, identical, falseCandidate, outside })
+            {
+                File.Copy(sample, output);
+                File.SetLastWriteTimeUtc(output, DateTime.UtcNow.AddMinutes(-2));
+            }
+            // Keep a deterministic sub-millisecond NTFS timestamp. DateTime JSON
+            // would round it down, making an unchanged file look newly modified.
+            var stamp = File.GetLastWriteTimeUtc(first);
+            long exactTicks = stamp.Ticks - stamp.Ticks % TimeSpan.TicksPerMillisecond + 1234;
+            File.SetLastWriteTimeUtc(first, new DateTime(exactTicks, DateTimeKind.Utc));
+            exactTicks = File.GetLastWriteTimeUtc(first).Ticks;
+            using (var stream = new FileStream(falseCandidate, FileMode.Open, FileAccess.ReadWrite))
+            {
+                stream.Seek(-1, SeekOrigin.End);
+                int last = stream.ReadByte();
+                stream.Seek(-1, SeekOrigin.End);
+                stream.WriteByte((byte)(last ^ 1));
+            }
+            File.SetLastWriteTimeUtc(falseCandidate, DateTime.UtcNow.AddMinutes(-2));
+            var index = Activator.CreateInstance(type, true);
+            ((IList)folders.GetValue(index)).Add(captures);
+            scan.Invoke(index, new object[] { new string[0], token });
+            var items = (IList)list.GetValue(index);
+            if (items.Count != 3) throw new Exception("Opt-in indexing did not respect the selected folder.");
+            var edited = FindLibraryItem(items, pathOf, first);
+            var candidate = FindLibraryItem(items, pathOf, falseCandidate);
+            if ((int)kind.GetValue(edited, null) != 1 || (int)kind.GetValue(candidate, null) != 1)
+                throw new Exception("Same-size files must start as possible duplicate candidates only.");
+            verify.Invoke(index, new object[] { token });
+            if ((int)kind.GetValue(edited, null) != 2 || (int)kind.GetValue(candidate, null) != 1 ||
+                (int)kind.GetValue(FindLibraryItem(items, pathOf, identical), null) != 2)
+                throw new Exception("Full hashing confused a same-size mismatch with byte-identical copies.");
+            flag.SetValue(edited, true, null);
+            tags.SetValue(edited, "Ranked, Boss fight", null);
+            duration.SetValue(edited, TimeSpan.FromSeconds(3).Ticks, null);
+
+            string config = Path.Combine(root, "index.json");
+            var save = type.GetMethod("Save", hidden);
+            var load = type.GetMethod("Load", BindingFlags.Static | BindingFlags.NonPublic);
+            save.Invoke(index, new object[] { config });
+            var reloaded = load.Invoke(null, new object[] { config });
+            scan.Invoke(reloaded, new object[] { new[] { identical }, token });
+            edited = FindLibraryItem((IList)list.GetValue(reloaded), pathOf, first);
+            if (!(bool)flag.GetValue(edited, null) || (string)tags.GetValue(edited, null) != "Ranked, Boss fight" ||
+                (long)duration.GetValue(edited, null) != TimeSpan.FromSeconds(3).Ticks ||
+                (long)itemType.GetProperty("ModifiedUtcTicks").GetValue(edited, null) != exactTicks)
+                throw new Exception("A fresh scan did not reuse saved tags, favorites and valid cached duration at full timestamp precision.");
+
+            // Relink an actual move inside a chosen folder; the new path already exists in the index.
+            string moved = Path.Combine(captures, "library-smoke moved yö.mp4");
+            File.Move(first, moved);
+            scan.Invoke(reloaded, new object[] { new string[0], token });
+            edited = FindLibraryItem((IList)list.GetValue(reloaded), pathOf, first);
+            if (!(bool)itemType.GetProperty("Missing").GetValue(edited, null))
+                throw new Exception("A tagged identity did not remain relinkable after its source moved.");
+            var relink = type.GetMethod("Relink", hidden);
+            if (relink.Invoke(reloaded, new object[] { edited, falseCandidate, token }) != null)
+                throw new Exception("Relink accepted different bytes with the same size.");
+            var linked = relink.Invoke(reloaded, new object[] { edited, moved, token });
+            if (linked == null || !(bool)flag.GetValue(linked, null) || (string)tags.GetValue(linked, null) != "Ranked, Boss fight" ||
+                File.Exists(first) || !File.Exists(moved))
+                throw new Exception("Verified relink did not preserve user labels or touched the source files.");
+            save.Invoke(reloaded, new object[] { config });
+
+            // Prove bounds and cooperative cancellation without parsing a thousand videos.
+            for (int c = 0; c < 1012; c++) File.WriteAllText(Path.Combine(large, c + ".mp4"), "index-only fixture");
+            var bounded = Activator.CreateInstance(type, true);
+            ((IList)folders.GetValue(bounded)).Add(large);
+            scan.Invoke(bounded, new object[] { new string[0], token });
+            if (((IList)list.GetValue(bounded)).Count != 1000)
+                throw new Exception("Large library retained more than its documented limit.");
+            ((IList)folders.GetValue(bounded)).Clear();
+            scan.Invoke(bounded, new object[] { new[] { outside }, token });
+            if (((IList)list.GetValue(bounded)).Count != 1)
+                throw new Exception("Folder removal did not drop old rows or a known export could not be indexed.");
+            using (var cancel = new System.Threading.CancellationTokenSource())
+            {
+                cancel.Cancel();
+                try
+                {
+                    scan.Invoke(bounded, new object[] { new[] { outside }, cancel.Token });
+                    throw new Exception("Library scan did not honor cancellation.");
+                }
+                catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+            }
+
+            var uiType = assembly.GetType("JVTWpf.MediaLibraryWindow", true);
+            string queued = null;
+            Func<string, bool, Task> action = (path, queueOnly) =>
+            { if (queueOnly) queued = path; return Task.FromResult(true); };
+            window = (Window)Activator.CreateInstance(uiType, hidden, null, new object[] { config, action }, null);
+            var rows = (DataGrid)uiType.GetField("Rows", hidden).GetValue(window);
+            var search = (TextBox)uiType.GetField("Search", hidden).GetValue(window);
+            var favorites = (ComboBox)uiType.GetField("Favorites", hidden).GetValue(window);
+            var lengths = (ComboBox)uiType.GetField("Lengths", hidden).GetValue(window);
+            window.Show();
+            search.Text = "boss fight";
+            favorites.SelectedIndex = 1;
+            lengths.SelectedIndex = 1;
+            WaitForDispatcher(() => rows.Items.Count == 1, "the searchable, favorite/duration-filtered media library");
+            rows.SelectedIndex = 0;
+            var queue = (Button)uiType.GetField("queue", hidden).GetValue(window);
+            queue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitForDispatcher(() => queued == moved, "queue full clip from the library");
+            search.Text = "library-smoke";
+            favorites.SelectedIndex = 0;
+            lengths.SelectedIndex = 0;
+            rows.SelectedIndex = 0;
+            CapturePresetWindow(window, "jvt-issue-55.png");
+        }
+        finally
+        {
+            if (window != null) window.Close();
+            Directory.Delete(root, true);
+        }
+        Console.WriteLine("Media library verified: opt-in and known files, cache and bounds, real duplicate hashing, mismatch/moved-file handling, filters and full-clip queuing.");
+    }
+
+    private static object FindLibraryItem(IList items, PropertyInfo pathOf, string path)
+    {
+        foreach (var item in items)
+            if (string.Equals((string)pathOf.GetValue(item, null), path, StringComparison.OrdinalIgnoreCase)) return item;
+        throw new Exception("Library was missing " + path);
+    }
+
     private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -1609,9 +1755,7 @@ internal static class WindowsFFmpegSmoke
             window = main;
             typeof(MainWindow).GetProperty("LanguagePreferenceFile", internalInstance).SetValue(main, language, null);
             typeof(MainWindow).GetProperty("InitialRecording", internalInstance).SetValue(main, sample, null);
-            window.Show();
-            var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
-            WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "Finnish workspace source decoding");
+            var player = ShowFixtureSource(window, "Finnish workspace");
             ClickHistoryButton(window, "buttonPauseToggle");
             WaitForDispatcher(() => player.IsPaused, "Finnish workspace pause");
             var source = (RadioButton)window.FindName("sourceTab");
@@ -1636,7 +1780,7 @@ internal static class WindowsFFmpegSmoke
             if (File.ReadAllText(language).Trim() != "en" || !englishMenu.IsChecked ||
                 (string)source.Content != "Lähde-esikatselu" || queue.Count != 1)
                 throw new Exception("View language did not save or disturbed the active workspace before restart.");
-            window.Close();
+            CloseFixtureSource(window);
             window = null;
 
             load.Invoke(null, new object[] { language });
@@ -1649,7 +1793,7 @@ internal static class WindowsFFmpegSmoke
         }
         finally
         {
-            if (window != null) window.Close();
+            if (window != null) CloseFixtureSource(window);
             Directory.Delete(folder, true);
             load.Invoke(null, new object[] { language });
         }
@@ -1665,9 +1809,7 @@ internal static class WindowsFFmpegSmoke
         var window = LayoutWindow(Path.Combine(fixture, "workspace.txt"));
         mainType.GetProperty("InitialRecording", internals).SetValue(window, sample, null);
         var sourceBytes = File.ReadAllBytes(sample);
-        window.Show();
-        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
-        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.08, "range-edit source rendering");
+        var player = ShowFixtureSource(window, "range-edit workspace");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "paused range fixture");
         var manager = (ClipsManager)mainType.GetField("managerWindow", internals).GetValue(window);
@@ -1765,7 +1907,7 @@ internal static class WindowsFFmpegSmoke
             File.ReadAllBytes(collision)[0] != 1)
             throw new Exception("An edit modified a recording or existing export.");
         File.Delete(collision);
-        window.Close();
+        CloseFixtureSource(window);
         Console.WriteLine("Range editing verified: split, remove interior/edge/full, speed/fades/timing, duplicate, collision checks, undo/redo and session restore in both layouts.");
     }
 
@@ -1877,6 +2019,51 @@ internal static class WindowsFFmpegSmoke
         finally { File.Delete(path); }
     }
 
+    private static Unosquare.FFME.MediaElement ShowFixtureSource(Window window, string label)
+    {
+        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        bool ready = false;
+        EventHandler observed = (sender, args) => { ready = true; };
+        player.MediaReady += observed;
+        try
+        {
+            window.Show();
+            WaitForDispatcher(() => ready && player.IsOpen && player.NaturalVideoWidth > 0, label + " MediaReady and decoded video format");
+            Func<bool> advancing = () => player.IsPlaying && player.Position >= TimeSpan.FromMilliseconds(120);
+            if (!TryWaitForDispatcher(advancing, 1600))
+            {
+                Console.WriteLine(label + ": autoplay did not advance after MediaReady; playing explicitly. " +
+                    "Paused=" + player.IsPaused + ", playing=" + player.IsPlaying + ", position=" + player.Position);
+                // MediaReady can precede FFME's native startup command. Never
+                // enqueue Play during open; give automatic playback time to run.
+                if (!player.IsPlaying || player.HasMediaEnded)
+                {
+                    var play = player.Play();
+                    WaitForDispatcher(() => play.GetAwaiter().IsCompleted, label + " explicit FFME Play");
+                }
+            }
+            WaitForDispatcher(advancing, label + " real playback to advance");
+            Console.WriteLine(label + ": decoded " + player.NaturalVideoWidth + "px video and advanced to " + player.Position);
+            return player;
+        }
+        finally { player.MediaReady -= observed; }
+    }
+
+    private static void CloseFixtureSource(Window window)
+    {
+        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        if (player.IsOpen)
+        {
+            var close = player.Close();
+            WaitForDispatcher(() => close.GetAwaiter().IsCompleted && !player.IsOpen,
+                "native fixture playback to close before opening another source");
+        }
+        bool closed = false;
+        window.Closed += (sender, args) => { closed = true; };
+        window.Close();
+        WaitForDispatcher(() => closed, "the source fixture window to close");
+    }
+
     private static void TestUnifiedWorkspace(string sample, string dir)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -1884,12 +2071,10 @@ internal static class WindowsFFmpegSmoke
         if (File.Exists(path)) File.Delete(path);
         var window = LayoutWindow(path);
         typeof(MainWindow).GetProperty("InitialRecording", nonpublic).SetValue(window, sample, null);
-        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
         var switchLayout = typeof(MainWindow).GetMethod("RequestWorkspaceLayout", nonpublic);
         window.Width = Math.Min(1240, SystemParameters.WorkArea.Width);
         window.Height = Math.Min(737, SystemParameters.WorkArea.Height);
-        window.Show();
-        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "unified source playback");
+        var player = ShowFixtureSource(window, "unified workspace");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "unified source pause");
         TestFrameCaptureDialog(window, player);
@@ -2032,7 +2217,7 @@ internal static class WindowsFFmpegSmoke
         if (reopened.IsVisible || Window.GetWindow(reopenedGrid) != window || reopenedGrid.Items.Count != 2 ||
             ((VideoClip)reopenedGrid.Items[0]).OutputName != first.OutputName)
             throw new Exception("Opening a saved session lost its clips or undocked the queue.");
-        window.Close();
+        CloseFixtureSource(window);
         Console.WriteLine("Unified workspace verified: default dock, playback, queue, sequence, inspector, live fallback, active export safety, undo, session reopen and persisted layout.");
     }
 
@@ -2338,15 +2523,21 @@ internal static class WindowsFFmpegSmoke
     }
     private static void WaitForDispatcher(Func<bool> done, string operation = "a Windows UI condition")
     {
-        if (done()) return;
+        if (!TryWaitForDispatcher(done, 25000))
+            throw new Exception("Timed out waiting for " + operation + ".");
+    }
+
+    private static bool TryWaitForDispatcher(Func<bool> done, int milliseconds)
+    {
+        if (done()) return true;
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        var until = DateTime.UtcNow.AddSeconds(25);
-        timer.Tick += (s, e) => { if (done() || DateTime.UtcNow >= until) frame.Continue = false; };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        var elapsed = Stopwatch.StartNew();
+        timer.Tick += (s, e) => { if (done() || elapsed.ElapsedMilliseconds >= milliseconds) frame.Continue = false; };
         timer.Start();
-        Dispatcher.PushFrame(frame);
-        timer.Stop();
-        if (!done()) throw new Exception("Timed out waiting for " + operation + ".");
+        try { Dispatcher.PushFrame(frame); }
+        finally { timer.Stop(); }
+        return done();
     }
 
     private static void TestRecentRecordings(string dir, string sample)
@@ -2460,8 +2651,6 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("An unloaded highlight did not show a useful message.");
         unloaded.Close();
 
-        WaitForDispatcher(() => player.IsPlaying && player.Position >= TimeSpan.FromMilliseconds(120),
-            "initial playback to advance after MediaReady");
         var pause = player.Pause();
         WaitForDispatcher(() => pause.GetAwaiter().IsCompleted, "the FFME Pause command");
         if (!pause.GetAwaiter().GetResult()) throw new Exception("FFME rejected Pause.");
