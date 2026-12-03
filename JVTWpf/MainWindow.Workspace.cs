@@ -319,11 +319,15 @@ namespace JVTWpf
 
         private async Task ReleaseSequenceAsync(SequencePreviewWindow sequence)
         {
-            try { await sequence.StopPlayback(); }
+            try { await sequence.StopPlayback().ConfigureAwait(false); }
             finally
             {
-                sequence.Close();
-                sequenceHost.Content = null;
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        sequence.Close();
+                        sequenceHost.Content = null;
+                    }).Task.ConfigureAwait(false);
             }
         }
     }

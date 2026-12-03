@@ -647,8 +647,8 @@ namespace JVTWpf
             if (!sequenceRelease.IsCompleted)
             {
                 e.Cancel = true;
-                await sequenceRelease;
-                if (!closing) Close();
+                await sequenceRelease.ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => { if (!closing) Close(); }).Task.ConfigureAwait(false);
                 return;
             }
             if (autoSaveSession.IsChecked == true) WriteRecovery();

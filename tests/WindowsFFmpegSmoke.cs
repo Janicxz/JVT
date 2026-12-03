@@ -1279,9 +1279,21 @@ internal static class WindowsFFmpegSmoke
         if (!(bool)switchLayout.Invoke(restored, new object[] { true, false }) ||
             Math.Abs(((ColumnDefinition)restored.FindName("inspectorColumn")).Width.Value - 278) > 2)
             throw new Exception("Workspace did not reload its saved splitter width.");
+        ((ClipsManager)mgrField.GetValue(restored)).Close();
         restored.Close();
+        if (!(bool)switchLayout.Invoke(window, new object[] { true, false }))
+            throw new Exception("Could not return to the unified workspace for session recovery.");
+        var session = Path.Combine(Path.GetDirectoryName(path), "single-window.jvt.json");
+        typeof(MainWindow).GetMethod("SaveSessionTo", nonpublic).Invoke(window, new object[] { session });
+        typeof(MainWindow).GetMethod("OpenSessionFrom", nonpublic).Invoke(window, new object[] { session });
+        var reopened = (ClipsManager)mgrField.GetValue(window);
+        var reopenedGrid = (DataGrid)reopened.FindName("dataGridClips");
+        window.UpdateLayout();
+        if (reopened.IsVisible || Window.GetWindow(reopenedGrid) != window || reopenedGrid.Items.Count != 2 ||
+            ((VideoClip)reopenedGrid.Items[0]).OutputName != first.OutputName)
+            throw new Exception("Opening a saved session lost its clips or undocked the queue.");
         window.Close();
-        Console.WriteLine("Unified workspace verified: default dock, playback, queue, sequence, inspector, live fallback, active export safety, undo and persisted layout.");
+        Console.WriteLine("Unified workspace verified: default dock, playback, queue, sequence, inspector, live fallback, active export safety, undo, session reopen and persisted layout.");
     }
 
     private static void TestSequencePreview(string dir, string sample)
