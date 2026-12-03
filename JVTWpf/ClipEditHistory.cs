@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Windows.Input;
 
 namespace JVTWpf
 {
@@ -57,16 +56,6 @@ namespace JVTWpf
             Changed();
         }
 
-        internal static bool IsUndo(Key key, ModifierKeys modifiers)
-        {
-            return key == Key.Z && modifiers == ModifierKeys.Control;
-        }
-
-        internal static bool IsRedo(Key key, ModifierKeys modifiers)
-        {
-            return (key == Key.Y && modifiers == ModifierKeys.Control) ||
-                (key == Key.Z && modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
-        }
     }
 
     // Undo restores the original objects and order, so selections and earlier edits still refer to the same clips.

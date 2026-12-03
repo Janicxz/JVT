@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -129,6 +129,9 @@ namespace JVTWpf
             PreviewKeyDown += OnPreviewKeyDown;
             queue.CollectionChanged += QueueChanged;
             Closed += OnClosed;
+            ShortcutMap.Changed += RefreshShortcutLabel;
+            Closed += (sender, args) => ShortcutMap.Changed -= RefreshShortcutLabel;
+            RefreshShortcutLabel();
             ObserveQueue();
             Rebuild();
         }
@@ -330,18 +333,27 @@ namespace JVTWpf
             }
         }
 
+        private void RefreshShortcutLabel()
+        {
+            sequencePlay.ToolTip = ShortcutMap.Current.Label(EditorCommand.TogglePlayback);
+        }
+
         private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (HighlightSelection.IsTextOrPicker(e.OriginalSource as DependencyObject)) return;
-            if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
+            var command = ShortcutMap.Current.Find(e);
+            if (command == EditorCommand.TogglePlayback)
             {
                 e.Handled = true;
                 if (!e.IsRepeat && sequencePlay.IsEnabled) await TogglePlayback();
             }
-            else if (!moving && history != null)
+            else if (!moving && history != null && (command == EditorCommand.Undo || command == EditorCommand.Redo))
             {
-                if (ClipEditHistory.IsUndo(e.Key, Keyboard.Modifiers)) { e.Handled = true; if (!e.IsRepeat) history.Undo(); }
-                else if (ClipEditHistory.IsRedo(e.Key, Keyboard.Modifiers)) { e.Handled = true; if (!e.IsRepeat) history.Redo(); }
+                e.Handled = true;
+                if (!e.IsRepeat)
+                {
+                    if (command == EditorCommand.Undo) history.Undo();
+                    else history.Redo();
+                }
             }
         }
 

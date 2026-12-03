@@ -101,6 +101,9 @@
     <Compile Include="EditingSession.cs" />
     <Compile Include="RelinkSourcesWindow.cs" />
     <Compile Include="HighlightSelection.cs" />
+    <Compile Include="ShortcutMap.cs" />
+    <Compile Include="ShortcutWindow.cs" />
+    <Compile Include="UiText.Shortcuts.cs" />
     <Compile Include="RecentRecordings.cs" />
     <Compile Include="MediaLibrary.cs" />
     <Compile Include="MediaLibraryWindow.cs" />
