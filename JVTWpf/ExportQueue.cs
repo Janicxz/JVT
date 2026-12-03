@@ -149,9 +149,9 @@ namespace JVTWpf
         internal ExportJob Enqueue(ExportSnapshot snapshot, ExportPlan plan, ISet<string> approved)
         {
             dispatcher.VerifyAccess();
-            if (Jobs.Count(job => !job.Completion.Task.IsCompleted) >= PendingLimit)
+            if (Jobs.Count(candidate => !candidate.Completion.Task.IsCompleted) >= PendingLimit)
                 throw new InvalidOperationException("The export queue is full. Wait or cancel a pending job.");
-            foreach (var old in Jobs.Where(job => job.Completion.Task.IsCompleted).Take(Math.Max(0, Jobs.Count - 99)).ToArray())
+            foreach (var old in Jobs.Where(candidate => candidate.Completion.Task.IsCompleted).Take(Math.Max(0, Jobs.Count - 99)).ToArray())
                 Jobs.Remove(old);
             var job = new ExportJob(snapshot, plan, approved);
             Jobs.Add(job);
