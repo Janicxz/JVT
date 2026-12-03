@@ -185,7 +185,12 @@ namespace JVTWpf
             qualityMode.Unchecked += (sender, args) => RefreshEffectiveSettings();
             qualityValue.TextChanged += (sender, args) => RefreshEffectiveSettings();
             RefreshEffectiveSettings();
-            codecPicker.SelectionChanged += (sender, args) => RefreshEffectiveSettings();
+            codecPicker.SelectionChanged += (sender, args) =>
+            {
+                if (applyingPreset) return;
+                if (SelectedCodec() != "H.264") checkBoxFastExport.IsChecked = false;
+                RefreshEncoderPicker(encoderProblem);
+            };
             checkBoxFastExport.Checked += (sender, args) => RefreshEffectiveSettings();
             checkBoxFastExport.Unchecked += (sender, args) => RefreshEffectiveSettings();
             h264EncoderPicker.SelectionChanged += (sender, args) =>
@@ -193,7 +198,7 @@ namespace JVTWpf
                 if (applyingEncoder) return;
                 var selected = h264EncoderPicker.SelectedItem as H264EncoderOption;
                 if (selected == null) return;
-                presets.PreferredH264Encoder = selected.Id;
+                presets.PreferEncoder(SelectedCodec(), selected.Id);
                 Persist("");
                 RefreshEffectiveSettings();
             };
@@ -295,10 +300,10 @@ namespace JVTWpf
             qualityMode.IsChecked = preset.Quality.HasValue;
             qualityValue.Text = (preset.Quality ?? 23).ToString(CultureInfo.InvariantCulture);
             comboBoxFileSizeMax.Text = preset.LimitMiB.ToString(CultureInfo.InvariantCulture);
-            codecPicker.SelectedIndex = preset.Codec == "HEVC" ? 1 : 0;
+            codecPicker.SelectedIndex = preset.Codec == "AV1" ? 2 : preset.Codec == "HEVC" ? 1 : 0;
             checkBoxFastExport.IsChecked = preset.Fast;
             applyingPreset = false;
-            RefreshEffectiveSettings();
+            RefreshEncoderPicker(encoderProblem);
         }
 
         private ExportPreset ReadCurrentPreset()
@@ -313,7 +318,7 @@ namespace JVTWpf
             if (qualityMode.IsChecked == true && !int.TryParse(qualityValue.Text, out quality))
                 throw new InvalidDataException(UiText.Get("Quality must be a whole number from 1 to 51."));
             var preset = new ExportPreset { Quality = qualityMode.IsChecked == true ? (int?)quality : null, Name = presets.Active, Width = width, Height = height, Fps = fps,
-                Bitrate = bitrate, LimitMiB = limit, Codec = codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264",
+                Bitrate = bitrate, LimitMiB = limit, Codec = SelectedCodec(),
                 Fast = checkBoxFastExport.IsChecked == true };
             preset.Validate();
             return preset;
@@ -550,6 +555,9 @@ namespace JVTWpf
             outputNamingButton.Content = presets.Naming?.Enabled == true ? UiText.Get("Names: template…") : UiText.Get("Output names…");
         }
 
+        private string encoderProblem;
+        private string SelectedCodec() { return codecPicker.SelectedIndex == 2 ? "AV1" : codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264"; }
+
         private void RefreshEffectiveSettings()
         {
             if (applyingPreset) return;
@@ -558,24 +566,27 @@ namespace JVTWpf
             {
                 var preset = ReadCurrentPreset();
                 bool h264 = preset.Codec == "H.264";
-                h264EncoderPicker.IsEnabled = h264 && !probing;
-                retryH264OnCpu.IsEnabled = h264 && cpuReady;
+                string cpu = H264EncoderProbe.Software(preset.Codec);
+                h264EncoderPicker.IsEnabled = !probing;
+                retryH264OnCpu.IsEnabled = cpuReady;
+                checkBoxFastExport.IsEnabled = h264;
                 var active = h264EncoderPicker.SelectedItem as H264EncoderOption;
-                string label = !h264 ? UiText.Get("Software (libx265)") : active == null ? null : UiText.Get(active.Label);
-                if (h264 && active != null && !active.Ready && active.Id != H264EncoderProbe.Cpu && cpuReady &&
+                string label = active == null ? null : UiText.Get(active.Label);
+                if (active != null && !active.Ready && active.Id != cpu && cpuReady &&
                     retryH264OnCpu.IsChecked == true)
-                    label = UiText.Format("{0} (saved hardware unavailable)", UiText.Get(H264EncoderProbe.Label(H264EncoderProbe.Cpu)));
+                    label = UiText.Format("{0} (saved hardware unavailable)", UiText.Get(H264EncoderProbe.Label(cpu)));
                 bool qualityEnabled = preset.Quality.HasValue;
-                string scale = !h264 || active == null ? "CRF"
-                    : active.Id == "h264_nvenc" ? "CQ" : active.Id == "h264_qsv" ? "ICQ" : active.Id == "h264_amf" ? "QP" : "CRF";
+                string scale = active == null ? "CRF"
+                    : active.Id.EndsWith("_nvenc", StringComparison.Ordinal) ? "CQ" : active.Id.EndsWith("_qsv", StringComparison.Ordinal) ? "ICQ" : active.Id.EndsWith("_amf", StringComparison.Ordinal) ? "QP" : "CRF";
                 qualityScale.Text = scale + " (1–51)";
                 qualityStatus.Text = !qualityEnabled ? "" : preset.LimitMiB > 0
                     ? UiText.Get("The size cap overrides quality and uses verified bitrate retries.")
-                    : h264 && active != null && active.Ready && active.Id != H264EncoderProbe.Cpu && !active.QualityReady
+                    : active != null && active.Ready && active.Id != cpu && !active.QualityReady
                         ? UiText.Get("The hardware quality probe failed. Choose software or enable CPU fallback.")
                         : preset.Fast ? UiText.Get("Quality applies only when encoding, not to Fast stream copy.")
                         : UiText.Get("Lower values mean higher quality. Scales are not equivalent.");
-                effectiveSettings.Text = UiText.Get(presets.Active) + "  |  " + preset.Describe(label);
+                effectiveSettings.Text = UiText.Get(presets.Active) + "  |  " + preset.Describe(label) + " · MP4" + (!h264
+                    ? " · " + UiText.Get("Older players and the JVT preview may not decode this codec.") : "");
             }
             catch (InvalidDataException ex) { effectiveSettings.Text = ex.Message; }
         }
@@ -588,24 +599,24 @@ namespace JVTWpf
             RefreshEffectiveSettings();
         }
 
-        private string ResolveH264(ExportPreset preset, out string notice)
+        private string ResolveEncoder(ExportPreset preset, out string notice)
         {
             notice = null;
-            if (preset.Codec != "H.264") return null;
+            string cpu = H264EncoderProbe.Software(preset.Codec);
             var chosen = h264EncoderPicker.SelectedItem as H264EncoderOption;
-            if (probing && presets.PreferredH264Encoder != null && presets.PreferredH264Encoder != H264EncoderProbe.Cpu)
+            if (probing && (preset.Codec != "H.264" || (presets.PreferredEncoder(preset.Codec) ?? cpu) != cpu))
                 throw new InvalidOperationException(UiText.Get("JVT is still checking the saved hardware encoder. Try again when the check finishes."));
-            if (chosen == null) throw new InvalidOperationException(UiText.Get("Choose a working H.264 encoder."));
+            if (chosen == null) throw new InvalidOperationException(UiText.Get("Choose a working video encoder."));
             if (chosen.Ready)
             {
-                if (chosen.Id == H264EncoderProbe.Cpu) return null;
+                if (chosen.Id == cpu) return null;
                 if (!preset.Quality.HasValue || preset.LimitMiB > 0 || chosen.QualityReady) return chosen.Id;
                 if (!cpuReady || retryH264OnCpu.IsChecked != true)
                     throw new InvalidOperationException(UiText.Get("The hardware quality probe failed. Choose software or enable CPU fallback."));
                 notice = UiText.Get("CPU fallback (hardware quality unavailable)");
                 return null;
             }
-            if (chosen.Id != H264EncoderProbe.Cpu && cpuReady && retryH264OnCpu.IsChecked == true)
+            if (chosen.Id != cpu && cpuReady && retryH264OnCpu.IsChecked == true)
             {
                 notice = UiText.Format("CPU fallback ({0} unavailable)", UiText.Get(H264EncoderProbe.Label(chosen.Id)));
                 return null;
@@ -907,7 +918,7 @@ namespace JVTWpf
             if (missing != null)
                 throw new InvalidDataException(UiText.Format("Source is missing: {0}. Relink it in the main window.", missing.filePath));
             string notice;
-            string hardwareCodec = ResolveH264(preset, out notice);
+            string hardwareCodec = ResolveEncoder(preset, out notice);
             var snapshot = new ExportSnapshot(exportClips, preset, presets.Naming, hardwareCodec,
                 cpuReady && retryH264OnCpu.IsChecked == true, notice);
             var queue = ExportQueue.Shared;
@@ -972,38 +983,49 @@ namespace JVTWpf
             string problem = null;
             try
             {
-                detected = await H264EncoderProbe.DetectAsync(FFmpegRuntime.GetEncoderPath()).ConfigureAwait(false);
+                detected = await H264EncoderProbe.DetectAllAsync(FFmpegRuntime.GetEncoderPath()).ConfigureAwait(false);
             }
             catch (Exception ex) { problem = ex.Message; }
             await Dispatcher.InvokeAsync(() => { if (!closed) ApplyDetectedEncoders(problem); }).Task.ConfigureAwait(false);
         }
 
-        private void ApplyDetectedEncoders(string problem)
+        private void RefreshEncoderPicker(string problem)
         {
-            probing = false;
-            var cpu = detected.FirstOrDefault(x => x.Id == H264EncoderProbe.Cpu) ??
-                new H264EncoderOption(H264EncoderProbe.Cpu, H264EncoderProbe.Label(H264EncoderProbe.Cpu), false, problem);
+            string codec = SelectedCodec();
+            string[] ids = H264EncoderProbe.Encoders(codec);
+            string cpuId = ids[0];
+            var cpu = detected.FirstOrDefault(x => x.Id == cpuId)
+                ?? new H264EncoderOption(cpuId, H264EncoderProbe.Label(cpuId), probing && codec == "H.264", problem);
             cpuReady = cpu.Ready;
             var available = new List<H264EncoderOption> { cpu };
-            available.AddRange(detected.Where(option => option.Id != H264EncoderProbe.Cpu && option.Ready));
-            var selected = available.FirstOrDefault(option => option.Id == presets.PreferredH264Encoder);
-            if (selected == null && presets.PreferredH264Encoder != null && presets.PreferredH264Encoder != H264EncoderProbe.Cpu)
+            var vendors = detected.Where(option => option.Id != cpuId && ids.Contains(option.Id)).ToList();
+            available.AddRange(vendors.Where(option => option.Ready));
+            string preference = presets.PreferredEncoder(codec);
+            var selected = available.FirstOrDefault(option => option.Id == preference);
+            if (selected == null && preference != null && ids.Contains(preference))
             {
-                var old = detected.FirstOrDefault(option => option.Id == presets.PreferredH264Encoder);
-                selected = new H264EncoderOption(presets.PreferredH264Encoder,
-                    UiText.Format("{0} (unavailable)", UiText.Get(H264EncoderProbe.Label(presets.PreferredH264Encoder))), false, old == null ? problem : old.Detail);
+                var old = vendors.FirstOrDefault(option => option.Id == preference);
+                selected = new H264EncoderOption(preference,
+                    UiText.Format("{0} (unavailable)", UiText.Get(H264EncoderProbe.Label(preference))), false, old == null ? problem : old.Detail);
                 available.Add(selected);
             }
             applyingEncoder = true;
             h264EncoderPicker.ItemsSource = available;
             h264EncoderPicker.SelectedItem = selected ?? cpu;
             applyingEncoder = false;
-            string[] vendors = detected.Where(option => option.Id != H264EncoderProbe.Cpu)
-                .Select(option => option.Label + ": " + (option.Ready ? UiText.Get("ready") : UiText.Get("unavailable"))).ToArray();
-            hardwareStatus.Text = problem ?? ((cpuReady ? "" : UiText.Get("CPU unavailable · ")) + string.Join(" · ", vendors));
+            hardwareStatus.Text = probing ? UiText.Get("Checking available encoders…") :
+                problem ?? ((cpuReady ? "" : UiText.Get("CPU unavailable · ")) + string.Join(" · ", vendors
+                    .Select(option => option.Label + ": " + (option.Ready ? UiText.Get("ready") : UiText.Get("unavailable")))));
             hardwareStatus.ToolTip = problem ?? string.Join(Environment.NewLine + Environment.NewLine,
-                detected.Select(option => option.Label + ": " + option.Detail));
+                vendors.Select(option => option.Label + ": " + option.Detail));
             RefreshEffectiveSettings();
+        }
+
+        private void ApplyDetectedEncoders(string problem)
+        {
+            probing = false;
+            encoderProblem = problem;
+            RefreshEncoderPicker(problem);
             if (quickAfterProbe)
             {
                 quickAfterProbe = false;

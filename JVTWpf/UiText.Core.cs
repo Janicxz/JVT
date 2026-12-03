@@ -44,6 +44,12 @@ namespace JVTWpf
             target["CPU fallback (hardware quality unavailable)"] = "Varakoodaus suorittimella (laitteiston laatutila ei toimi)";
             target["Quality target"] = "Laatutavoite";
             target["This encoder does not support JVT's quality mode."] = "Tämä koodain ei tue JVT:n laatutilaa.";
+            target["The saved codec encoder preference is invalid."] = "Koodekin tallennettu koodainvalinta ei kelpaa.";
+            target["Preview could not open this recording. The older playback runtime may not support its codec."] = "Tallennetta ei voitu avata esikatseluun. Vanhempi toistokirjasto ei välttämättä tue sen koodekkia.";
+            target["Video encoder"] = "Videokoodain";
+            target["Software (SVT-AV1)"] = "Ohjelmisto (SVT-AV1)";
+            target["Choose a working video encoder."] = "Valitse toimiva videokoodain.";
+            target["Older players and the JVT preview may not decode this codec."] = "Vanhemmat soittimet ja JVT:n esikatselu eivät välttämättä pysty toistamaan tätä koodekkia.";
             target["_File"] = "_Tiedosto";
             target["_Open recording…"] = "_Avaa tallenne…";
             target["_View"] = "_Näytä";

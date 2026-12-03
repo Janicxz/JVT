@@ -30,7 +30,7 @@ namespace JVTWpf
                 Width > 8192 || Height > 8192 || Width % 2 != 0 || Height % 2 != 0 ||
                 Fps < 1 || Fps > 240 || Bitrate < 16 || Bitrate > 250000 ||
                 LimitMiB < 0 || LimitMiB > 102400 ||
-                (Codec != "H.264" && Codec != "HEVC"))
+                (Codec != "H.264" && Codec != "HEVC" && Codec != "AV1"))
                 throw new InvalidDataException(UiText.Get("Use even dimensions from 2 to 8192, 1–240 FPS, 16–250000 kb/s, and a size limit of 0–102400 MiB."));
             if (Quality.HasValue && (Quality.Value < 1 || Quality.Value > 51))
                 throw new InvalidDataException(UiText.Get("Quality must be a whole number from 1 to 51."));
@@ -56,6 +56,19 @@ namespace JVTWpf
         [DataMember] public string Active { get; set; }
         [DataMember] public List<ExportPreset> Items { get; set; }
         [DataMember(EmitDefaultValue = false)] public string PreferredH264Encoder { get; set; }
+        [DataMember(EmitDefaultValue = false)] public string PreferredHevcEncoder { get; set; }
+        [DataMember(EmitDefaultValue = false)] public string PreferredAv1Encoder { get; set; }
+        internal string PreferredEncoder(string codec)
+        {
+            return codec == "AV1" ? PreferredAv1Encoder : codec == "HEVC" ? PreferredHevcEncoder : PreferredH264Encoder;
+        }
+        internal void PreferEncoder(string codec, string value)
+        {
+            if (codec == "AV1") PreferredAv1Encoder = value;
+            else if (codec == "HEVC") PreferredHevcEncoder = value;
+            else PreferredH264Encoder = value;
+        }
+
         [DataMember(EmitDefaultValue = false)] public bool? RetryH264OnCpu { get; set; }
         [DataMember(EmitDefaultValue = false)] public ExportNaming Naming { get; set; }
 
@@ -86,8 +99,12 @@ namespace JVTWpf
                 throw new InvalidDataException("The saved export presets are invalid.");
             foreach (var item in Items) item.Validate();
             if (Naming?.Enabled == true) Naming.Validate();
-            if (PreferredH264Encoder != null && !H264EncoderProbe.IsKnown(PreferredH264Encoder))
-                throw new InvalidDataException("The saved H.264 encoder preference is invalid.");
+            foreach (var codec in new[] { "H.264", "HEVC", "AV1" })
+            {
+                var preferred = PreferredEncoder(codec);
+                if (preferred != null && !H264EncoderProbe.Encoders(codec).Contains(preferred))
+                    throw new InvalidDataException(UiText.Get("The saved codec encoder preference is invalid."));
+            }
         }
 
         internal static ExportPresets Load(string path, out string warning)
@@ -105,7 +122,7 @@ namespace JVTWpf
                     return result;
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SerializationException || ex is System.Xml.XmlException)
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is SerializationException || ex is System.Xml.XmlException)
             {
                 warning = UiText.Get("Saved presets could not be loaded. Defaults are shown. ") + ex.Message;
                 return Defaults();

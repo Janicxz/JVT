@@ -66,7 +66,7 @@ namespace JVTWpf
             Action<EncoderProgressEventArgs> progress, Action<ExportResult> published)
         {
             var encoder = new FFmpegEncoder(clips) {
-                SoftwareCodec = preset?.Codec == "HEVC" ? "libx265" : "libx264",
+                SoftwareCodec = H264EncoderProbe.Software(preset?.Codec),
                 Quality = preset?.Quality, HardwareCodec = hardware, RetryOnCpu = retryOnCpu, EncoderNotice = notice,
                 ApprovedOverwrites = approved, OutputPlan = plan, Cancellation = token, OutputPublished = published
             };
