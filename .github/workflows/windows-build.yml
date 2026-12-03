@@ -44,6 +44,8 @@ jobs:
             throw 'Unexpected AutoGen source archive checksum.'
           }
           if (Get-ChildItem package/ffmpeg -Recurse -File -Include '*.dll','*.exe') { throw 'Native FFmpeg must not be in the portable distribution.' }
+          if ($env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Missing exact build commit.' }
+          $env:GITHUB_SHA | Set-Content -Encoding ascii package/JVT-BUILD.txt
           Compress-Archive -Path 'package/*' -DestinationPath JVT-Windows-Portable.zip
           $hash = (Get-FileHash JVT-Windows-Portable.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  JVT-Windows-Portable.zip" | Set-Content -Encoding ascii SHA256SUMS.txt

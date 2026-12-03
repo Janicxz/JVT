@@ -261,3 +261,11 @@ H.264 remains the default for broad playback compatibility. In export settings, 
 ### Batch export
 
 Use **Batch export…** in Recent recordings for selected full recordings, or **Multiple formats…** on the selected range in Clip Manager. Choose an MP4 preset and independent settings for GIF and WebP. An animation is a bounded excerpt from the start of each selected range, not a conversion of the entire recording. The dialog shows the job count and destination; outputs receive unique names and never replace existing files. Each output is a separate export job, so you can cancel or retry it without discarding other completed files.
+
+### Checking for updates
+
+**Help → Check for updates…** opens the official JVT release check. Checks at startup are off unless you opt in. JVT compares stable versions, matches the installed build to its published release when available, and shows release notes and download size. Older/unpublished builds can appear as unknown.
+
+After saving your edit and finishing exports, you can explicitly download and stage a compatible portable ZIP. JVT checks the ZIP against GitHub's published SHA-256 digest and the release's checksum file. Both are published through the same repository; this is not independent code signing. JVT does not extract, run or replace the staged archive.
+
+To install, close JVT and extract into a **new folder**. Copy your existing portable `settings` and compatible native FFmpeg files into the new installation as needed; non-portable settings stay in their normal location. Keep existing sessions, outputs and the old JVT folder untouched. Start the new copy only after reviewing the release; if it does not work, reopen your old copy.

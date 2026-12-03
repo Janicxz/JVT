@@ -26,6 +26,7 @@ namespace JVTWpf
             AddLibraryTranslations(target);
             AddShortcutTranslations(target);
             AddWatchTranslations(target);
+            AddUpdateTranslations(target);
             return target;
         }
 

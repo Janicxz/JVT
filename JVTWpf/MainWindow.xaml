@@ -46,6 +46,7 @@
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Help'}">
                 <MenuItem x:Name="ffmpegSetupMenu" Header="{local:UiTextExtension 'FFmpeg setup and repair…'}"/>
+                <MenuItem x:Name="checkUpdatesMenu" Header="{local:UiTextExtension 'Check for updates…'}"/>
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Settings'}">
                 <MenuItem x:Name="keyboardShortcutsMenu" Header="{local:UiTextExtension 'Keyboard shortcuts…'}"/>
