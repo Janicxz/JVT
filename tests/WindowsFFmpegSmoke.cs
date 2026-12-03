@@ -3017,11 +3017,11 @@ internal static class WindowsFFmpegSmoke
             if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
                 throw new Exception("The marked range did not render without altering the queue: " + job.Details);
             var ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg", "encoder", "ffmpeg.exe");
-            RunFfmpeg(ffmpeg, "-i "" + output + "" -map 0:v:0 -f null NUL");
+            RunFfmpeg(ffmpeg, "-i \"" + output + "\" -map 0:v:0 -f null NUL");
             var ffprobe = Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(ffmpeg), "ffprobe"), ".exe");
             using (var probe = Process.Start(new ProcessStartInfo { FileName = ffprobe, UseShellExecute = false,
                 RedirectStandardOutput = true, CreateNoWindow = true,
-                Arguments = "-v error -show_entries format=duration -of csv=p=0 "" + output + """ }))
+                Arguments = "-v error -show_entries format=duration -of csv=p=0 \"" + output + "\"" }))
             {
                 string raw = probe.StandardOutput.ReadToEnd().Trim();
                 probe.WaitForExit();
