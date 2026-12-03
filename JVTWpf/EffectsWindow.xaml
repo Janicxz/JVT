@@ -19,6 +19,8 @@
                         <TextBlock Text="{local:UiTextExtension 'Speed (×)'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="fxSpeed" Width="60" Text="1"/>
                     </WrapPanel>
+                    <Button x:Name="fxFraming" Content="{local:UiTextExtension 'Zoom and pan…'}" HorizontalAlignment="Left"
+                            Margin="0,0,0,9" Padding="10,4"/>
                     <TextBlock Text="{local:UiTextExtension 'Fades (seconds)'}" FontWeight="SemiBold" Margin="0,0,0,3"/>
                     <UniformGrid Columns="4" Margin="0,0,0,8">
                         <TextBlock Text="{local:UiTextExtension 'Video in'}" Margin="0,0,4,0"/><TextBlock Text="{local:UiTextExtension 'Video out'}" Margin="0,0,4,0"/>

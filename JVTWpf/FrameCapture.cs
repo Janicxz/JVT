@@ -49,7 +49,7 @@ namespace JVTWpf
                         Directory.CreateDirectory(directory);
                         title = VideoEffects.CreateTextAsset(directory, 0, fx.Text);
                     }
-                    graph = fx.VideoGraph((clip.End - clip.Start).TotalSeconds, geometry, clip.Crop?.OutputHeight ?? preset.Height, title) +
+                    graph = fx.VideoGraphWithCanvas((clip.End - clip.Start).TotalSeconds, geometry, clip.Crop?.OutputWidth ?? preset.Width, clip.Crop?.OutputHeight ?? preset.Height, title) +
                         ",select='gte(t," + VideoEffects.N((position - clip.Start).TotalSeconds / fx.Speed) + ")'";
                 }
                 // Accurate input seeking (transcoding, not stream copy) drops frames before the requested timestamp.
