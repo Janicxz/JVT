@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace JVTWpf
 {
@@ -15,14 +16,16 @@ namespace JVTWpf
             "sample_rate,channels,channel_layout,time_base,extradata_hash";
         private static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
         private readonly string ffprobe;
+        private readonly CancellationToken cancellation;
         private readonly Action<string> ffmpeg;
 
-        internal FastStreamCopy(string encoder, Action<string> ffmpeg)
+        internal FastStreamCopy(string encoder, Action<string> ffmpeg, CancellationToken cancellation)
         {
             ffprobe = Path.Combine(Path.GetDirectoryName(encoder), "ffprobe.exe");
             if (!File.Exists(ffprobe))
                 throw new InvalidOperationException("Fast export requires ffprobe.exe beside ffmpeg.exe. Add it from the same package, or choose Accurate.");
             this.ffmpeg = ffmpeg;
+            this.cancellation = cancellation;
         }
 
         internal int AudioTracks(string file)
@@ -46,12 +49,12 @@ namespace JVTWpf
                 "-show_entries frame=best_effort_timestamp_time -of compact=p=0:nk=1", clip.filePath));
             if (!keys.Any(key => WithinKeyframe(key, requested)))
                 throw new InvalidOperationException("Clip Start is not on a verified keyframe.");
-            return VerifiedExport.Write(destination, overwrite, 0, duration, 1, 0, (temporary, video, audio) =>
+            return VerifiedExport.WriteWithAudioTracks(destination, overwrite, 0, duration, 1, 0, 1, (temporary, video, audio) =>
             {
                 ffmpeg("-xerror -ss " + Time(start) + " -i " + Quote(clip.filePath) + " -t " + Time(duration) +
                     " -map 0:v:0 -map 0:a? -c copy -avoid_negative_ts make_zero -y " + Quote(temporary));
                 Validate(temporary, streams.Length, duration);
-            }).WithMode("Fast · stream copy");
+            }, cancellation).WithMode("Fast · stream copy");
         }
 
         internal ExportResult Merge(IList<string> paths, string destination, bool overwrite)
@@ -73,12 +76,12 @@ namespace JVTWpf
                     throw new InvalidOperationException("Fast merge requires clips in the same output folder.");
                 var entries = paths.Select(file => "file '" + Path.GetFileName(file).Replace("'", "'\\''") + "'");
                 File.WriteAllLines(list, new[] { "ffconcat version 1.0" }.Concat(entries), new UTF8Encoding(false));
-                return VerifiedExport.Write(destination, overwrite, 0, duration, 1, 0, (temporary, video, audio) =>
+                return VerifiedExport.WriteWithAudioTracks(destination, overwrite, 0, duration, 1, 0, 1, (temporary, video, audio) =>
                 {
                     ffmpeg("-xerror -f concat -safe 0 -i " + Quote(list) +
                         " -map 0:v:0 -map 0:a? -c copy -avoid_negative_ts make_zero -y " + Quote(temporary));
                     Validate(temporary, signature.Length, duration);
-                }).WithMode("Fast · stream copy");
+                }, cancellation).WithMode("Fast · stream copy");
             }
             finally
             {
@@ -119,6 +122,7 @@ namespace JVTWpf
 
         private string Probe(string options, string file)
         {
+            cancellation.ThrowIfCancellationRequested();
             using (var process = Process.Start(new ProcessStartInfo
             {
                 FileName = ffprobe, Arguments = "-v error " + options + " " + Quote(file),
@@ -126,16 +130,20 @@ namespace JVTWpf
                 RedirectStandardOutput = true, RedirectStandardError = true
             }))
             {
+                using (cancellation.Register(() => FFmpegEncoder.TryStop(process)))
+                {
                 var output = process.StandardOutput.ReadToEndAsync();
                 var error = process.StandardError.ReadToEndAsync();
                 if (!process.WaitForExit(30000))
                 {
-                    process.Kill();
+                    FFmpegEncoder.TryStop(process);
                     throw new InvalidOperationException("FFprobe timed out on " + Path.GetFileName(file) + ".");
                 }
+                cancellation.ThrowIfCancellationRequested();
                 if (process.ExitCode != 0)
                     throw new InvalidOperationException("FFprobe could not inspect " + Path.GetFileName(file) + ": " + error.GetAwaiter().GetResult().Trim());
                 return output.GetAwaiter().GetResult();
+                }
             }
         }
 

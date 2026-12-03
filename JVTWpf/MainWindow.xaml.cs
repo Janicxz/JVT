@@ -603,8 +603,22 @@ namespace JVTWpf
             window.RequestQuickExportAfterEncoderCheck();
         }
 
-        private void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+        private bool exitingAfterExports;
+
+        private async void MainWindow_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (ExportQueue.Shared.HasWork)
+            {
+                e.Cancel = true;
+                if (exitingAfterExports) return;
+                if (MessageBox.Show(this, "Cancel pending and running exports and exit? Completed files are kept.",
+                    "JVT exports", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                exitingAfterExports = true;
+                recordingStatus.Text = "Stopping exports before closing…";
+                await ExportQueue.Shared.CancelAll().ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(new Action(Close)).Task.ConfigureAwait(false);
+                return;
+            }
             if (autoSaveSession.IsChecked == true) WriteRecovery();
             StopTimelineRequest();
             recoveryTimer.Stop();

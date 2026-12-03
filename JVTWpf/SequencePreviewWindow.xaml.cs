@@ -326,12 +326,13 @@ namespace JVTWpf
         {
             if (!playing || moving || active == null || closing) return;
             if (seekTimer.IsEnabled || Mouse.LeftButton == MouseButtonState.Pressed) return;
-            if (sequencePlayer.Position >= boundary || sequencePlayer.HasMediaEnded)
+            var mediaPosition = sequencePlayer.ActualPosition ?? sequencePlayer.Position;
+            if (mediaPosition >= boundary || sequencePlayer.HasMediaEnded)
             {
                 await MoveTo(active.Offset + active.Length, true);
                 return;
             }
-            position = active.Offset + Max(TimeSpan.Zero, Min(active.Length, sequencePlayer.Position - active.Clip.Start));
+            position = active.Offset + Max(TimeSpan.Zero, Min(active.Length, mediaPosition - active.Clip.Start));
             DrawPosition();
         }
 
@@ -339,6 +340,51 @@ namespace JVTWpf
         {
             var operation = await Dispatcher.InvokeAsync(() => closing ? Task.FromResult(false).ConfigureAwait(false) : command()).Task.ConfigureAwait(false);
             return await operation;
+        }
+
+        private async Task<bool> OpenReady(string path)
+        {
+            // The Open command finishes before the connector finishes loading and raises MediaReady.
+            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler handler = (s, e) => ready.TrySetResult(true);
+            await Dispatcher.InvokeAsync(() => sequencePlayer.MediaReady += handler).Task.ConfigureAwait(false);
+            try
+            {
+                if (!await Command(() => sequencePlayer.Open(new Uri(path, UriKind.Absolute))).ConfigureAwait(false))
+                    return false;
+                return await Task.WhenAny(ready.Task, Task.Delay(6000)).ConfigureAwait(false) == ready.Task;
+            }
+            finally
+            {
+                await Dispatcher.InvokeAsync(() => sequencePlayer.MediaReady -= handler).Task.ConfigureAwait(false);
+            }
+        }
+
+        private async Task<bool> SeekReady(TimeSpan target, int version)
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (await Dispatcher.InvokeAsync(() => closing || version != revision).Task.ConfigureAwait(false)) return false;
+                var accepted = await Command(() => sequencePlayer.Seek(target)).ConfigureAwait(false);
+                if (accepted)
+                {
+                    for (int check = 0; check < 15; check++)
+                    {
+                        if (await Dispatcher.InvokeAsync(() => closing || version != revision).Task.ConfigureAwait(false)) return false;
+                        var reached = await Dispatcher.InvokeAsync(() =>
+                        {
+                            var at = sequencePlayer.ActualPosition ?? sequencePlayer.Position;
+                            var fps = sequencePlayer.VideoFrameRate;
+                            double tolerance = fps > 0 ? Math.Max(0.06, Math.Min(0.30, 1.0 / fps)) : 0.1;
+                            return !sequencePlayer.IsSeeking && Math.Abs((at - target).TotalSeconds) <= tolerance;
+                        }).Task.ConfigureAwait(false);
+                        if (reached) return true;
+                        await Task.Delay(40).ConfigureAwait(false);
+                    }
+                }
+                else await Task.Delay(60).ConfigureAwait(false);
+            }
+            return false;
         }
 
         internal async Task MoveTo(TimeSpan target, bool resume)
@@ -371,7 +417,7 @@ namespace JVTWpf
                     if (!same)
                     {
                         await Command(() => sequencePlayer.IsOpen ? sequencePlayer.Close() : Task.FromResult(true).ConfigureAwait(false)).ConfigureAwait(false);
-                        open = await Command(() => sequencePlayer.Open(new Uri(path, UriKind.Absolute))).ConfigureAwait(false);
+                        open = await OpenReady(path).ConfigureAwait(false);
                         await Dispatcher.InvokeAsync(() => openPath = open ? path : null).Task.ConfigureAwait(false);
                     }
                     var duration = await Dispatcher.InvokeAsync(() => open && sequencePlayer.HasVideo
@@ -381,8 +427,7 @@ namespace JVTWpf
                         await MarkSkipped(row, "Skipped an unreadable or shorter-than-expected recording: ", version).ConfigureAwait(false);
                         continue;
                     }
-                    if (!await Command(() => version == revision ? sequencePlayer.Seek(start + offset) :
-                        Task.FromResult(false).ConfigureAwait(false)).ConfigureAwait(false))
+                    if (!await SeekReady(start + offset, version).ConfigureAwait(false))
                     {
                         await MarkSkipped(row, "Skipped a recording that could not seek: ", version).ConfigureAwait(false);
                         continue;

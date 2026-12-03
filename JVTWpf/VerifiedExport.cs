@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 
 namespace JVTWpf
 {
@@ -42,8 +43,10 @@ namespace JVTWpf
         }
 
         internal static ExportResult WriteWithAudioTracks(string path, bool overwrite, long maxBytes, double seconds,
-            int requestedVideo, int requestedAudio, int trackCount, Action<string, int, int> encode)
+            int requestedVideo, int requestedAudio, int trackCount, Action<string, int, int> encode,
+            CancellationToken cancellation = default(CancellationToken))
         {
+            cancellation.ThrowIfCancellationRequested();
             path = Path.GetFullPath(path);
             if (maxBytes < 0 || seconds <= 0 || requestedVideo <= 0 || requestedAudio < 0 || trackCount < 1)
                 throw new ArgumentOutOfRangeException("export settings", "Duration and video bitrate must be positive.");
@@ -68,8 +71,10 @@ namespace JVTWpf
             {
                 for (int attempt = 1; attempt <= (maxBytes == 0 ? 1 : MaxAttempts); attempt++)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     if (File.Exists(temporary)) File.Delete(temporary);
                     encode(temporary, video, audio);
+                    cancellation.ThrowIfCancellationRequested();
                     bytes = new FileInfo(temporary).Length;
                     if (bytes == 0) throw new IOException("FFmpeg produced an empty export.");
                     if (maxBytes == 0 || bytes <= maxBytes)

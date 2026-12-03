@@ -96,6 +96,7 @@ internal static class WindowsFFmpegSmoke
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
             TestOutputNaming(dir, sample);
+            TestBackgroundExportQueue(dir, sample);
             TestSequencePreview(dir, sample);
             TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
@@ -473,6 +474,121 @@ internal static class WindowsFFmpegSmoke
         return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
     }
 
+    private static void TestBackgroundExportQueue(string dir, string sample)
+    {
+        const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var parserType = assembly.GetType("JVTWpf.FfmpegProgress", true);
+        var parser = Activator.CreateInstance(parserType, true);
+        var line = parserType.GetMethod("Line", nonpublic);
+        double seconds = -1, speed = -1;
+        Action<double, double> read = (time, rate) => { seconds = time; speed = rate; };
+        foreach (var value in new[] { "out_time_ms=1250000", "speed=2.5x", "progress=continue" })
+            line.Invoke(parser, new object[] { value, read });
+        if (seconds != 1.25 || speed != 2.5) throw new Exception("FFmpeg old-style clock and speed were parsed incorrectly.");
+        foreach (var value in new[] { "out_time_us=3500000", "out_time_ms=9999999", "speed=N/A", "progress=end" })
+            line.Invoke(parser, new object[] { value, read });
+        if (seconds != 3.5 || speed != 0) throw new Exception("FFmpeg microsecond progress did not take precedence.");
+
+        string ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        string input = Path.Combine(Environment.CurrentDirectory, "cancellable-input.mp4");
+        RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=320x240:r=30 -t 12 -c:v libx264 -preset ultrafast \"" + input + "\"");
+        byte[] source = File.ReadAllBytes(input);
+        string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        var clip = FastClip(input, "queue-cancel.mp4", 0, 11, false);
+        clip.HasAudio = false;
+        var clips = new ObservableCollection<VideoClip> { clip };
+        var manager = OpenPresetManager(clips, Path.Combine(Environment.CurrentDirectory, "background-queue-tests", "export-presets.json"));
+        manager.Show();
+        ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "2560x1440";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "60";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "5000";
+        var export = typeof(ClipsManager).GetMethod("ExportCurrentAsync", nonpublic);
+        var running = (Task)export.Invoke(manager, new object[] { true });
+
+        clip.filePath = sample;
+        clip.Start = TimeSpan.Zero;
+        clip.End = TimeSpan.FromSeconds(0.6);
+        clip.OutputName = "queue-snapshot.mp4";
+        clip.HasAudio = true;
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        var pending = (Task)export.Invoke(manager, new object[] { true });
+        clip.OutputName = "queue-pending-cancel.mp4";
+        var dropped = (Task)export.Invoke(manager, new object[] { true });
+        clip.OutputName = "not-in-the-snapshot.mp4";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "640x360";
+        if (!((DataGrid)manager.FindName("dataGridClips")).IsEnabled)
+            throw new Exception("Background export disabled editing.");
+
+        ClickHistoryButton(manager, "exportQueueButton");
+        var window = System.Linq.Enumerable.Single(
+            System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export queue");
+        var rows = (DataGrid)window.FindName("jobRows");
+        var active = (ExportJob)rows.Items[rows.Items.Count - 3];
+        var queued = (ExportJob)rows.Items[rows.Items.Count - 2];
+        var pendingCancel = (ExportJob)rows.Items[rows.Items.Count - 1];
+        if (active.State != "Running" || queued.State != "Pending" || pendingCancel.State != "Pending")
+            throw new Exception("The export queue ran more than one job at a time.");
+        rows.SelectedItem = pendingCancel;
+        ClickHistoryButton(window, "cancelJob");
+        if (pendingCancel.State != "Cancelled") throw new Exception("Pending cancellation did not update its state.");
+        rows.SelectedItem = active;
+        rows.ScrollIntoView(active);
+        WaitForDispatcher(() => active.Fraction > 0 && active.Speed != "—", "real FFmpeg time and speed progress");
+        CapturePresetWindow(window, "jvt-background-export-queue.png");
+        ClickHistoryButton(window, "cancelJob");
+        WaitForDispatcher(() => running.IsCompleted && pending.IsCompleted && dropped.IsCompleted,
+            "a running export to cancel and the next pending job to finish");
+        if (!running.IsCanceled || !dropped.IsCanceled || active.State != "Cancelled" || queued.State != "Completed")
+            throw new Exception("The running and pending cancellations or queue recovery were not recorded.");
+        pending.GetAwaiter().GetResult();
+        string output = Path.Combine(folder, "queue-snapshot.mp4");
+        if (!File.Exists(output) || File.Exists(Path.Combine(folder, "queue-cancel.mp4")) ||
+            File.Exists(Path.Combine(folder, "queue-pending-cancel.mp4")) ||
+            File.Exists(Path.Combine(folder, "not-in-the-snapshot.mp4")) ||
+            Directory.GetFiles(folder, ".jvt-*").Length != 0)
+            throw new Exception("Cancelled export left files or a later edit affected a queued snapshot.");
+        RunFfmpeg(ffmpeg, "-i \"" + output + "\" -map 0:v:0 -vf crop=320:240 -f null NUL");
+        var probe = Path.Combine(dir, "ffmpeg", "encoder", "ffprobe.exe");
+        using (var process = Process.Start(new ProcessStartInfo { FileName = probe,
+            Arguments = "-v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 \"" + output + "\"",
+            UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true }))
+        {
+            var size = process.StandardOutput.ReadToEnd().Trim();
+            process.WaitForExit();
+            if (size != "320,240") throw new Exception("The export did not use the queued resolution.");
+        }
+
+        string bad = Path.Combine(Environment.CurrentDirectory, "recoverable-queue-input.mp4");
+        File.WriteAllText(bad, "intentionally not video");
+        clip.filePath = bad;
+        clip.OutputName = "queue-retry.mp4";
+        var failure = (Task)export.Invoke(manager, new object[] { true });
+        WaitForDispatcher(() => failure.IsCompleted, "FFmpeg nonzero exit to reach the queue");
+        var failed = (ExportJob)rows.Items[rows.Items.Count - 1];
+        if (!failure.IsFaulted || failed.State != "Failed" || !failed.Details.Contains("FFmpeg exited"))
+            throw new Exception("A nonzero FFmpeg exit was not reported.");
+        GC.KeepAlive(failure.Exception);
+        File.Copy(sample, bad, true);
+        byte[] protectedOutput = File.ReadAllBytes(output);
+        byte[] protectedRetry = new byte[] { 6, 8, 3 };
+        File.WriteAllBytes(Path.Combine(folder, "queue-retry.mp4"), protectedRetry);
+        rows.SelectedItem = failed;
+        ClickHistoryButton(window, "retryJob");
+        var retry = (ExportJob)rows.Items[rows.Items.Count - 1];
+        WaitForDispatcher(() => retry.State == "Completed" || retry.State == "Failed", "retry of the failed snapshot");
+        if (retry.State != "Completed" || !File.Exists(Path.Combine(folder, "queue-retry (2).mp4")) ||
+            !System.Linq.Enumerable.SequenceEqual(protectedRetry, File.ReadAllBytes(Path.Combine(folder, "queue-retry.mp4"))) ||
+            !System.Linq.Enumerable.SequenceEqual(protectedOutput, File.ReadAllBytes(output)) ||
+            !System.Linq.Enumerable.SequenceEqual(source, File.ReadAllBytes(input)))
+            throw new Exception("Retry overwrote a good file or did not use a new name: " + retry.Details);
+        window.Close();
+        manager.Close();
+        Console.WriteLine("Background queue verified: single worker, machine-readable progress, pending and running cancellation, snapshots, failure, retry and output protection.");
+    }
+
     private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -586,8 +702,8 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Sequence did not list merge cuts, compute duration, or report a missing recording.");
         ClickHistoryButton(preview, "sequenceJump");
         WaitForDispatcher(() => active.Text.Contains("ranked opener"), "the first real sequence recording (" + status.Text + ")");
-        if (player.NaturalVideoWidth != 320 || Math.Abs(player.Position.TotalSeconds - 0.25) > 0.15)
-            throw new Exception("Sequence did not seek to the first cut's source in-point.");
+        WaitForDispatcher(() => player.NaturalVideoWidth == 320 && !player.IsSeeking &&
+            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 0.25) <= 0.15, "the first sequence frame at the source in-point");
         CapturePresetWindow(preview, "jvt-sequence-preview.png");
 
         ClickHistoryButton(preview, "sequencePlay");
@@ -599,7 +715,7 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => !player.IsPlaying, "sequence pause");
         seek.Value = 1.8;
         WaitForDispatcher(() => active.Text.Contains("second angle") && !player.IsSeeking &&
-            Math.Abs(player.Position.TotalSeconds - 1.0) < 0.15, "combined timeline seek into the second source");
+            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.0) < 0.15, "combined timeline seek into the second source");
 
         rows.SelectedIndex = 2;
         ClickHistoryButton(preview, "sequenceUp");
