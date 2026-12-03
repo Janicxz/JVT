@@ -12,11 +12,12 @@ namespace JVTWpf
     internal sealed class WorkspaceLayout
     {
         internal bool Unified = true;
-        internal bool InspectorVisible = true;
-        internal bool QueueVisible = true;
+        internal bool InspectorVisible;
+        internal bool QueueVisible;
+        internal bool VideoFirst = true;
         internal bool DetailedQueue;
-        internal double InspectorWidth = 250;
-        internal double QueueHeight = 155;
+        internal double InspectorWidth = 220;
+        internal double QueueHeight = 105;
 
         internal static WorkspaceLayout Load(string path)
         {
@@ -24,13 +25,14 @@ namespace JVTWpf
             try
             {
                 var lines = File.ReadAllLines(path);
-                if ((lines.Length != 6 && lines.Length != 7) || lines[0] != "JVT-workspace-1") return result;
+                if (lines.Length < 6 || lines.Length > 8 || lines[0] != "JVT-workspace-1") return result;
                 result.Unified = lines[1] != "separate";
                 result.InspectorVisible = lines[2] != "hidden";
                 result.QueueVisible = lines[3] != "hidden";
                 result.InspectorWidth = ReadSize(lines[4], 250, 190, 400);
                 result.QueueHeight = ReadSize(lines[5], 155, 94, 420);
-                result.DetailedQueue = lines.Length == 7 && lines[6] == "detailed";
+                result.DetailedQueue = lines.Length >= 7 && lines[6] == "detailed";
+                result.VideoFirst = lines.Length >= 8 && lines[7] == "video-first";
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
             return result;
@@ -52,7 +54,8 @@ namespace JVTWpf
             {
                 File.WriteAllLines(temporary, new[] { "JVT-workspace-1", Unified ? "unified" : "separate",
                     InspectorVisible ? "visible" : "hidden", QueueVisible ? "visible" : "hidden",
-                    InspectorWidth.ToString(CultureInfo.InvariantCulture), QueueHeight.ToString(CultureInfo.InvariantCulture), DetailedQueue ? "detailed" : "compact" });
+                    InspectorWidth.ToString(CultureInfo.InvariantCulture), QueueHeight.ToString(CultureInfo.InvariantCulture),
+                    DetailedQueue ? "detailed" : "compact", VideoFirst ? "video-first" : "classic-controls" });
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
             }
@@ -72,6 +75,7 @@ namespace JVTWpf
         private Border workspaceInspector;
         private double? separateWidth, separateHeight, unifiedWidth, unifiedHeight;
         private bool switchingPreview;
+        private bool? compactSourceChrome;
         private string preferredUiLanguage;
         internal string LanguagePreferenceFile { get; set; }
         private Task sequenceRelease = Task.CompletedTask;
@@ -150,11 +154,19 @@ namespace JVTWpf
                 managerWindow?.SetCompactColumns(!workspaceLayout.DetailedQueue);
                 SaveWorkspaceLayout();
             };
+            sourceDetailsToggle.Checked += (s, e) => ApplySourceChrome();
+            sourceDetailsToggle.Unchecked += (s, e) => ApplySourceChrome();
             resetWorkspaceMenu.Click += (s, e) =>
             {
-                workspaceLayout.InspectorWidth = 250;
-                workspaceLayout.QueueHeight = 155;
-                workspaceLayout.InspectorVisible = workspaceLayout.QueueVisible = true;
+                var defaults = new WorkspaceLayout();
+                workspaceLayout.InspectorWidth = defaults.InspectorWidth;
+                workspaceLayout.QueueHeight = defaults.QueueHeight;
+                workspaceLayout.InspectorVisible = defaults.InspectorVisible;
+                workspaceLayout.QueueVisible = defaults.QueueVisible;
+                workspaceLayout.DetailedQueue = defaults.DetailedQueue;
+                workspaceLayout.VideoFirst = defaults.VideoFirst;
+                compactSourceChrome = null;
+                managerWindow?.SetCompactColumns(true);
                 ApplyWorkspaceGeometry();
                 SaveWorkspaceLayout();
             };
@@ -263,8 +275,23 @@ namespace JVTWpf
             queueRow.Height = new GridLength(queue ? workspaceLayout.QueueHeight : 0);
             queueDividerRow.Height = new GridLength(queue ? 6 : 0);
             buttonEncode.Content = unified ? UiText.Get("Queue") : UiText.Get("Encode");
+            bool compact = unified && workspaceLayout.VideoFirst;
+            if (compactSourceChrome != compact)
+            {
+                compactSourceChrome = compact;
+                sourceDetailsToggle.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+                sourceDetailsToggle.IsChecked = !compact;
+                ApplySourceChrome();
+            }
             UpdateWorkspaceMinimums();
             UpdateWorkspaceMenu();
+        }
+
+        private void ApplySourceChrome()
+        {
+            var visibility = sourceDetailsToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            highlightToolbar.Visibility = sessionToolbar.Visibility = visibility;
+            precisionToolbar.Visibility = fastStatus.Visibility = precisionCut.Visibility = visibility;
         }
 
         private void UpdateWorkspaceMenu()

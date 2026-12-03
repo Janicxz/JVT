@@ -3594,6 +3594,52 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => closed, "the source fixture window to close");
     }
 
+    private static void TestVideoFirstLayout(MainWindow window)
+    {
+        var video = (FrameworkElement)window.FindName("dockPanelPlayerContainer");
+        var slider = (FrameworkElement)window.FindName("playerTimeSliderCustom");
+        var timeline = (FrameworkElement)window.FindName("visualTimelinePanel");
+        var options = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("sourceDetailsToggle");
+        var timelineToggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle");
+        var transport = (Button)window.FindName("buttonClipAdd");
+        var previewSize = (Grid)window.FindName("sourcePanel");
+        window.UpdateLayout();
+        if (((FrameworkElement)window.FindName("inspectorHost")).IsVisible ||
+            ((FrameworkElement)window.FindName("queueHost")).IsVisible ||
+            ((FrameworkElement)window.FindName("highlightToolbar")).IsVisible || !options.IsVisible)
+            throw new Exception("Fresh workspace did not start with the video-first layout.");
+
+        double previousWidth = window.Width, previousHeight = window.Height;
+        window.Width = 1366;
+        window.Height = 768;
+        window.UpdateLayout();
+        if (!slider.IsVisible || !transport.IsVisible || video.ActualHeight < previewSize.ActualHeight * 0.65)
+            throw new Exception("At 1366×768 the video was not the main editor area.");
+        CapturePresetWindow(window, "jvt-issue-75.png");
+
+        // Test a representative compact logical viewport as well as a large one.
+        window.Width = 900;
+        window.Height = 650;
+        timelineToggle.IsChecked = true;
+        window.UpdateLayout();
+        if (!timeline.IsVisible || slider.IsVisible || !transport.IsVisible ||
+            video.ActualHeight < 195 || timeline.ActualHeight < 70)
+            throw new Exception("Resizing or enabling the timeline squeezed out video or transport.");
+        timelineToggle.IsChecked = false;
+        options.IsChecked = true;
+        if (!((FrameworkElement)window.FindName("sessionToolbar")).IsVisible ||
+            !((FrameworkElement)window.FindName("precisionToolbar")).IsVisible)
+            throw new Exception("Editing tools were not available when expanded.");
+        var reset = (MenuItem)window.FindName("resetWorkspaceMenu");
+        reset.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, reset));
+        if (options.IsChecked == true || ((FrameworkElement)window.FindName("sessionToolbar")).IsVisible)
+            throw new Exception("Reset did not restore the video-first layout.");
+        window.Width = previousWidth;
+        window.Height = previousHeight;
+        window.UpdateLayout();
+        Console.WriteLine("Video-first defaults, reset, and compact timeline layout verified on Windows.");
+    }
+
     private static void TestUnifiedWorkspace(string sample, string dir)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -3605,6 +3651,11 @@ internal static class WindowsFFmpegSmoke
         window.Width = Math.Min(1240, SystemParameters.WorkArea.Width);
         window.Height = Math.Min(737, SystemParameters.WorkArea.Height);
         var player = ShowFixtureSource(window, "unified workspace");
+        TestVideoFirstLayout(window);
+        var inspectorOption = (MenuItem)window.FindName("toggleInspectorMenu");
+        inspectorOption.IsChecked = true;
+        inspectorOption.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, inspectorOption));
+        ClickHistoryButton(window, "buttonEncode");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "unified source pause");
         TestFrameCaptureDialog(window, player);

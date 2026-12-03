@@ -37,7 +37,7 @@
                 <MenuItem x:Name="toggleInspectorMenu" Header="{local:UiTextExtension 'Show _inspector'}" IsCheckable="True"/>
                 <MenuItem x:Name="toggleQueueMenu" Header="{local:UiTextExtension 'Show clip _queue'}" IsCheckable="True"/>
                 <MenuItem x:Name="detailedQueueMenu" Header="{local:UiTextExtension 'Show _detailed queue columns'}" IsCheckable="True"/>
-                <MenuItem x:Name="resetWorkspaceMenu" Header="{local:UiTextExtension '_Reset panel sizes'}"/>
+                <MenuItem x:Name="resetWorkspaceMenu" Header="{local:UiTextExtension '_Reset workspace layout'}"/>
                 <Separator/>
                 <MenuItem Header="{local:UiTextExtension '_Language'}">
                     <MenuItem x:Name="englishLanguageMenu" Header="English" IsCheckable="True"/>
@@ -69,7 +69,7 @@
             </StackPanel>
             <Grid x:Name="sourcePanel" Grid.Row="1" Background="{DynamicResource UiSurface}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="39"/><RowDefinition Height="52"/><RowDefinition Height="38"/>
+                    <RowDefinition Height="39"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
         <DockPanel x:Name="dockPanelPlayerContainer" Grid.Row="3" LastChildFill="True" Margin="10,4,10,4" Background="{DynamicResource UiVideo}">
@@ -88,7 +88,7 @@
                             ToolTip="{local:UiTextExtension 'Capture the paused video frame as a PNG or clipboard image.'}"/>
                     <Button x:Name="buttonEncode" Content="{local:UiTextExtension 'Encode'}" Padding="9,4"/>
                 </WrapPanel>
-                <WrapPanel Orientation="Horizontal" Margin="0,6,0,2">
+                <WrapPanel x:Name="precisionToolbar" Orientation="Horizontal" Margin="0,6,0,2">
                     <CheckBox x:Name="loopRange" Content="{local:UiTextExtension 'Loop range'}" Margin="0,2,12,0"/>
                     <CheckBox x:Name="snapKeys" IsEnabled="False" Content="{local:UiTextExtension 'Snap to keyframes'}" Margin="0,2,12,0"/>
                     <Button x:Name="previousKey" IsEnabled="False" Content="{local:UiTextExtension '◀ Previous key'}" Padding="6,1" Margin="0,0,5,0"/>
@@ -102,6 +102,9 @@
         <DockPanel Height="30" VerticalAlignment="Top" Margin="10,8,10,0" LastChildFill="True">
             <Button x:Name="recentRecordingsButton" Content="{local:UiTextExtension 'Recent…'}" ToolTip="{local:UiTextExtension 'Browse recent recordings'}" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,8,0"/>
             <Button x:Name="loadNewestButton" Content="{local:UiTextExtension 'Load newest'}" ToolTip="{local:UiTextExtension 'Open latest finished recording (Ctrl+R)'}" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,12,0"/>
+            <ToggleButton x:Name="sourceDetailsToggle" Content="{local:UiTextExtension 'Editing tools'}" DockPanel.Dock="Right"
+                          Visibility="Collapsed" Padding="8,4" Margin="6,0,0,0"
+                          ToolTip="{local:UiTextExtension 'Show highlight, session and precise trimming controls'}"/>
             <Button x:Name="redoEditButton" DockPanel.Dock="Right" Content="{local:UiTextExtension 'Redo'}" Padding="10,4" IsEnabled="False"/>
             <Button x:Name="undoEditButton" DockPanel.Dock="Right" Content="{local:UiTextExtension 'Undo'}" Padding="10,4" Margin="8,0,6,0" IsEnabled="False"/>
             <ToggleButton x:Name="visualTimelineToggle" Content="{local:UiTextExtension 'Timeline'}" DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0"
@@ -111,7 +114,7 @@
             <Button x:Name="sourceProxyButton" Content="{local:UiTextExtension 'Original'}" DockPanel.Dock="Right" Padding="8,4" Margin="6,0,0,0"/>
             <TextBlock x:Name="recordingStatus" Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <Border x:Name="highlightToolbar" Grid.Row="1" Height="46" VerticalAlignment="Top" Margin="10,3,10,0"
+        <Border x:Name="highlightToolbar" Grid.Row="1" Height="46" VerticalAlignment="Top" Margin="10,3,10,3"
                 Background="{DynamicResource UiSubtle}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="5" Padding="8,4">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0">
@@ -154,7 +157,7 @@
                                        ToolTip="{local:UiTextExtension 'Click or drag to seek. Drag the bottom handles to trim.'}"/>
             </Grid>
         </Border>
-        <DockPanel Grid.Row="2" Height="30" VerticalAlignment="Top" Margin="10,4,10,0" LastChildFill="True">
+        <DockPanel x:Name="sessionToolbar" Grid.Row="2" Height="30" VerticalAlignment="Top" Margin="10,4,10,4" LastChildFill="True">
             <Button x:Name="openSessionButton" Content="{local:UiTextExtension 'Open session…'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
             <Button x:Name="saveSessionButton" Content="{local:UiTextExtension 'Save session…'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
             <Button x:Name="relinkSessionButton" Content="{local:UiTextExtension 'Relink missing…'}" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
