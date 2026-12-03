@@ -1,4 +1,4 @@
-<Window x:Class="JVTWpf.RecentRecordingsWindow"
+﻿<Window x:Class="JVTWpf.RecentRecordingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:JVTWpf"
@@ -26,7 +26,7 @@
                 <CheckBox x:Name="loadOnStartup" Content="{local:UiTextExtension 'Load the newest finished recording at startup'}" Margin="0,8,0,0"/>
             </StackPanel>
         </Border>
-        <ListView Grid.Row="2" x:Name="recordingList" ItemsSource="{Binding}" SelectionMode="Single"
+        <ListView Grid.Row="2" x:Name="recordingList" ItemsSource="{Binding}" SelectionMode="Extended"
                   ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True"
                   VirtualizingPanel.VirtualizationMode="Recycling" MouseDoubleClick="OpenDoubleClick"
                   PreviewMouseLeftButtonDown="RememberDrag" PreviewMouseMove="DragRecording">
@@ -53,6 +53,7 @@
         <DockPanel Grid.Row="3" Margin="0,12,0,0" LastChildFill="True">
             <Button DockPanel.Dock="Right" Content="{local:UiTextExtension 'Open selected'}" Click="OpenSelected" Padding="12,5" Margin="8,0,0,0"/>
             <Button DockPanel.Dock="Right" Content="{local:UiTextExtension 'Queue full clip'}" Click="QueueSelected" Padding="12,5" Margin="8,0,0,0"/>
+            <Button x:Name="batchExportButton" DockPanel.Dock="Right" Content="{local:UiTextExtension 'Batch export…'}" Click="BatchSelected" Padding="12,5" Margin="8,0,0,0" Visibility="Collapsed"/>
             <Button DockPanel.Dock="Right" Content="{local:UiTextExtension 'Refresh'}" Click="RefreshClicked" Padding="12,5" Margin="8,0,0,0"/>
             <TextBlock x:Name="status" Text="{local:UiTextExtension 'Looking for recordings…'}" TextWrapping="Wrap" Foreground="{DynamicResource UiMuted}" VerticalAlignment="Center"/>
         </DockPanel>

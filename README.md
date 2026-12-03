@@ -249,3 +249,7 @@ A nonzero maximum size takes priority: JVT switches to its bounded bitrate retri
 ### HEVC and AV1 exports
 
 H.264 remains the default for broad playback compatibility. In export settings, HEVC and AV1 can now use a validated NVIDIA, AMD or Intel encoder when available, or their software encoder. JVT performs short MP4 test encodes; a listed encoder may still fail with a particular source or resolution. **Retry on CPU if hardware fails** retries with the same codec, not H.264. The verified size limit applies to all supported codecs. Current outputs are MP4; H.264 is the only Fast stream-copy option. Older players, including the current JVT preview runtime, may be unable to play some HEVC and AV1 recordings.
+
+### Batch export
+
+Use **Batch export…** in Recent recordings for selected full recordings, or **Multiple formats…** on the selected range in Clip Manager. Choose an MP4 preset and independent settings for GIF and WebP. An animation is a bounded excerpt from the start of each selected range, not a conversion of the entire recording. The dialog shows the job count and destination; outputs receive unique names and never replace existing files. Each output is a separate export job, so you can cancel or retry it without discarding other completed files.

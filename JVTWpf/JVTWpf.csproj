@@ -161,6 +161,7 @@
     <Compile Include="ClipsManager.Attributes.cs" />
     <Compile Include="ClipLoudness.cs" />
     <Compile Include="LoudnessWindow.cs" />
+    <Compile Include="ClipsManager.Batch.cs" />
     <Compile Include="ClipsManager.xaml.cs">
       <DependentUpon>ClipsManager.xaml</DependentUpon>
     </Compile>

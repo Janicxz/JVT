@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -98,6 +99,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
+            TestBatchExport(dir, sample);
             TestModernCodecExport(dir, sample);
             TestQualityRateControl(dir, sample);
             TestBulkAttributes(sample);
@@ -540,6 +542,84 @@ internal static class WindowsFFmpegSmoke
         RunFfmpeg(ffmpeg, "-c:v libaom-av1 -i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
         manager.Close();
         Console.WriteLine("AV1 capability probe, 10-bit HEVC input, capped MP4 export and real A/V decode passed.");
+    }
+
+    private static void TestBatchExport(string dir, string sample)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var choiceType = assembly.GetType("JVTWpf.BatchExportChoice", true);
+        var animation = assembly.GetType("JVTWpf.AnimationOptions", true);
+        var windowType = assembly.GetType("JVTWpf.BatchExportWindow", true);
+        string name = "batch-clip-shared.mp4";
+        string output = Path.Combine(dir, "videos", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(output));
+        File.WriteAllText(output, "previous output");
+        var first = FastClip(sample, name, 0, 0.9, false);
+        var second = FastClip(sample, name, 0.2, 1, false);
+        var clips = new ObservableCollection<VideoClip> { first, second };
+        var manager = OpenPresetManager(clips, Path.Combine(Path.GetTempPath(), "jvt-batch-smoke-" + Guid.NewGuid().ToString("N"), "presets.json"));
+        manager.Show();
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "800";
+        ((ComboBox)manager.FindName("comboBoxFileSizeMax")).Text = "1";
+        var mp4 = typeof(ClipsManager).GetMethod("SessionPreset", hidden).Invoke(manager, null);
+        var choice = Activator.CreateInstance(choiceType, true);
+        choiceType.GetField("Mp4", hidden).SetValue(choice, mp4);
+        var gif = Activator.CreateInstance(animation, true);
+        animation.GetField("LimitMiB", hidden).SetValue(gif, 1);
+        choiceType.GetField("Gif", hidden).SetValue(choice, gif);
+        var webp = Activator.CreateInstance(animation, true);
+        animation.GetField("WebP", hidden).SetValue(webp, true);
+        animation.GetField("LimitMiB", hidden).SetValue(webp, 1);
+        choiceType.GetField("WebP", hidden).SetValue(choice, webp);
+        var presets = typeof(ClipsManager).GetField("presets", hidden).GetValue(manager);
+        var dialog = (Window)Activator.CreateInstance(windowType, hidden, null, new object[] { new[] { first, second }, presets, true }, null);
+        dialog.Owner = manager;
+        dialog.Show();
+        var panel = (StackPanel)((ScrollViewer)dialog.Content).Content;
+        foreach (var box in panel.Children.OfType<CheckBox>()) box.IsChecked = true;
+        CapturePresetWindow(dialog, "jvt-issue-57.png");
+        dialog.Close();
+        var enqueue = typeof(ClipsManager).GetMethod("QueueBatch", hidden);
+        animation.GetField("Width", hidden).SetValue(gif, 13);
+        try
+        {
+            enqueue.Invoke(manager, new object[] { new[] { first, second }, choice });
+            throw new Exception("Batch accepted invalid animation dimensions.");
+        }
+        catch (TargetInvocationException ex)
+        {
+            if (!(ex.InnerException is InvalidDataException)) throw;
+        }
+        animation.GetField("Width", hidden).SetValue(gif, 480);
+        var jobs = (IList)enqueue.Invoke(manager, new object[] { new[] { first, second }, choice });
+        if (jobs.Count != 6) throw new Exception("Batch job count did not match selected formats and ranges.");
+        mp4.GetType().GetProperty("Width").SetValue(mp4, 3, null);
+        animation.GetField("Width", hidden).SetValue(gif, 13);
+        second.End = TimeSpan.Zero;
+        var tasks = new List<Task>();
+        foreach (var job in jobs)
+        {
+            object source = job.GetType().GetField("Completion", hidden).GetValue(job);
+            tasks.Add((Task)source.GetType().GetProperty("Task").GetValue(source, null));
+        }
+        WaitForDispatcher(() => tasks.All(task => task.IsCompleted), "batch MP4/GIF/WebP encode");
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var task in tasks)
+        {
+            task.GetAwaiter().GetResult();
+            var results = (IList)task.GetType().GetProperty("Result").GetValue(task, null);
+            if (results.Count != 1) throw new Exception("Each batch job should publish one output.");
+            var file = (string)results[0].GetType().GetProperty("Path").GetValue(results[0], null);
+            if (!names.Add(file) || !File.Exists(file) || new FileInfo(file).Length > 1048576L)
+                throw new Exception("Batch output collided, was missing, or violated its independent cap.");
+        }
+        if (File.ReadAllText(output) != "previous output" || clips.Count != 2 || first.OutputName != name)
+            throw new Exception("The batch modified a pre-existing output or editor queue.");
+        manager.Close();
+        Console.WriteLine("Batch export: six independent MP4/GIF/WebP outputs, caps, frozen selections and collision protection verified.");
     }
 
     private static void TestPresetUi(string dir, string sample)

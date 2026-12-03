@@ -93,6 +93,7 @@ namespace JVTWpf
             };
             dataGridClips.Unloaded += DataGridClips_Unloaded;
             dataGridClips.ItemsSource = videoClips;
+            SetupBatchExport();
             animationClipButton.Click += async (sender, args) => await ShowAnimationAsync();
             cropClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(false);
             effectsClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(true);
@@ -366,6 +367,7 @@ namespace JVTWpf
             audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count == 1 && dataGridClips.SelectedItem is VideoClip;
             cropClipButton.IsEnabled = effectsClipButton.IsEnabled = animationClipButton.IsEnabled = audioMixerButton.IsEnabled;
             loudnessButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count > 0;
+            if (multiOutputButton != null) multiOutputButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count > 0;
         }
 
         private async Task ShowAnimationAsync()
@@ -599,11 +601,22 @@ namespace JVTWpf
             RefreshEffectiveSettings();
         }
 
+        private bool EncoderCpuReady(string codec)
+        {
+            return codec == SelectedCodec() ? cpuReady :
+                detected.Any(option => option.Id == H264EncoderProbe.Software(codec) && option.Ready);
+        }
+
         private string ResolveEncoder(ExportPreset preset, out string notice)
         {
             notice = null;
             string cpu = H264EncoderProbe.Software(preset.Codec);
-            var chosen = h264EncoderPicker.SelectedItem as H264EncoderOption;
+            string configured = presets.PreferredEncoder(preset.Codec) ?? cpu;
+            if (!H264EncoderProbe.Encoders(preset.Codec).Contains(configured)) configured = cpu;
+            var chosen = preset.Codec == SelectedCodec() ? h264EncoderPicker.SelectedItem as H264EncoderOption
+                : detected.FirstOrDefault(option => option.Id == configured)
+                    ?? new H264EncoderOption(configured, H264EncoderProbe.Label(configured), false, encoderProblem);
+            bool fallbackReady = EncoderCpuReady(preset.Codec);
             if (probing && (preset.Codec != "H.264" || (presets.PreferredEncoder(preset.Codec) ?? cpu) != cpu))
                 throw new InvalidOperationException(UiText.Get("JVT is still checking the saved hardware encoder. Try again when the check finishes."));
             if (chosen == null) throw new InvalidOperationException(UiText.Get("Choose a working video encoder."));
@@ -611,12 +624,12 @@ namespace JVTWpf
             {
                 if (chosen.Id == cpu) return null;
                 if (!preset.Quality.HasValue || preset.LimitMiB > 0 || chosen.QualityReady) return chosen.Id;
-                if (!cpuReady || retryH264OnCpu.IsChecked != true)
+                if (!fallbackReady || retryH264OnCpu.IsChecked != true)
                     throw new InvalidOperationException(UiText.Get("The hardware quality probe failed. Choose software or enable CPU fallback."));
                 notice = UiText.Get("CPU fallback (hardware quality unavailable)");
                 return null;
             }
-            if (chosen.Id != cpu && cpuReady && retryH264OnCpu.IsChecked == true)
+            if (chosen.Id != cpu && fallbackReady && retryH264OnCpu.IsChecked == true)
             {
                 notice = UiText.Format("CPU fallback ({0} unavailable)", UiText.Get(H264EncoderProbe.Label(chosen.Id)));
                 return null;

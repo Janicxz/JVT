@@ -16,6 +16,8 @@ namespace JVTWpf
         internal string Extension { get { return WebP ? ".webp" : ".gif"; } }
         internal string Format { get { return WebP ? "WebP" : "GIF"; } }
 
+        internal AnimationOptions Snapshot() { return (AnimationOptions)MemberwiseClone(); }
+
         internal double Duration(VideoClip clip)
         {
             return Math.Min(Seconds, (clip.End - clip.Start).TotalSeconds / (clip.Effects?.Speed ?? 1));

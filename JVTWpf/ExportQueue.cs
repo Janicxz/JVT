@@ -39,7 +39,7 @@ namespace JVTWpf
         internal ExportSnapshot(VideoClip clip, int clipIndex, AnimationOptions animation, ExportNaming naming)
             : this(new ObservableCollection<VideoClip> { clip }, null, naming, null, false, null)
         {
-            this.animation = animation;
+            this.animation = animation.Snapshot();
             this.clipIndex = clipIndex;
         }
 
@@ -170,11 +170,16 @@ namespace JVTWpf
             return Jobs.Where(job => !job.Completion.Task.IsCompleted).SelectMany(job => job.Plan.Paths).ToArray();
         } }
 
-        internal ExportJob Enqueue(ExportSnapshot snapshot, ExportPlan plan, ISet<string> approved, Guid? retryOf = null)
+        internal void VerifyCapacity(int count)
         {
             dispatcher.VerifyAccess();
-            if (Jobs.Count(candidate => !candidate.Completion.Task.IsCompleted) >= PendingLimit)
-                throw new InvalidOperationException("The export queue is full. Wait or cancel a pending job.");
+            if (count < 1 || Jobs.Count(candidate => !candidate.Completion.Task.IsCompleted) + count > PendingLimit)
+                throw new InvalidOperationException(UiText.Get("The export queue cannot fit this batch. Wait or select fewer outputs."));
+        }
+
+        internal ExportJob Enqueue(ExportSnapshot snapshot, ExportPlan plan, ISet<string> approved, Guid? retryOf = null)
+        {
+            VerifyCapacity(1);
             foreach (var old in Jobs.Where(candidate => candidate.Completion.Task.IsCompleted).Take(Math.Max(0, Jobs.Count - 99)).ToArray())
                 Jobs.Remove(old);
             var job = new ExportJob(snapshot, plan, approved) { RetryOf = retryOf };
