@@ -14,7 +14,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
-using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -694,12 +693,17 @@ namespace JVTWpf
             exportQueueWindow.Show();
         }
 
-        private async void StartExport(bool quick)
+        internal void ExportHighlight(VideoClip clip)
+        {
+            StartExport(true, new[] { clip });
+        }
+
+        private async void StartExport(bool quick, IEnumerable<VideoClip> clips = null)
         {
             if (loadingMixer || !CommitClipEdit()) return;
             try
             {
-                var results = await ExportCurrentAsync(quick).ConfigureAwait(false);
+                var results = await ExportClipsAsync(quick, clips ?? videoClips).ConfigureAwait(false);
                 if (results.Count > 0)
                     await Dispatcher.InvokeAsync(() =>
                     {
@@ -713,10 +717,15 @@ namespace JVTWpf
             }
         }
 
-        internal async Task<List<ExportResult>> ExportCurrentAsync(bool quick)
+        internal Task<List<ExportResult>> ExportCurrentAsync(bool quick)
+        {
+            return ExportClipsAsync(quick, videoClips);
+        }
+
+        private async Task<List<ExportResult>> ExportClipsAsync(bool quick, IEnumerable<VideoClip> clips)
         {
             var preset = ReadCurrentPreset();
-            var exportClips = new ObservableCollection<VideoClip>(videoClips.Select(clip => clip.CopyForEditingOrExport()));
+            var exportClips = new ObservableCollection<VideoClip>(clips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
             if (enabled.Count == 0) throw new InvalidDataException("Add a clip and select it for export or merge.");
             var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));

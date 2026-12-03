@@ -44,22 +44,22 @@
         <DockPanel x:Name="dockPanelPlayerContainer" Grid.Row="3" LastChildFill="True" Margin="10,4,10,4" Background="#151C26">
             <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="#151C26" Stretch="Uniform"/>
         </DockPanel>
-        <!-- Width="{Binding ElementName=dockPanelPlayerControls, Path=Width}" -->
-        <ScrollViewer x:Name="scrollViewerControls" Grid.Row="5" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" >
-            <DockPanel x:Name="dockPanelPlayerControls" LastChildFill="False" Margin="10,0,10,5" Height="63" VerticalAlignment="Bottom">
-                <local:UserControlSlider x:Name="playerTimeSliderCustom" Height="25" Maximum="100" DockPanel.Dock="Top" Margin="10,0" VerticalAlignment="Top" ></local:UserControlSlider>
-                <Button x:Name="buttonPauseToggle" Content="⏸ Pause" Height="35" Margin="0" VerticalAlignment="Top" DockPanel.Dock="Top" HorizontalAlignment="Center" FontSize="18"/>
-
-                <Button x:Name="buttonClipStart" Content="Clip Start [" Width="75" VerticalAlignment="Top" Margin="5,-30,0,0" Height="25"/>
-                <Button x:Name="buttonClipEnd" Content="] Clip End" Width="75" VerticalAlignment="Top" Margin="10,-30,0,0" Height="25"/>
-                <Button x:Name="buttonClipAdd" Content="Add clip" Width="75" VerticalAlignment="Top" Margin="10,-30,0,0" Height="25"/>
-                <Button x:Name="buttonMuteToggle" Content="🔇 Mute" DockPanel.Dock="Top" Margin="0,-28,90,0" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Top"/>
-                <Button x:Name="buttonEncode" Content="Encode" Height="35" Width="75" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,-35,10,0" FontSize="18"/>
-            </DockPanel>
+        <ScrollViewer x:Name="scrollViewerControls" Grid.Row="5" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto">
+            <StackPanel x:Name="dockPanelPlayerControls" Margin="10,1,10,5">
+                <local:UserControlSlider x:Name="playerTimeSliderCustom" Height="25" Maximum="100"/>
+                <WrapPanel Orientation="Horizontal" Margin="0,3,0,0">
+                    <Button x:Name="buttonPauseToggle" Content="⏸ Pause" MinWidth="84" Padding="9,4" Margin="0,0,6,0"/>
+                    <Button x:Name="buttonMuteToggle" Content="🔇 Mute" Padding="9,4" Margin="0,0,14,0"/>
+                    <Button x:Name="buttonClipStart" Content="Mark in (I)" Padding="9,4" Margin="0,0,6,0"/>
+                    <Button x:Name="buttonClipEnd" Content="Mark out (O)" Padding="9,4" Margin="0,0,6,0"/>
+                    <Button x:Name="buttonClipAdd" Content="Add clip (X)" Padding="9,4" Margin="0,0,14,0"/>
+                    <Button x:Name="buttonEncode" Content="Encode" Padding="9,4"/>
+                </WrapPanel>
+            </StackPanel>
         </ScrollViewer>
         <DockPanel Height="30" VerticalAlignment="Top" Margin="10,8,10,0" LastChildFill="True">
-            <Button x:Name="recentRecordingsButton" Content="Recent recordings…" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,8,0"/>
-            <Button x:Name="loadNewestButton" Content="Load newest  (Ctrl+R)" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,12,0"/>
+            <Button x:Name="recentRecordingsButton" Content="Recent…" ToolTip="Browse recent recordings" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,8,0"/>
+            <Button x:Name="loadNewestButton" Content="Load newest" ToolTip="Open latest finished recording (Ctrl+R)" DockPanel.Dock="Left" Padding="10,4" Margin="0,0,12,0"/>
             <Button x:Name="redoEditButton" DockPanel.Dock="Right" Content="Redo" Padding="10,4" IsEnabled="False"/>
             <Button x:Name="undoEditButton" DockPanel.Dock="Right" Content="Undo" Padding="10,4" Margin="8,0,6,0" IsEnabled="False"/>
             <ToggleButton x:Name="visualTimelineToggle" Content="Timeline" DockPanel.Dock="Right" Padding="10,4" Margin="6,0,0,0"
@@ -81,7 +81,7 @@
                     <TextBlock x:Name="playbackSpeedLabel" Text="1×" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="I / O mark · X queue · ← / → frame · + / − speed · 0 reset" Foreground="#334155"
+                    <TextBlock Text="← / → frame · + / − speed · 0 reset" Foreground="#334155"
                                FontSize="11" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="highlightStatus" Text="Alt+H mark last · Ctrl+Shift+Enter export last"
                                Foreground="#475569" FontSize="11" TextTrimming="CharacterEllipsis"/>

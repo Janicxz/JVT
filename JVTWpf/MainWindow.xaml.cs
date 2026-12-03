@@ -385,7 +385,7 @@ namespace JVTWpf
 
         private void MainWindow_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
-            if (workspaceLayout.Unified) return;
+            if (workspaceLayout.Unified || !scrollViewerControls.IsMouseOver) return;
             //Console.WriteLine("Scrolled: " + e.Delta);
             //Console.WriteLine("scrollbar: " + scrollViewerControls.ComputedHorizontalScrollBarVisibility);
             double newWidth = Math.Max((dockPanelPlayerControls.ActualWidth + e.Delta), 0);
@@ -614,7 +614,13 @@ namespace JVTWpf
                 MultiTrackAudio = currentClip.MultiTrackAudio, inputFileCodec = currentClip.inputFileCodec,
                 thumbnail = currentStartThumbnail, CustomAudio = currentClip.CustomAudio, Crop = currentClip.Crop, Effects = currentClip.Effects, forceOverwrite = false };
             if (!ffmePlayer.IsPaused) togglePlayerPause(true);
-            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, managerWindow != null ? managerWindow.SessionPreset() : sessionPreset) { Owner = this, Title = "Quick highlight export" };
+            if (workspaceLayout.Unified)
+            {
+                EnsureWorkspaceManager();
+                managerWindow.ExportHighlight(clip);
+                return;
+            }
+            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, sessionPreset) { Owner = this, Title = "Quick highlight export" };
             highlightManager = window;
             window.Closed += (sender, args) => highlightManager = null;
             window.Show();
