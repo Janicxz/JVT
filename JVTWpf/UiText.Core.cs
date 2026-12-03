@@ -258,6 +258,24 @@ namespace JVTWpf
             target["Fast stream copy currently supports H.264. Choose H.264 or turn Fast off."] = "Nopea suora kopiointi toimii vain H.264:llä. Valitse H.264 tai poista nopea vienti käytöstä.";
             target["Saved presets could not be loaded. Defaults are shown. "] = "Tallennettuja esiasetuksia ei voitu ladata. Näytetään oletusasetukset. ";
             target["JVT could not initialize FFmpeg.\n\n"] = "JVT ei saanut FFmpegiä käyttöön.\n\n";
+            target["Quick clip editing"] = "Leikkeen pikamuokkaus";
+            target["Edit clip…"] = "Muokkaa leikettä…";
+            target["Split at playhead"] = "Jaa toistokohdasta";
+            target["Remove range & close gap"] = "Poista alue ja sulje väli";
+            target["Duplicate clip"] = "Monista leike";
+            target["Split clip"] = "Jaa leike";
+            target["Remove marked range"] = "Poista merkitty alue";
+            target["Remove from (s)"] = "Poiston alku (s)";
+            target["Remove to (s)"] = "Poiston loppu (s)";
+            target["Source bounds: {0}–{1} s"] = "Lähteen aikaväli: {0}–{1} s";
+            target["Playhead: {0} s"] = "Toistokohta: {0} s";
+            target["Return to source preview and load this clip to split at the playhead."] = "Palaa lähde-esikatseluun ja avaa tämä leike, jotta voit jakaa sen toistokohdasta.";
+            target["These edits affect the clip queue, never the source file. Each action can be undone."] = "Nämä muokkaukset vaikuttavat leikejonoon, eivät lähdetiedostoon. Kaikki toiminnot voi kumota.";
+            target["Marked range: {0}–{1} s · Resulting playback: {2:0.###} s"] = "Merkitty alue: {0}–{1} s · Jäljelle jäävä toistoaika: {2:0.###} s";
+            target["Enter a non-empty range inside the source bounds."] = "Anna leikkeen aikavälin sisällä oleva alue, jonka kesto on suurempi kuin nolla.";
+            target["Move the source playhead inside the selected clip to split."] = "Siirrä toistokohta valitun leikkeen sisälle, jotta voit jakaa sen.";
+            target["Could not edit this clip: {0}"] = "Leikkeen muokkaaminen ei onnistunut: {0}";
+            target["Keep"] = "Säilytä";
         }
     }
 }

@@ -694,7 +694,10 @@ namespace JVTWpf
             managerWindow = new ClipsManager(videoClips, ExportPresets.DefaultPath, sessionPreset)
             {
                 QueueRecording = QueueRecordingAsync,
-                PauseForMixer = () => ffmePlayer.Pause()
+                PauseForMixer = () => ffmePlayer.Pause(),
+                SourcePlayhead = clip => dockedSequence == null && mediaReadyToPlay && ffmePlayer.IsOpen &&
+                    string.Equals(currentClip?.filePath, clip.filePath, StringComparison.OrdinalIgnoreCase)
+                    ? ffmePlayer.ActualPosition ?? ffmePlayer.Position : (TimeSpan?)null
             };
             managerWindow.Closed += ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged += DataGridClips_SelectionChanged;

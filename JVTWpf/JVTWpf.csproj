@@ -134,6 +134,8 @@
     <Compile Include="AnimationWindow.xaml.cs"><DependentUpon>AnimationWindow.xaml</DependentUpon></Compile>
     <Compile Include="PortableSetup.cs" />
     <Compile Include="VideoClip.cs" />
+    <Compile Include="ClipRangeEditing.cs" />
+    <Compile Include="ClipRangeWindow.cs" />
     <Compile Include="ClipsManager.xaml.cs">
       <DependentUpon>ClipsManager.xaml</DependentUpon>
     </Compile>
