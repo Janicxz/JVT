@@ -70,6 +70,10 @@ namespace JVTWpf
     {
         private WorkspaceLayout workspaceLayout;
         private string workspaceSettingsPath;
+        private string simpleWorkspaceSettingsPath;
+        private string workspaceModePreferencePath;
+        private WorkspaceMode workspaceMode;
+        private bool updatingMode;
         private SequencePreviewWindow dockedSequence;
         private StackPanel workspaceClipTools;
         private Border workspaceInspector;
@@ -80,10 +84,20 @@ namespace JVTWpf
         internal string LanguagePreferenceFile { get; set; }
         private Task sequenceRelease = Task.CompletedTask;
 
-        private void InitializeWorkspace(string settingsPath)
+        private void InitializeWorkspace(string settingsPath, WorkspaceMode initialMode)
         {
             workspaceSettingsPath = settingsPath ?? Path.Combine(AppPaths.Settings, "workspace.txt");
-            workspaceLayout = WorkspaceLayout.Load(workspaceSettingsPath);
+            simpleWorkspaceSettingsPath = Path.Combine(Path.GetDirectoryName(workspaceSettingsPath),
+                Path.GetFileNameWithoutExtension(workspaceSettingsPath) + "-simple.txt");
+            workspaceModePreferencePath = Path.Combine(Path.GetDirectoryName(workspaceSettingsPath), "workspace-mode.txt");
+            workspaceMode = initialMode;
+            workspaceLayout = ReadModeLayout(workspaceMode, WorkspaceLayout.Load(workspaceSettingsPath).Unified);
+            simpleModeButton.Checked += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Simple);
+            advancedModeButton.Checked += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Advanced);
+            simpleModeView.Click += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Simple);
+            advancedModeView.Click += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Advanced);
+            simpleModeSettings.Click += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Simple);
+            advancedModeSettings.Click += (s, e) => ChangeWorkspaceMode(WorkspaceMode.Advanced);
             separateWidth = Width;
             separateHeight = Height;
             unifiedWidth = 1200;
@@ -115,12 +129,28 @@ namespace JVTWpf
             workspaceInspector.BorderThickness = new Thickness(1, 0, 0, 0);
             inspectorHost.Content = workspaceInspector;
 
-            openRecordingMenu.Click += (s, e) =>
+            Action openRecording = () =>
             {
                 var picker = new Microsoft.Win32.OpenFileDialog { Title = UiText.Get("Open recording"),
                     Filter = UiText.Get("Video files") + "|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.m4v;*.wmv;*.flv;*.ts|" + UiText.Get("All files") + "|*.*" };
                 if (picker.ShowDialog(this) == true) { ShowSourcePreview(); loadVideo(picker.FileName); }
             };
+            openRecordingMenu.Click += (s, e) => openRecording();
+            openSessionMenu.Click += (s, e) => openSessionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            saveSessionMenu.Click += (s, e) => saveSessionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            relinkSessionMenu.Click += (s, e) => relinkSessionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            recoverSessionMenu.Click += (s, e) => recoverSessionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            emptyOpenVideo.Click += (s, e) => openRecording();
+            emptyLoadNewest.Command = LoadNewestRecordingCommand;
+            quickQueueToggle.Click += (s, e) =>
+            {
+                workspaceLayout.QueueVisible = !workspaceLayout.QueueVisible;
+                ApplyWorkspaceGeometry();
+                SaveWorkspaceLayout();
+            };
+            editHistory.Changed += RefreshEditorModeChrome;
+            projectSourcePicker.ItemsSource = projectSources;
+            projectSourcePicker.SelectionChanged += OpenPickedProjectSource;
             detachSourceMenu.Click += (s, e) => ToggleDetachedPreview();
             dockSourceButton.Click += (s, e) => DockSourcePreview();
             unifiedLayoutMenu.Click += (s, e) => RequestWorkspaceLayout(true, true);
@@ -192,6 +222,48 @@ namespace JVTWpf
             ApplyWorkspaceGeometry();
         }
 
+        private WorkspaceLayout ReadModeLayout(WorkspaceMode mode, bool unified)
+        {
+            var layout = WorkspaceLayout.Load(mode == WorkspaceMode.Simple ? simpleWorkspaceSettingsPath : workspaceSettingsPath);
+            layout.Unified = unified;
+            return layout;
+        }
+
+        private void ChangeWorkspaceMode(WorkspaceMode next)
+        {
+            if (updatingMode) return;
+            if (next != workspaceMode &&
+                ((managerWindow != null && !managerWindow.CanChangeHost) || !CommitQueueEdit()))
+            {
+                workspaceStatus.Text = sessionStatus.Text = UiText.Get("Finish editing the clip before switching modes.");
+                RefreshModeChoices();
+                return;
+            }
+            try { WorkspaceModePreference.Save(workspaceModePreferencePath, next); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                workspaceStatus.Text = sessionStatus.Text = UiText.Get("Couldn't save the workspace mode: ") + ex.Message;
+                RefreshModeChoices();
+                return;
+            }
+            if (next == workspaceMode) { RefreshModeChoices(); return; }
+            bool unified = workspaceLayout.Unified;
+            workspaceMode = next;
+            workspaceLayout = ReadModeLayout(next, unified);
+            compactSourceChrome = null;
+            if (unified) managerWindow?.SetCompactColumns(!workspaceLayout.DetailedQueue);
+            ApplyWorkspaceGeometry();
+        }
+
+        private void RefreshModeChoices()
+        {
+            updatingMode = true;
+            bool simple = workspaceMode == WorkspaceMode.Simple;
+            simpleModeButton.IsChecked = simpleModeView.IsChecked = simpleModeSettings.IsChecked = simple;
+            advancedModeButton.IsChecked = advancedModeView.IsChecked = advancedModeSettings.IsChecked = !simple;
+            updatingMode = false;
+        }
+
         private void EnsureWorkspaceManager()
         {
             if (managerWindow == null) CreateWorkspaceManager();
@@ -261,7 +333,7 @@ namespace JVTWpf
         private void ApplyWorkspaceGeometry()
         {
             bool unified = workspaceLayout.Unified;
-            bool inspector = unified && workspaceLayout.InspectorVisible;
+            bool inspector = unified && workspaceMode == WorkspaceMode.Advanced && workspaceLayout.InspectorVisible;
             bool queue = unified && workspaceLayout.QueueVisible;
             previewTabs.Visibility = unified ? Visibility.Visible : Visibility.Collapsed;
             inspectorHost.Visibility = inspectorSplitter.Visibility = inspector ? Visibility.Visible : Visibility.Collapsed;
@@ -277,14 +349,21 @@ namespace JVTWpf
             queueRow.Height = new GridLength(queue ? workspaceLayout.QueueHeight : 0);
             queueDividerRow.Height = new GridLength(queue ? 6 : 0);
             buttonEncode.Content = unified ? UiText.Get("Queue") : UiText.Get("Encode");
-            bool compact = unified && workspaceLayout.VideoFirst;
+            bool compact = unified && (workspaceMode == WorkspaceMode.Simple || workspaceLayout.VideoFirst);
             if (compactSourceChrome != compact)
             {
                 compactSourceChrome = compact;
-                sourceDetailsToggle.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+                sourceDetailsToggle.Visibility = compact && workspaceMode == WorkspaceMode.Advanced ? Visibility.Visible : Visibility.Collapsed;
                 sourceDetailsToggle.IsChecked = !compact;
                 ApplySourceChrome();
             }
+            var simple = workspaceMode == WorkspaceMode.Simple && unified;
+            sourceDetailsToggle.Visibility = compact && !simple ? Visibility.Visible : Visibility.Collapsed;
+            if (simple) sourceDetailsToggle.IsChecked = false;
+            workspaceRenderedPreview.Visibility = simple ? Visibility.Collapsed : Visibility.Visible;
+            recentRecordingsButton.Visibility = explorerSetupButton.Visibility =
+                sourceProxyButton.Visibility = simple ? Visibility.Collapsed : Visibility.Visible;
+            RefreshEditorModeChrome();
             UpdateWorkspaceMinimums();
             UpdateWorkspaceMenu();
         }
@@ -300,7 +379,9 @@ namespace JVTWpf
         {
             unifiedLayoutMenu.IsChecked = workspaceLayout.Unified;
             separateLayoutMenu.IsChecked = !workspaceLayout.Unified;
-            resetWorkspaceMenu.IsEnabled = toggleInspectorMenu.IsEnabled = toggleQueueMenu.IsEnabled = workspaceLayout.Unified;
+            resetWorkspaceMenu.IsEnabled = toggleQueueMenu.IsEnabled = workspaceLayout.Unified;
+            toggleInspectorMenu.IsEnabled = workspaceLayout.Unified && workspaceMode == WorkspaceMode.Advanced;
+            RefreshModeChoices();
             toggleInspectorMenu.IsChecked = workspaceLayout.InspectorVisible;
             toggleQueueMenu.IsChecked = workspaceLayout.QueueVisible;
             detailedQueueMenu.IsEnabled = workspaceLayout.Unified;
@@ -335,7 +416,21 @@ namespace JVTWpf
 
         private void SaveWorkspaceLayout()
         {
-            try { workspaceLayout.Save(workspaceSettingsPath); }
+            try
+            {
+                if (workspaceMode == WorkspaceMode.Simple)
+                {
+                    workspaceLayout.Save(simpleWorkspaceSettingsPath);
+                    // The separate-window preference belongs to the host, not to one mode.
+                    var advanced = WorkspaceLayout.Load(workspaceSettingsPath);
+                    if (advanced.Unified != workspaceLayout.Unified)
+                    {
+                        advanced.Unified = workspaceLayout.Unified;
+                        advanced.Save(workspaceSettingsPath);
+                    }
+                }
+                else workspaceLayout.Save(workspaceSettingsPath);
+            }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 workspaceStatus.Text = sessionStatus.Text = UiText.Get("Couldn't save the workspace layout: ") + ex.Message;

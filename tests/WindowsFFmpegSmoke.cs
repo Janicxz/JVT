@@ -40,6 +40,7 @@ internal static class WindowsFFmpegSmoke
             TestFrameCaptureDecode(dir);
             TestRenderedPreview(dir, sample);
             TestLocalizedWorkspace(sample);
+            TestWorkspaceModes(sample);
             TestUnifiedWorkspace(sample, dir);
             TestStoryboard(sample);
             TestClipRangeEdits(sample, dir);
@@ -2845,6 +2846,121 @@ internal static class WindowsFFmpegSmoke
             load.Invoke(null, new object[] { language });
         }
         Console.WriteLine("Localization verified: saved English/Finnish preferences, English fallback, actual Finnish WPF controls, modern styles and clip creation.");
+    }
+
+    private static void TestWorkspaceModes(string sample)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags stat = BindingFlags.Static | BindingFlags.NonPublic;
+        var assembly = typeof(MainWindow).Assembly;
+        var pickerType = assembly.GetType("JVTWpf.WorkspaceModePicker", true);
+        var modeType = assembly.GetType("JVTWpf.WorkspaceMode", true);
+        var uiText = assembly.GetType("JVTWpf.UiText", true);
+        var loadLanguage = uiText.GetMethod("LoadPreference", stat);
+        string folder = Path.Combine(Environment.CurrentDirectory, "workspace-modes");
+        Directory.CreateDirectory(folder);
+        string pref = Path.Combine(folder, "workspace-mode.txt");
+        string language = Path.Combine(folder, "language.txt");
+        string layout = Path.Combine(folder, "workspace.txt");
+        File.WriteAllLines(layout, new[] { "JVT-workspace-1", "unified", "visible", "hidden", "250", "155" });
+        var picker = (Window)Activator.CreateInstance(pickerType, hidden, null, new object[] { pref }, null);
+        picker.Show();
+        if (!((RadioButton)picker.FindName("welcomeSimpleMode")).IsChecked.GetValueOrDefault())
+            throw new Exception("Fresh chooser did not recommend Simple.");
+        CapturePresetWindow(picker, "jvt-issue-91-welcome-en.png");
+        picker.Close();
+        if (File.Exists(pref)) throw new Exception("Dismissing the chooser saved an unconfirmed choice.");
+
+        File.WriteAllText(language, "fi");
+        try
+        {
+            loadLanguage.Invoke(null, new object[] { language });
+            picker = (Window)Activator.CreateInstance(pickerType, hidden, null, new object[] { pref }, null);
+            Exception failure = null;
+            picker.Loaded += (s, e) => picker.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    if (picker.Title == "Welcome to JVT") throw new Exception("Chooser title did not localize.");
+                    CapturePresetWindow(picker, "jvt-issue-91-welcome-fi.png");
+                    ((RadioButton)picker.FindName("welcomeAdvancedMode")).IsChecked = true;
+                    ClickHistoryButton(picker, "confirmWorkspaceMode");
+                }
+                catch (Exception ex) { failure = ex; picker.Close(); }
+            }));
+            bool? confirmed = picker.ShowDialog();
+            if (failure != null) throw failure;
+            if (confirmed != true) throw new Exception("Advanced could not be confirmed in the modal.");
+        }
+        finally
+        {
+            File.WriteAllText(language, "en");
+            loadLanguage.Invoke(null, new object[] { language });
+        }
+        var modeLoad = assembly.GetType("JVTWpf.WorkspaceModePreference", true).GetMethod("Load", stat);
+        if (!object.Equals(modeLoad.Invoke(null, new object[] { pref }), Enum.Parse(modeType, "Advanced")))
+            throw new Exception("Confirmed Advanced mode did not round-trip.");
+
+        string dropped = Path.Combine(folder, "dropped video.mp4");
+        string alternate = Path.Combine(folder, "second video.mp4");
+        File.Copy(sample, dropped, true);
+        File.Copy(sample, alternate, true);
+        File.SetLastWriteTimeUtc(dropped, DateTime.UtcNow.AddSeconds(-10));
+        File.SetLastWriteTimeUtc(alternate, DateTime.UtcNow.AddSeconds(-10));
+        var window = (MainWindow)Activator.CreateInstance(typeof(MainWindow), hidden, null,
+            new object[] { layout, Enum.Parse(modeType, "Simple") }, null);
+        window.Width = 1366;
+        window.Height = 768;
+        typeof(MainWindow).GetProperty("InitialRecording", hidden).SetValue(window, sample, null);
+        var player = ShowFixtureSource(window, "Simple workspace");
+        try
+        {
+            var queue = (IList)typeof(MainWindow).GetField("videoClips", hidden).GetValue(window);
+            var project = (ComboBox)window.FindName("projectSourcePicker");
+            var manager = (ClipsManager)typeof(MainWindow).GetField("managerWindow", hidden).GetValue(window);
+            var quick = (Button)manager.FindName("quickExportButton");
+            if (window.FindName("inspectorHost") is FrameworkElement &&
+                ((FrameworkElement)window.FindName("inspectorHost")).Visibility != Visibility.Collapsed)
+                throw new Exception("Simple showed the advanced inspector.");
+            ClickHistoryButton(window, "buttonPauseToggle");
+            WaitForDispatcher(() => player.IsPaused, "Simple pause before marking");
+            ClickHistoryButton(window, "buttonClipAdd");
+            if (queue.Count != 1 || !quick.IsVisible) throw new Exception("Simple lost its clip queue or Quick export.");
+            var queued = queue[0];
+            ClickHistoryButton(window, "quickQueueToggle");
+            if (((FrameworkElement)window.FindName("queueHost")).Visibility != Visibility.Visible)
+                throw new Exception("Simple queue did not expand.");
+            CapturePresetWindow(window, "jvt-issue-91-simple.png");
+
+            var simple = (RadioButton)window.FindName("simpleModeButton");
+            var advanced = (RadioButton)window.FindName("advancedModeButton");
+            var pausedPosition = player.Position;
+            var parsedModeAdvanced = Enum.Parse(modeType, "Advanced");
+            advanced.IsChecked = true;
+            if (!object.Equals(modeLoad.Invoke(null, new object[] { pref }), parsedModeAdvanced) ||
+                !player.IsPaused || player.Position != pausedPosition || !object.ReferenceEquals(queued, queue[0]) ||
+                ((FrameworkElement)window.FindName("inspectorHost")).Visibility != Visibility.Visible ||
+                ((FrameworkElement)window.FindName("queueHost")).Visibility != Visibility.Collapsed)
+                throw new Exception("Mode switch changed playback/edit state or ignored the saved Advanced layout.");
+            CapturePresetWindow(window, "jvt-issue-91-advanced.png");
+            simple.IsChecked = true;
+            if (((FrameworkElement)window.FindName("queueHost")).Visibility != Visibility.Visible)
+                throw new Exception("Returning to Simple lost its independent queue preference.");
+            ClickHistoryButton(window, "undoEditButton");
+            if (queue.Count != 0) throw new Exception("Mode switching reset undo history.");
+            ClickHistoryButton(window, "redoEditButton");
+
+            typeof(MainWindow).GetMethod("OpenDroppedProjectSources", hidden).Invoke(window,
+                new object[] { new[] { Path.Combine(folder, "missing.mp4"), dropped, alternate, dropped } });
+            WaitForDispatcher(() => window.Title.EndsWith("dropped video.mp4"), "the first valid dropped project source");
+            if (queue.Count != 1 || !object.ReferenceEquals(queued, queue[0]) || project.Items.Count != 3)
+                throw new Exception("Drop duplicated sources, altered the queue, or failed to register all valid files.");
+            var snapshot = typeof(MainWindow).GetMethod("SnapshotSession", hidden).Invoke(window, null);
+            var sources = (IList)snapshot.GetType().GetProperty("ProjectSources").GetValue(snapshot, null);
+            if (!sources.Contains(alternate)) throw new Exception("Project sources were not retained in the session snapshot.");
+        }
+        finally { CloseFixtureSource(window); }
+        Console.WriteLine("Workspace modes verified: chooser dismissal, confirmed preference, Finnish UI, paused state and undo across mode switches, and multi-file drops.");
     }
 
     private static void TestClipRangeEdits(string sample, string dir)

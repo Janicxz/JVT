@@ -71,7 +71,29 @@ namespace JVTWpf
             string encoderWarning = null;
             try { Task.Run((Action)FFmpegRuntime.CheckEncoder).GetAwaiter().GetResult(); }
             catch (Exception ex) { encoderWarning = ex.Message; }
-            var window = new MainWindow { InitialRecording = initialRecording, EncoderWarning = encoderWarning };
+            // The welcome owns no playback resources. Keep the provided recording for MainWindow
+            // and do not let closing the welcome terminate the application.
+            WorkspaceMode mode = WorkspaceMode.Advanced;
+            if (!AppPaths.IsX64Evaluation)
+            {
+                string preferencePath = Path.Combine(AppPaths.Settings, "workspace-mode.txt");
+                var preferred = WorkspaceModePreference.Load(preferencePath);
+                if (preferred.HasValue) mode = preferred.Value;
+                else
+                {
+                    var previousShutdownMode = ShutdownMode;
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    try
+                    {
+                        var welcome = new WorkspaceModePicker(preferencePath);
+                        welcome.ShowDialog();
+                        mode = welcome.ConfirmedMode ?? WorkspaceMode.Simple;
+                        MainWindow = null;
+                    }
+                    finally { ShutdownMode = previousShutdownMode; }
+                }
+            }
+            var window = new MainWindow(null, mode) { InitialRecording = initialRecording, EncoderWarning = encoderWarning };
             MainWindow = window;
             window.Show();
             if (encoderWarning != null && FFmpegSetupWindow.TakeEncoderSetupHint())
