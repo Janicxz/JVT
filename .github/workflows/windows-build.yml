@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -113,6 +113,12 @@ jobs:
         with:
           name: highlight-shortcuts-screenshot
           path: preset-screenshots/jvt-highlight-shortcuts.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/animated-exports'
+        with:
+          name: animated-exports-screenshot
+          path: preset-screenshots/jvt-animated-exports.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/clip-effects'
@@ -480,4 +486,28 @@ jobs:
           if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
           git commit -m "Capture the clip effects dialog from the Windows app"
           git push origin HEAD:refs/heads/preview/jvt-clip-effects
+          git rev-parse HEAD
+
+  publish-animated-exports-screenshot:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/animated-exports'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/jvt-animated-exports
+      - uses: actions/download-artifact@v4
+        with:
+          name: animated-exports-screenshot
+          path: docs/screenshots
+      - name: Publish only captured screenshots to the preview branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/jvt-animated-exports.png
+          if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
+          git commit -m "Capture the animated export settings from Windows"
+          git push origin HEAD:refs/heads/preview/jvt-animated-exports
           git rev-parse HEAD

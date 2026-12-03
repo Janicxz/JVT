@@ -118,11 +118,27 @@ namespace JVTWpf
             return plan;
         }
 
-        private static string Allocate(string stem, string folder, bool avoidExisting, HashSet<string> reserved, HashSet<string> existing)
+        internal static ExportPlan CreateAnimation(VideoClip clip, int index, ExportNaming options, string folder,
+            DateTime localTime, IEnumerable<string> queued, string extension)
+        {
+            if (extension != ".gif" && extension != ".webp") throw new ArgumentOutOfRangeException(nameof(extension));
+            bool automatic = options?.Enabled == true;
+            if (automatic) options.Validate();
+            string stem = automatic ? options.Stem(clip, index, localTime) : ExportNaming.ManualStem(clip.OutputName);
+            var reserved = new HashSet<string>(queued ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(folder)) reserved.UnionWith(Directory.EnumerateFileSystemEntries(folder));
+            if (File.Exists(clip.filePath)) reserved.Add(Path.GetFullPath(clip.filePath));
+            var plan = new ExportPlan();
+            plan.Clips.Add(clip, Allocate(stem, folder, true, reserved, reserved, extension));
+            return plan;
+        }
+
+        private static string Allocate(string stem, string folder, bool avoidExisting, HashSet<string> reserved,
+            HashSet<string> existing, string extension = ".mp4")
         {
             for (int suffix = 1; ; suffix++)
             {
-                var name = stem + (suffix == 1 ? "" : " (" + suffix.ToString(CultureInfo.InvariantCulture) + ")") + ".mp4";
+                var name = stem + (suffix == 1 ? "" : " (" + suffix.ToString(CultureInfo.InvariantCulture) + ")") + extension;
                 var path = Path.Combine(folder, name);
                 // Manual mode may explicitly replace the original requested path, never a numbered alternative.
                 if ((avoidExisting || suffix > 1) && existing.Contains(path)) continue;

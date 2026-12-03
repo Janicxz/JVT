@@ -99,6 +99,7 @@ internal static class WindowsFFmpegSmoke
             TestBackgroundExportQueue(dir, sample);
             TestVideoCrop(dir, sample);
             TestClipEffects(dir);
+            TestAnimatedExports(dir, sample);
             TestSequencePreview(dir, sample);
             TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
@@ -474,6 +475,126 @@ internal static class WindowsFFmpegSmoke
             cos += sample * Math.Cos(phase);
         }
         return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
+    }
+
+    private static void TestAnimatedExports(string dir, string sample)
+    {
+        const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
+        var clip = FastClip(sample, "loop-reaction.mp4", 0.1, 0.75, false);
+        var source = File.ReadAllBytes(sample);
+        var manager = OpenPresetManager(new ObservableCollection<VideoClip> { clip },
+            Path.Combine(Environment.CurrentDirectory, "animation-tests", "export-presets.json"));
+        manager.Show();
+        var grid = (DataGrid)manager.FindName("dataGridClips");
+        grid.SelectedItem = clip;
+        var assembly = typeof(VideoClip).Assembly;
+        var type = assembly.GetType("JVTWpf.AnimationOptions", true);
+        var probe = type.GetMethod("HasAnimatedWebP", BindingFlags.Static | BindingFlags.NonPublic);
+        if ((bool)probe.Invoke(null, new object[] { " V..... libwebp still encoder" }) ||
+            !(bool)probe.Invoke(null, new object[] { " V..... libwebp_anim animation encoder" }))
+            throw new Exception("Animated WebP encoder probe accepted a still encoder or rejected animation.");
+        var windowType = assembly.GetType("JVTWpf.AnimationWindow", true);
+        var noWebP = (Window)Activator.CreateInstance(windowType, nonpublic, null, new object[] { clip, false }, null);
+        ((ComboBox)noWebP.FindName("animFormat")).SelectedIndex = 1;
+        if (((Button)noWebP.FindName("animQueue")).IsEnabled ||
+            !((TextBlock)noWebP.FindName("animStatus")).Text.Contains("no animated WebP"))
+            throw new Exception("Missing WebP encoder was not visible in the actual dialog.");
+        ((ComboBox)noWebP.FindName("animFormat")).SelectedIndex = 0;
+        ((TextBox)noWebP.FindName("animFps")).Text = "2";
+        if (((Button)noWebP.FindName("animQueue")).IsEnabled)
+            throw new Exception("An animation shorter than two frames was not rejected.");
+        noWebP.Close();
+
+        string folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        byte[] existing = { 7, 11, 15 };
+        File.WriteAllBytes(Path.Combine(folder, "loop-reaction.gif"), existing);
+        var gif = QueueAnimation(manager, false);
+        if (gif.State != "Completed") throw new Exception("GIF export failed: " + gif.Details);
+        var gifPath = Path.Combine(folder, "loop-reaction (2).gif");
+        var gifBytes = File.ReadAllBytes(gifPath);
+        var marker = System.Text.Encoding.ASCII.GetString(gifBytes).IndexOf("NETSCAPE2.0", StringComparison.Ordinal);
+        if (marker < 0 || BitConverter.ToUInt16(gifBytes, marker + 13) != 0 ||
+            BitConverter.ToUInt16(gifBytes, 6) != 160 || BitConverter.ToUInt16(gifBytes, 8) != 96 ||
+            !System.Linq.Enumerable.SequenceEqual(existing, File.ReadAllBytes(Path.Combine(folder, "loop-reaction.gif"))))
+            throw new Exception("GIF dimensions, endless loop, or collision protection were wrong.");
+        RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"), "-i \"" + gifPath + "\" -map 0:v:0 -f null NUL");
+
+        var webp = QueueAnimation(manager, true);
+        if (webp.State != "Completed") throw new Exception("WebP export failed: " + webp.Details);
+        string webpPath = Path.Combine(folder, "loop-reaction.webp");
+        var webpBytes = File.ReadAllBytes(webpPath);
+        int chunks = 0, loop = -1, width = 0, height = 0;
+        if (System.Text.Encoding.ASCII.GetString(webpBytes, 0, 4) != "RIFF" ||
+            System.Text.Encoding.ASCII.GetString(webpBytes, 8, 4) != "WEBP")
+            throw new Exception("WebP output did not have a WebP container.");
+        for (int i = 12; i + 8 <= webpBytes.Length;)
+        {
+            string tag = System.Text.Encoding.ASCII.GetString(webpBytes, i, 4);
+            var length = BitConverter.ToInt32(webpBytes, i + 4);
+            if (length < 0 || (long)i + 8 + length > webpBytes.Length) throw new Exception("Invalid WebP chunk.");
+            if (tag == "ANIM" && length >= 6) loop = BitConverter.ToUInt16(webpBytes, i + 12);
+            if (tag == "ANMF") chunks++;
+            if (tag == "VP8X" && length >= 10)
+            {
+                width = 1 + webpBytes[i + 12] + (webpBytes[i + 13] << 8) + (webpBytes[i + 14] << 16);
+                height = 1 + webpBytes[i + 15] + (webpBytes[i + 16] << 8) + (webpBytes[i + 17] << 16);
+            }
+            i += 8 + length + (length & 1);
+        }
+        if (chunks < 2 || loop != 1 || width != 160 || height != 96 || webpBytes.LongLength > 1048576 ||
+            !System.Linq.Enumerable.SequenceEqual(source, File.ReadAllBytes(sample)))
+            throw new Exception("WebP short animation, dimensions, play-once setting, cap, or source protection failed.");
+        var outputProperty = (IList)typeof(ExportJob).GetField("Outputs", nonpublic).GetValue(webp);
+        var result = outputProperty[0];
+        if ((long)result.GetType().GetProperty("Bytes").GetValue(result) != webpBytes.LongLength)
+            throw new Exception("The animation result did not report the actual file size.");
+        var activeJobs = typeof(ClipsManager).GetProperty("IsExporting", nonpublic);
+        WaitForDispatcher(() => !(bool)activeJobs.GetValue(manager), "the animation queue to settle");
+        manager.Close();
+        Console.WriteLine("Animated exports verified: actual GIF palette, GIF/WebP loop metadata, short WebP frames, encoder unavailable UI, collision protection, and verified size.");
+    }
+
+    private static ExportJob QueueAnimation(ClipsManager manager, bool webp)
+    {
+        Exception error = null;
+        bool queued = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (s, e) =>
+        {
+            var dialog = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Animated export");
+            if (dialog == null) return;
+            timer.Stop();
+            try
+            {
+                ((ComboBox)dialog.FindName("animFormat")).SelectedIndex = webp ? 1 : 0;
+                ((TextBox)dialog.FindName("animSeconds")).Text = "0.5";
+                ((TextBox)dialog.FindName("animWidth")).Text = "160";
+                ((TextBox)dialog.FindName("animHeight")).Text = "96";
+                ((TextBox)dialog.FindName("animFps")).Text = "12";
+                ((CheckBox)dialog.FindName("animLoop")).IsChecked = !webp;
+                ((TextBox)dialog.FindName("animCap")).Text = webp ? "1" : "0";
+                if (webp) CapturePresetWindow(dialog, "jvt-animated-exports.png");
+                var queueButton = (Button)dialog.FindName("animQueue");
+                if (!queueButton.IsEnabled) throw new Exception(((TextBlock)dialog.FindName("animStatus")).Text);
+                ClickHistoryButton(dialog, "animQueue");
+                if (dialog.IsVisible) throw new Exception("Animation dialog did not submit.");
+                queued = true;
+            }
+            catch (Exception ex) { error = ex; dialog.Close(); }
+        };
+        timer.Start();
+        ClickHistoryButton(manager, "animationClipButton");
+        try { WaitForDispatcher(() => error != null || (queued && ((Button)manager.FindName("animationClipButton")).IsEnabled),
+            "the animation settings and queue submission"); }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+        var window = System.Linq.Enumerable.Single(
+            System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export queue");
+        var rows = (DataGrid)window.FindName("jobRows");
+        var job = (ExportJob)rows.Items[rows.Items.Count - 1];
+        WaitForDispatcher(() => job.State == "Completed" || job.State == "Failed", "the animated export worker");
+        return job;
     }
 
     private static void TestClipEffects(string dir)

@@ -78,6 +78,12 @@ Use **Mix into one stereo track** for sharing and merged videos. **Keep as separ
 
 Mixer settings save with editing sessions. To inspect tracks and generate previews, put `ffprobe.exe` beside the standalone `ffmpeg.exe`.
 
+## Animated GIF and WebP
+
+Select a queued clip and choose **GIF / WebP…**. Pick the format, duration (up to 12 seconds), dimensions, frame rate, quality, and whether it loops. The animation uses the clip's in-point, crop and video effects, but has no audio. WebP is available when the standalone FFmpeg build includes `libwebp_anim`.
+
+Animated exports run in the background queue. Open **Show outputs…** to see verified file sizes. If you set a size cap, JVT can reduce resolution or quality, and it won't publish a file that exceeds the limit.
+
 ## Clip effects
 
 For a queued clip, select **Effects…** to set constant speed from 0.25× to 4×, add separate audio and video fades, or place a timed text overlay. Overlay times and fade lengths are measured in the exported clip after changing speed. Fades shorten proportionally when they would overlap, and audio tempo changes with video speed without a deliberate pitch shift.
