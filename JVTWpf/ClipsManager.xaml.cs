@@ -433,6 +433,7 @@ namespace JVTWpf
                 presetStatus.Text = effects ? UiText.Get("Reading effects preview…") : UiText.Get("Reading crop preview…");
                 var media = await Task.Run(() => CropMedia.Load(snapshot.filePath, snapshot.Start, token), token)
                     .ConfigureAwait(false);
+                var supported = effects ? await Task.Run(() => VideoEffectEntry.Probe(token), token).ConfigureAwait(false) : null;
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (token.IsCancellationRequested || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
@@ -440,7 +441,7 @@ namespace JVTWpf
                     presetStatus.Text = "";
                     if (effects)
                     {
-                        var dialog = new EffectsWindow(media, preset, snapshot) { Owner = DialogOwner };
+                        var dialog = new EffectsWindow(media, preset, snapshot, supported) { Owner = DialogOwner };
                         if (dialog.ShowDialog() != true || !videoClips.Contains(clip) || clip.filePath != snapshot.filePath) return;
                         clip.Effects = dialog.Result;
                         presetStatus.Text = clip.Effects == null ? UiText.Get("Effects removed.") : UiText.Get("Effects applied to the selected clip.");

@@ -44,6 +44,12 @@ Avaa **Tehosteet… → Zoomaus ja panorointi…**. Yksi avainruutu säilyttää
 
 Valitse leike jonosta ja avaa **Renderöity esikatselu…**. Voit tarkistaa lyhyen osan leikkeestä tai leikkauksen seuraavaan leikkeeseen. Esikatselu käyttää viennin tehosteita ja äänimiksausta. Pikakopiointia ja tiedostokokorajaa ei esikatsella, eikä lähdetiedostoja tai leikejonoa muuteta.
 
+## Tehostepino
+
+Valitse leike ja avaa **Tehosteet…**. Lisää kirkkaus, kontrasti, värikylläisyys, harmaasävy, terävöitys, sumennus tai vinjetti kohdasta **Tehostepino**. Valittavana ovat käytössä olevan FFmpeg-version tukemat tehosteet. Vaihda järjestystä painikkeilla **Siirrä ylös** ja **Siirrä alas**, säädä voimakkuutta tai poista valinta **Tehoste käytössä**, jos haluat ohittaa tehosteen poistamatta sitä.
+
+Pino suoritetaan ylhäältä alas leikkauksen, nopeuden, rajauksen ja sommittelun jälkeen. Häivytykset, teksti ja yksityisyyssuojat tehdään pinon jälkeen. **Renderöi ruutu** näyttää tehosteet samalla tavalla kuin viennissä. Tavallinen pysäytyskuva ei näytä pinoa. Käytössä olevat tehosteet vaativat uudelleenkoodausta, mutta pelkkä ohitettu pino ei estä pikakopiointia.
+
 ## Esikatselun välitystiedostot
 
 Valitse **Asetukset → Toiston suorituskyky** ja määritä tarkkuus, laatu, välimuistikansio ja enimmäiskoko. Luo nykyisestä tallenteesta välitystiedosto ja valitse **Käytä välitystiedostoa**. Alkuperäiseen tallenteeseen voi palata milloin tahansa. Välimuistin tyhjennys ei poista alkuperäisiä tallenteita.

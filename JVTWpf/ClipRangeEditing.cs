@@ -65,7 +65,7 @@ namespace JVTWpf
             var fx = clip.Effects;
             if (fx != null) copy.Effects = new VideoEffects { Speed = fx.Speed, VideoIn = fx.VideoIn, VideoOut = fx.VideoOut,
                 AudioIn = fx.AudioIn, AudioOut = fx.AudioOut, Text = fx.Text, Position = fx.Position,
-                SizePercent = fx.SizePercent, TextStart = fx.TextStart, TextEnd = fx.TextEnd, Masks = fx.Masks };
+                SizePercent = fx.SizePercent, TextStart = fx.TextStart, TextEnd = fx.TextEnd, Masks = fx.Masks, Transform = fx.Transform, Stack = fx.Stack };
             return copy;
         }
 

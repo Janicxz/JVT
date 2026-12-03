@@ -31,8 +31,20 @@ namespace JVTWpf
             set { masks = value == null || value.Length == 0 ? null : (PrivacyMask[])value.Clone(); }
         }
 
+        [DataMember(Name = "Stack", EmitDefaultValue = false)]
+        private VideoEffectEntry[] stack;
+        internal VideoEffectEntry[] Stack
+        {
+            get { return stack == null ? new VideoEffectEntry[0] : (VideoEffectEntry[])stack.Clone(); }
+            set { stack = value == null || value.Length == 0 ? null : (VideoEffectEntry[])value.Clone(); }
+        }
+
+        internal bool HasStack { get { return stack != null && stack.Length > 0; } }
         internal bool HasText { get { return !string.IsNullOrWhiteSpace(Text); } }
-        internal bool IsIdentity { get { return Speed == 1 && VideoIn == 0 && VideoOut == 0 && AudioIn == 0 && AudioOut == 0 && !HasText && (masks == null || masks.Length == 0) && (Transform == null || Transform.IsIdentity); } }
+        internal bool RequiresEncoding { get { return Speed != 1 || VideoIn != 0 || VideoOut != 0 || AudioIn != 0 || AudioOut != 0 || HasText ||
+            (masks != null && masks.Length > 0) || (Transform != null && !Transform.IsIdentity) ||
+            (stack != null && stack.Any(entry => entry.Enabled)); } }
+        internal bool IsIdentity { get { return !HasStack && !RequiresEncoding; } }
         [DataMember(EmitDefaultValue = false)] public ClipTransform Transform { get; set; }
 
         internal void Validate()
@@ -46,6 +58,12 @@ namespace JVTWpf
                 foreach (var mask in masks) mask.Validate();
             }
             Transform?.Validate();
+            if (stack != null)
+            {
+                if (stack.Length > VideoEffectEntry.Maximum || stack.Any(entry => entry == null))
+                    throw new InvalidDataException(UiText.Get("Use at most 12 video effects per clip."));
+                foreach (var entry in stack) entry.Validate();
+            }
             if (!HasText) return;
             if (Text.Length > 160 || Text.Any(c => char.IsControl(c) && c != '\n') || !Positions.Contains(Position) ||
                 SizePercent < 3 || SizePercent > 20 || !(TextStart >= 0 && TextEnd > TextStart) || double.IsInfinity(TextEnd))
@@ -70,6 +88,9 @@ namespace JVTWpf
         {
             var filters = new List<string> { "trim=duration=" + N(sourceSeconds), "setpts=(PTS-STARTPTS)/" + N(Speed), geometry };
             if (Transform != null && !Transform.IsIdentity) filters.Add(Transform.Filter(outputWidth, outputHeight));
+            if (stack != null)
+                foreach (var entry in stack)
+                    if (entry.Enabled) filters.Add(entry.ToFilter());
             double duration = sourceSeconds / Speed, fadeIn = VideoIn, fadeOut = VideoOut;
             FitFades(ref fadeIn, ref fadeOut, duration);
             if (fadeIn > 0) filters.Add("fade=t=in:st=0:d=" + N(fadeIn));

@@ -157,6 +157,7 @@
     <Compile Include="VideoCrop.cs" />
     <Compile Include="CropWindow.xaml.cs"><DependentUpon>CropWindow.xaml</DependentUpon></Compile>
     <Compile Include="VideoEffects.cs" />
+    <Compile Include="VideoEffectStack.cs" />
     <Compile Include="FrameCapture.cs" />
     <Compile Include="FrameCaptureWindow.cs" />
     <Compile Include="PrivacyMask.cs" />

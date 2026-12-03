@@ -113,6 +113,7 @@ internal static class WindowsFFmpegSmoke
             TestPrivacyMaskOutput(dir);
             TestClipTransformOutput(dir);
             TestClipEffects(dir);
+            TestEffectStack(dir);
             TestAnimatedExports(dir, sample);
             TestSequencePreview(dir, sample);
             TestAudioMixer(dir);
@@ -1369,6 +1370,155 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Audio fade, retained source, or temporary overlay cleanup failed.");
         manager.Close();
         Console.WriteLine("Clip effects verified: literal special-character overlay, timing, bounded overlapping fades, 2x duration/audio, and untouched original.");
+    }
+
+    private static void TestEffectStack(string dir)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags stat = BindingFlags.Static | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        string source = Path.Combine(Environment.CurrentDirectory, "stack-source.mp4");
+        RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=320x240:r=24 -t 2 -c:v libx264 -g 24 -pix_fmt yuv420p \"" + source + "\"");
+        var clip = FastClip(source, "stack-normal.mp4", 0, 2, false);
+        clip.HasAudio = false;
+        var historyType = assembly.GetType("JVTWpf.ClipEditHistory", true);
+        var history = Activator.CreateInstance(historyType, true);
+        typeof(VideoClip).GetProperty("History", hidden).SetValue(clip, history, null);
+        var clips = new ObservableCollection<VideoClip> { clip };
+        var manager = OpenPresetManager(clips, Path.Combine(Environment.CurrentDirectory, "stack-tests", "export-presets.json"));
+        manager.Show();
+        ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+        ((DataGrid)manager.FindName("dataGridClips")).SelectedItem = clip;
+        var effectsProperty = typeof(VideoClip).GetProperty("Effects", hidden);
+        var button = (Button)manager.FindName("effectsClipButton");
+        Exception error = null;
+        bool applied = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (s, e) =>
+        {
+            var dialog = Application.Current.Windows.Cast<Window>().FirstOrDefault(w => w.Title == "Clip effects");
+            if (dialog == null) return;
+            timer.Stop();
+            try
+            {
+                var menu = (ComboBox)dialog.FindName("fxAvailable");
+                var list = (ListBox)dialog.FindName("fxStack");
+                if (menu.Items.Count != 7) throw new Exception("Bundled FFmpeg did not expose the seven tested effects.");
+                menu.SelectedIndex = 0;
+                ClickHistoryButton(dialog, "fxAdd");
+                ((Slider)dialog.FindName("fxAmount")).Value = 0.25;
+                menu.SelectedIndex = 1;
+                ClickHistoryButton(dialog, "fxAdd");
+                ((Slider)dialog.FindName("fxAmount")).Value = 1.5;
+                ClickHistoryButton(dialog, "fxUp");
+                if (!object.Equals(list.Items[0], "Contrast")) throw new Exception("Move up did not reorder the stack.");
+                ClickHistoryButton(dialog, "fxDown");
+                var enabled = (CheckBox)dialog.FindName("fxEnabled");
+                enabled.IsChecked = false;
+                if (!list.Items[1].ToString().Contains("Bypassed")) throw new Exception("Effect bypass was not shown.");
+                enabled.IsChecked = true;
+                menu.SelectedIndex = 3;
+                ClickHistoryButton(dialog, "fxAdd");
+                ClickHistoryButton(dialog, "fxRemove");
+                if (list.Items.Count != 2 || !object.Equals(list.Items[0], "Brightness"))
+                    throw new Exception("Adding, removing or reordering lost the stack.");
+                ((Slider)dialog.FindName("fxPreviewTime")).Value = 0.75;
+                ClickHistoryButton(dialog, "fxRender");
+                var label = (TextBlock)dialog.FindName("fxPreviewLabel");
+                var render = (Button)dialog.FindName("fxRender");
+                WaitForDispatcher(() => render.IsEnabled, "stacked FFmpeg frame rendering");
+                if (!label.Text.StartsWith("Rendered frame")) throw new Exception("No rendered stack frame: " + label.Text);
+                var actual = (BitmapSource)((Image)dialog.FindName("fxImage")).Source;
+                if (actual.PixelWidth != 320 || actual.PixelHeight != 240) throw new Exception("Unexpected rendered stack frame dimensions.");
+                CapturePresetWindow(dialog, "jvt-issue-74.png");
+                ClickHistoryButton(dialog, "fxApply");
+                if (dialog.IsVisible) throw new Exception("The stack was not applied.");
+                applied = true;
+            }
+            catch (Exception ex) { error = ex; dialog.Close(); }
+        };
+        timer.Start();
+        ClickHistoryButton(manager, "effectsClipButton");
+        try { WaitForDispatcher(() => (applied && button.IsEnabled) || error != null, "the stack editor"); }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+        var normal = effectsProperty.GetValue(clip, null);
+        if (normal == null) throw new Exception("Stack was not saved to the clip.");
+        historyType.GetMethod("Undo", hidden).Invoke(history, null);
+        if (effectsProperty.GetValue(clip, null) != null) throw new Exception("Stack undo lost original state.");
+        historyType.GetMethod("Redo", hidden).Invoke(history, null);
+        if (!object.ReferenceEquals(normal, effectsProperty.GetValue(clip, null))) throw new Exception("Stack redo lost edited state.");
+
+        var fxType = effectsProperty.PropertyType;
+        var stackProp = fxType.GetProperty("Stack", hidden);
+        var entries = (Array)stackProp.GetValue(normal, null);
+        var reversed = Activator.CreateInstance(fxType, true);
+        var inverse = (Array)entries.Clone();
+        Array.Reverse(inverse);
+        stackProp.SetValue(reversed, inverse, null);
+        var entryType = entries.GetType().GetElementType();
+        var parsed = (ISet<string>)entryType.GetMethod("ParseFilters", stat).Invoke(null, new object[] {
+            "Filters:\r\n T.. = Timeline support\r\n T.C eq V->V old\r\n TS gblur V->V new\r\n .. audio A->A no"
+        });
+        if (!parsed.SetEquals(new[] { "eq", "gblur" })) throw new Exception("Filter discovery did not handle both FFmpeg listing formats.");
+        var require = entryType.GetMethod("RequireSupported", stat, null,
+            new[] { typeof(IEnumerable<>).MakeGenericType(entryType), typeof(ISet<string>) }, null);
+        try
+        {
+            require.Invoke(null, new object[] { entries, new HashSet<string> { "gblur" } });
+            throw new Exception("Unavailable filter was accepted.");
+        }
+        catch (TargetInvocationException ex) { if (!(ex.InnerException is InvalidDataException)) throw; }
+        var bypass = Activator.CreateInstance(fxType, true);
+        var disabled = Array.CreateInstance(entryType, entries.Length);
+        for (int i = 0; i < entries.Length; i++)
+        {
+            object row = entries.GetValue(i);
+            disabled.SetValue(Activator.CreateInstance(entryType, hidden, null, new object[] {
+                entryType.GetProperty("Kind", hidden).GetValue(row, null), entryType.GetProperty("Amount", hidden).GetValue(row, null), false
+            }, null), i);
+        }
+        stackProp.SetValue(bypass, disabled, null);
+        require.Invoke(null, new object[] { disabled, new HashSet<string>() });
+        var reason = assembly.GetType("JVTWpf.FastStreamCopy", true).GetMethod("EncodingReason", stat);
+        effectsProperty.SetValue(clip, bypass, null);
+        if (reason.Invoke(null, new object[] { clip, 0L }) != null) throw new Exception("Entirely bypassed stack blocked Fast copy.");
+        effectsProperty.SetValue(clip, normal, null);
+
+        var preset = typeof(ClipsManager).GetMethod("SessionPreset", hidden).Invoke(manager, null);
+        var sessionType = assembly.GetType("JVTWpf.EditingSession", true);
+        var session = sessionType.GetMethod("Capture", stat).Invoke(null, new object[] { clips, clip, TimeSpan.Zero, preset });
+        string sessionPath = Path.Combine(Environment.CurrentDirectory, "effect-stack.jvt.json");
+        sessionType.GetMethod("Save", hidden).Invoke(session, new object[] { sessionPath });
+        var restored = sessionType.GetMethod("Load", stat).Invoke(null, new object[] { sessionPath });
+        var restoredEntry = sessionType.GetProperty("Selection").GetValue(restored, null);
+        var restoredClip = (VideoClip)restoredEntry.GetType().GetMethod("ToClip", hidden).Invoke(restoredEntry, null);
+        var graph = fxType.GetMethod("VideoGraphWithCanvas", hidden);
+        var graphArgs = new object[] { 2d, "setsar=1", 320, 240, null };
+        if (!object.Equals(graph.Invoke(normal, graphArgs), graph.Invoke(effectsProperty.GetValue(restoredClip, null), graphArgs)))
+            throw new Exception("Session did not restore the effects and order.");
+        var reverseClip = FastClip(source, "stack-reverse.mp4", 0, 2, false);
+        reverseClip.HasAudio = false;
+        effectsProperty.SetValue(reverseClip, reversed, null);
+        clips.Add(reverseClip);
+        var encoderType = assembly.GetType("JVTWpf.FFmpegEncoder", true);
+        var encoder = Activator.CreateInstance(encoderType, new object[] { clips });
+        string output = Path.Combine(Environment.CurrentDirectory, "stack-output");
+        encoderType.GetProperty("OutputFolderOverride", hidden).SetValue(encoder, output, null);
+        var results = (IList)encoderType.GetMethod("Encode").Invoke(encoder, new object[] { 320, 240, 1000, 24, false, 0L, true });
+        if (results.Count != 2 || !FastMode(results[0]).Contains("effects require encoding") ||
+            !FastMode(results[1]).Contains("effects require encoding"))
+            throw new Exception("Active effects did not fall back from Fast copy to encoding.");
+        byte[] first = ReadEffectFrame(ffmpeg, Path.Combine(output, "stack-normal.mp4"), "0.75");
+        byte[] second = ReadEffectFrame(ffmpeg, Path.Combine(output, "stack-reverse.mp4"), "0.75");
+        int difference = first.Zip(second, (a, b) => Math.Abs(a - b) >= 8 ? 1 : 0).Sum();
+        if (difference < first.Length / 5) throw new Exception("Reversing the stack did not change encoded pixels as expected.");
+        manager.Close();
+        Console.WriteLine("Effect stack verified: supported filters, add/remove/reorder/bypass, rendered still, session round trip, undo/redo, and distinct encoded output.");
     }
 
     private static byte[] ReadEffectFrame(string ffmpeg, string source, string time)
