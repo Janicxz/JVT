@@ -1195,7 +1195,7 @@ internal static class WindowsFFmpegSmoke
         }
         finally
         {
-            window?.Close();
+            if (window != null) window.Close();
             Directory.Delete(folder, true);
             load.Invoke(null, new object[] { language });
         }
