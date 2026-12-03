@@ -38,6 +38,10 @@ Avaa **Tehosteet… → Tietosuojamaskit…**. Lisää ja siirrä maski, muuta s
 
 Avaa **Tehosteet… → Zoomaus ja panorointi…**. Yksi avainruutu säilyttää rajauksen, useammalla saat aikaan liikkeen. Avainruutujen ajat lasketaan nopeuden muutoksen jälkeen. JVT ei muuta alkuperäistä tallennetta.
 
+## Renderöity esikatselu
+
+Valitse leike jonosta ja avaa **Renderöity esikatselu…**. Voit tarkistaa lyhyen osan leikkeestä tai leikkauksen seuraavaan leikkeeseen. Esikatselu käyttää viennin tehosteita ja äänimiksausta. Pikakopiointia ja tiedostokokorajaa ei esikatsella, eikä lähdetiedostoja tai leikejonoa muuteta.
+
 ## FFmpeg
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:

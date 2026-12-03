@@ -34,6 +34,7 @@ internal static class WindowsFFmpegSmoke
             TestFFmpegSetupAssistant(dir);
 
             TestFrameCaptureDecode(dir);
+            TestRenderedPreview(dir, sample);
             TestLocalizedWorkspace(sample);
             TestUnifiedWorkspace(sample, dir);
             TestClipRangeEdits(sample, dir);
@@ -1993,6 +1994,94 @@ internal static class WindowsFFmpegSmoke
         if (error != null) throw error;
         if (!passed || (player.ActualPosition ?? player.Position) != before || !player.IsPaused)
             throw new Exception("Frame capture did not open or changed the source playhead.");
+    }
+
+    private static void TestRenderedPreview(string dir, string sample)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+        string folder = Path.Combine(Path.GetTempPath(), "JVT preview fixture " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+            string red = Path.Combine(folder, "left.mp4"), blue = Path.Combine(folder, "right.mp4");
+            RunFfmpeg(ffmpeg, "-y -f lavfi -i color=red:s=160x96:r=24:d=4 -f lavfi -i sine=f=440:d=4 -c:v libx264 -c:a aac \"" + red + "\"");
+            RunFfmpeg(ffmpeg, "-y -f lavfi -i color=blue:s=160x96:r=24:d=2 -f lavfi -i sine=f=880:d=2 -c:v libx264 -c:a aac \"" + blue + "\"");
+            var left = FastClip(red, "left.mp4", 0, 4, false);
+            var right = FastClip(blue, "right.mp4", 0, 2, false);
+            var assembly = typeof(VideoClip).Assembly;
+            var effects = assembly.GetType("JVTWpf.VideoEffects", true);
+            var fx = Activator.CreateInstance(effects, true);
+            effects.GetProperty("Speed", all).SetValue(fx, 2d, null);
+            effects.GetProperty("VideoIn", all).SetValue(fx, 1d, null);
+            typeof(VideoClip).GetProperty("Effects", all).SetValue(left, fx, null);
+            var presets = assembly.GetType("JVTWpf.ExportPresets", true);
+            IList defaults = (IList)presets.GetProperty("Items", all).GetValue(presets.GetMethod("Defaults", all).Invoke(null, new object[0]), null);
+            var preset = defaults[0];
+            foreach (var value in new[] { "Width=160", "Height=96", "Bitrate=850", "Fps=24" })
+            {
+                var parts = value.Split('=');
+                preset.GetType().GetProperty(parts[0], all).SetValue(preset, int.Parse(parts[1]), null);
+            }
+            var preview = assembly.GetType("JVTWpf.RenderedPreview", true);
+            var snapshot = Activator.CreateInstance(preview, all, null, new object[] { new[] { left }, preset, null, false, null, .65d, .7d, false }, null);
+            var token = System.Threading.CancellationToken.None;
+            var render = preview.GetMethod("Run", all);
+            string path = (string)render.Invoke(snapshot, new object[] { Path.Combine(folder, "private"), token, new Action<double>(delegate { }) });
+            string rgb = Path.Combine(folder, "frame.rgb");
+            RunFfmpeg(ffmpeg, "-y -i \"" + path + "\" -frames:v 1 -an -c:v rawvideo -threads:v 1 -pix_fmt rgb24 -f rawvideo \"" + rgb + "\"");
+            byte[] data = File.ReadAllBytes(rgb);
+            if (data.Length != 160 * 96 * 3 || data[0] < 105 || data[0] > 230)
+                throw new Exception("Rendered seek restarted the clip fade instead of sampling its original effect time.");
+            RunFfmpeg(ffmpeg, "-i \"" + path + "\" -map 0:a:0 -f null NUL");
+            var cut = Activator.CreateInstance(preview, all, null, new object[] { new[] { left, right }, preset, null, false, null, 0d, .65d, true }, null);
+            string cutFile = (string)render.Invoke(cut, new object[] { Path.Combine(folder, "private-cut"), token, new Action<double>(delegate { }) });
+            RunFfmpeg(ffmpeg, "-y -i \"" + cutFile + "\" -an -c:v rawvideo -threads:v 1 -pix_fmt rgb24 -f rawvideo \"" + rgb + "\"");
+            data = File.ReadAllBytes(rgb);
+            if (data.Length < 20 * 160 * 96 * 3 || data[0] < 180 || data[data.Length - 1] < 180)
+                throw new Exception("Rendered cut did not include both sources.");
+            using (var cancelled = new System.Threading.CancellationTokenSource())
+            {
+                cancelled.Cancel();
+                string aborted = Path.Combine(folder, "aborted");
+                try
+                {
+                    render.Invoke(cut, new object[] { aborted, cancelled.Token, new Action<double>(delegate { }) });
+                    throw new Exception("Cancelled preview rendered media.");
+                }
+                catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
+                if (Directory.Exists(aborted)) throw new Exception("Cancelled preview created a folder.");
+            }
+
+            var clip = FastClip(sample, "do-not-export-rendered-preview.mp4", 0, 2, false);
+            var queue = new ObservableCollection<VideoClip> { clip };
+            var manager = OpenPresetManager(queue, Path.Combine(folder, "local-presets.json"));
+            manager.Show();
+            ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+            ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+            ((DataGrid)manager.FindName("dataGridClips")).SelectedItem = clip;
+            ClickHistoryButton(manager, "renderedPreviewButton");
+            Window dialog = null;
+            foreach (Window entry in Application.Current.Windows)
+                if (entry.Title == "Rendered preview") { dialog = entry; break; }
+            if (dialog == null) throw new Exception("Rendered preview dialog did not open.");
+            ((TextBox)dialog.FindName("renderedPreviewLength")).Text = "1.5";
+            ClickHistoryButton(dialog, "renderedPreviewRender");
+            var status = (TextBlock)dialog.FindName("renderedPreviewStatus");
+            WaitForDispatcher(() => status.Text.StartsWith("Ready"), "the rendered preview's actual video decoder");
+            var player = (Unosquare.FFME.MediaElement)dialog.FindName("renderedPreviewPlayer");
+            if (player.NaturalVideoWidth != 320 || !player.HasAudio || queue.Count != 1 || clip.End != TimeSpan.FromSeconds(2))
+                throw new Exception("Rendered preview did not decode supported settings or changed the queue.");
+            CapturePresetWindow(dialog, "jvt-issue-61.png");
+            clip.End = TimeSpan.FromSeconds(1.75);
+            WaitForDispatcher(() => status.Text.Contains("stale"), "the preview to detect a changed selected clip");
+            string staging = (string)dialog.GetType().GetField("currentFolder", all).GetValue(dialog);
+            dialog.Close();
+            WaitForDispatcher(() => !Directory.Exists(staging), "rendered preview to remove its temporary media");
+            manager.Close();
+            Console.WriteLine("Rendered preview verified with the production encoder: speed/fade offset, audio decode, adjacent cut, cancellation, stale state and cleanup.");
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     private static void TestLocalizedWorkspace(string sample)

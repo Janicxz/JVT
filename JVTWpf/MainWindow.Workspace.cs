@@ -126,6 +126,7 @@ namespace JVTWpf
             finnishLanguageMenu.Click += (s, e) => SelectLanguage(UiText.Finnish);
             sourceTab.Checked += (s, e) => ShowSourcePreview();
             sequenceTab.Checked += (s, e) => ShowDockedSequence();
+            workspaceRenderedPreview.Click += (s, e) => { EnsureWorkspaceManager(); managerWindow.OpenRenderedPreview(); };
             toggleInspectorMenu.Click += (s, e) =>
             {
                 workspaceLayout.InspectorVisible = toggleInspectorMenu.IsChecked;

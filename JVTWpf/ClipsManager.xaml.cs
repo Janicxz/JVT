@@ -113,6 +113,8 @@ namespace JVTWpf
             dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDropEvent, new System.Windows.DragEventHandler(RecordingDrop), true);
             buttonEncode.Click += ButtonEncode_Click;
             exportQueueButton.Click += (sender, args) => ShowExportQueue();
+            renderedPreviewButton.Click += (sender, args) => OpenRenderedPreview();
+            Closed += (sender, args) => renderedPreview?.Close();
             sequencePreviewButton.Click += (sender, args) => ShowSequence();
             videoClips.CollectionChanged += SequenceQueueChanged;
             Closed += (sender, args) => videoClips.CollectionChanged -= SequenceQueueChanged;
