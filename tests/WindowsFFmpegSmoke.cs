@@ -1436,6 +1436,12 @@ internal static class WindowsFFmpegSmoke
                 File.Copy(sample, output);
                 File.SetLastWriteTimeUtc(output, DateTime.UtcNow.AddMinutes(-2));
             }
+            // Keep a deterministic sub-millisecond NTFS timestamp. DateTime JSON
+            // would round it down, making an unchanged file look newly modified.
+            var stamp = File.GetLastWriteTimeUtc(first);
+            long exactTicks = stamp.Ticks - stamp.Ticks % TimeSpan.TicksPerMillisecond + 1234;
+            File.SetLastWriteTimeUtc(first, new DateTime(exactTicks, DateTimeKind.Utc));
+            exactTicks = File.GetLastWriteTimeUtc(first).Ticks;
             using (var stream = new FileStream(falseCandidate, FileMode.Open, FileAccess.ReadWrite))
             {
                 stream.Seek(-1, SeekOrigin.End);
@@ -1469,8 +1475,9 @@ internal static class WindowsFFmpegSmoke
             scan.Invoke(reloaded, new object[] { new[] { identical }, token });
             edited = FindLibraryItem((IList)list.GetValue(reloaded), pathOf, first);
             if (!(bool)flag.GetValue(edited, null) || (string)tags.GetValue(edited, null) != "Ranked, Boss fight" ||
-                (long)duration.GetValue(edited, null) != TimeSpan.FromSeconds(3).Ticks)
-                throw new Exception("A fresh scan did not reuse saved tags, favorites and valid cached duration.");
+                (long)duration.GetValue(edited, null) != TimeSpan.FromSeconds(3).Ticks ||
+                (long)itemType.GetProperty("ModifiedUtcTicks").GetValue(edited, null) != exactTicks)
+                throw new Exception("A fresh scan did not reuse saved tags, favorites and valid cached duration at full timestamp precision.");
 
             // Relink an actual move inside a chosen folder; the new path already exists in the index.
             string moved = Path.Combine(captures, "library-smoke moved yö.mp4");

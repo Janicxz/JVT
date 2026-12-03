@@ -15,7 +15,10 @@ namespace JVTWpf
     internal sealed class LibraryItem : INotifyPropertyChanged
     {
         [DataMember] public string Path { get; set; }
-        [DataMember] public DateTime ModifiedUtc { get; set; }
+        // DataContractJsonSerializer truncates DateTime to milliseconds. Keep the
+        // full NTFS stamp so cached metadata and exact identities survive a reload.
+        [DataMember] public long ModifiedUtcTicks { get; set; }
+        public DateTime ModifiedUtc { get { return new DateTime(ModifiedUtcTicks, DateTimeKind.Utc); } }
         [DataMember] public long Bytes { get; set; }
         [DataMember] public bool Favorite { get; set; }
         [DataMember] public string Tags { get; set; }
@@ -39,7 +42,7 @@ namespace JVTWpf
         public event PropertyChangedEventHandler PropertyChanged = delegate { };
         internal void RefreshPresentation() { PropertyChanged(this, new PropertyChangedEventArgs("Duration")); }
 
-        internal bool SameStamp(LibraryItem other) { return Bytes == other.Bytes && ModifiedUtc == other.ModifiedUtc; }
+        internal bool SameStamp(LibraryItem other) { return Bytes == other.Bytes && ModifiedUtcTicks == other.ModifiedUtcTicks; }
         internal LibraryItem Clone()
         {
             var copy = (LibraryItem)MemberwiseClone();
@@ -71,7 +74,7 @@ namespace JVTWpf
                 data.Folders = data.Folders.Where(ValidLocalPath).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaximumFolders).ToList();
                 data.Hidden = data.Hidden.Where(ValidLocalPath).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaximumItems).ToList();
                 data.Items = data.Items.Where(row => row != null && Supported(row.Path) && row.Bytes > 0 &&
-                    row.DurationTicks >= 0 && row.ModifiedUtc > DateTime.MinValue).GroupBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
+                    row.DurationTicks >= 0 && row.ModifiedUtcTicks > 0 && row.ModifiedUtcTicks <= DateTime.MaxValue.Ticks).GroupBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
                     .Select(group => group.First()).Take(MaximumItems).ToList();
                 foreach (var row in data.Items) row.Tags = CleanTags(row.Tags);
                 return data;
@@ -128,7 +131,7 @@ namespace JVTWpf
             {
                 var info = new FileInfo(path);
                 return info.Exists && info.Length > 0 && (info.Attributes & FileAttributes.ReparsePoint) == 0
-                    ? new LibraryItem { Path = info.FullName, Bytes = info.Length, ModifiedUtc = info.LastWriteTimeUtc } : null;
+                    ? new LibraryItem { Path = info.FullName, Bytes = info.Length, ModifiedUtcTicks = info.LastWriteTimeUtc.Ticks } : null;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return null; }
         }
