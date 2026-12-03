@@ -13,7 +13,7 @@ curl.exe --fail --location --retry 2 --max-time 120 --silent --show-error ^
   "https://github.com/SuRGeoNix/Flyleaf/releases/download/v3.11.3/Flyleaf_v3.11.3.7z" ^
   --output "%JVT_FLYLEAF_ARCHIVE%"
 if errorlevel 1 goto failed
-powershell.exe -NoProfile -NonInteractive -Command "if ((Get-FileHash -LiteralPath $env:JVT_FLYLEAF_ARCHIVE -Algorithm SHA256).Hash -ine '1280cb89c6c5bc6d7d776152274167651c92a0b83fc1507e7106c6cdee3b1d18') { Write-Error 'Flyleaf archive checksum did not match'; exit 1 }"
+powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $sha=[Security.Cryptography.SHA256]::Create(); $file=[IO.File]::OpenRead($env:JVT_FLYLEAF_ARCHIVE); try { $hash=[BitConverter]::ToString($sha.ComputeHash($file)).Replace('-','') } finally { $file.Dispose(); $sha.Dispose() }; if ($hash -ine '1280cb89c6c5bc6d7d776152274167651c92a0b83fc1507e7106c6cdee3b1d18') { throw 'Flyleaf archive checksum did not match' }"
 if errorlevel 1 goto failed
 tar.exe -xf "%JVT_FLYLEAF_ARCHIVE%" -C "%WORK%" FFmpeg
 if errorlevel 1 (
