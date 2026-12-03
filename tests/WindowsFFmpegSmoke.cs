@@ -2264,16 +2264,20 @@ internal static class WindowsFFmpegSmoke
         if (path == null || !File.Exists(path) || !status.Text.Contains("validated proxy"))
             throw new Exception("The validated preview proxy was not published.");
         var seek = player.Seek(TimeSpan.FromSeconds(1.31));
-        WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && Math.Abs(player.Position.TotalSeconds - 1.31) < 0.1,
-            "a known original seek before opening the proxy");
+        WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && player.IsPaused && !player.IsSeeking &&
+            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.31) < 0.10,
+            "a known decoded original frame before opening the proxy");
+        seek.GetAwaiter().GetResult();
+        var originalPosition = player.ActualPosition ?? player.Position;
         ClickHistoryButton(dialog, "proxySwitch");
-        WaitForDispatcher(() => status.Text.Contains("Proxy · exports") && player.IsPaused,
-            "the proxy switch preserving a paused editor");
-        if (Math.Abs(player.Position.TotalSeconds - 1.31) > 0.11 ||
-            !string.Equals(player.MediaInfo.MediaSource, path, StringComparison.OrdinalIgnoreCase) ||
-            !object.ReferenceEquals(current, typeof(MainWindow).GetField("currentClip", members).GetValue(window)) ||
+        WaitForDispatcher(() => status.Text.Contains("Proxy · exports") && player.IsPaused && !player.IsSeeking &&
+            Math.Abs(((player.ActualPosition ?? player.Position) - originalPosition).TotalSeconds) <= 0.11,
+            "the proxy switch preserving the original decoded playhead and paused state");
+        if (!string.Equals(player.MediaInfo.MediaSource, path, StringComparison.OrdinalIgnoreCase))
+            throw new Exception("The validated preview proxy was not the file opened.");
+        if (!object.ReferenceEquals(current, typeof(MainWindow).GetField("currentClip", members).GetValue(window)) ||
             current.filePath != sample)
-            throw new Exception("Switching preview altered the authoritative clip or playhead.");
+            throw new Exception("Switching preview altered the authoritative clip.");
         ClickHistoryButton(window, "buttonClipAdd");
         if (currentQueue.Count != queueCount + 1 || ((VideoClip)currentQueue[currentQueue.Count - 1]).filePath != sample ||
             ((VideoClip)typeof(MainWindow).GetField("currentClip", members).GetValue(window)).filePath != sample)
