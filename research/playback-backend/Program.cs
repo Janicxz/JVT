@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using LibVLCSharp.Shared;
 using LibVLCSharp.WPF;
 
@@ -25,6 +27,7 @@ internal interface IPlaybackProbe
     void Seek(long milliseconds);
     void Pause();
     void StepForward();
+    bool Snapshot(string path);
     bool SetAudioTrack(int id);
 }
 
@@ -63,6 +66,7 @@ internal sealed class VlcProbe : IPlaybackProbe, IDisposable
     public void Seek(long milliseconds) => player.Time = milliseconds;
     public void Pause() => player.SetPause(true);
     public void StepForward() => player.NextFrame();
+    public bool Snapshot(string path) => player.TakeSnapshot(0, path, 0, 0);
     public bool SetAudioTrack(int id) => player.SetAudioTrack(id);
 
     public void Dispose()
@@ -78,9 +82,9 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Length != 2 || args.Any(path => !File.Exists(path)))
+        if ((args.Length != 2 && args.Length != 4) || args.Any(path => !File.Exists(path)))
         {
-            Console.Error.WriteLine("Provide a two-audio-track H.264 MP4 and an AV1 fixture.");
+            Console.Error.WriteLine("Provide a two-audio-track H.264 MP4 and an AV1 fixture, optionally followed by golden seek and forward-step PNGs.");
             return 2;
         }
 
@@ -101,7 +105,7 @@ internal static class Program
         {
             try
             {
-                var metrics = await Measure(probe, args[0], args[1]);
+                var metrics = await Measure(probe, args);
                 var payloadBytes = Directory.EnumerateFiles(native, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
                 Console.WriteLine(JsonSerializer.Serialize(new
                 {
@@ -115,6 +119,10 @@ internal static class Program
                     metrics.audioTracks,
                     metrics.switchedAudio,
                     metrics.forwardStepChangedClock,
+                    metrics.seekDecodedFrameMatches,
+                    metrics.forwardDecodedFrameMatches,
+                    metrics.reopenH264Ms,
+                    overlayVisualGate = "Not evaluated. WPF window presented; HWND overlay rendering and hit-testing unverified.",
                     backwardStepApi = false,
                     metrics.av1OpenMs,
                     audioOutput = "Dummy output on CI; physical playback not checked"
@@ -133,11 +141,12 @@ internal static class Program
     }
 
     private static async Task<(long h264OpenMs, long seekMs, long seekClockMs,
-        int audioTracks, bool switchedAudio, bool forwardStepChangedClock, long av1OpenMs)> Measure(
-        IPlaybackProbe player, string h264, string av1)
+        int audioTracks, bool switchedAudio, bool forwardStepChangedClock, long av1OpenMs,
+        bool? seekDecodedFrameMatches, bool? forwardDecodedFrameMatches, long reopenH264Ms)> Measure(
+        IPlaybackProbe player, string[] paths)
     {
         var watch = Stopwatch.StartNew();
-        player.Open(h264);
+        player.Open(paths[0]);
         await Wait(player, () => player.Rendering && player.Seekable, "H.264 video output");
         long h264OpenMs = watch.ElapsedMilliseconds;
         await Wait(player, () => player.AudioTracks.Length == 2, "two selectable AAC tracks");
@@ -153,12 +162,58 @@ internal static class Program
         player.Seek(seekTarget);
         await Wait(player, () => Math.Abs(player.Time - seekTarget) <= 180, "a paused seek within 180 ms");
         long seekMs = watch.ElapsedMilliseconds, seekClock = player.Time;
+        bool? seekDecoded = paths.Length == 4 ? await MatchSnapshot(player, paths[2]) : null;
         player.StepForward();
         bool stepped = await TryWait(player, () => player.Time > seekClock, 1000);
+        bool? forwardDecoded = paths.Length == 4 ? await MatchSnapshot(player, paths[3]) : null;
         watch.Restart();
-        player.Open(av1);
+        player.Open(paths[1]);
         await Wait(player, () => player.Rendering && player.Seekable && player.Duration is >= 1500 and <= 2500, "AV1 video output");
-        return (h264OpenMs, seekMs, seekClock, tracks.Length, true, stepped, watch.ElapsedMilliseconds);
+        long av1OpenMs = watch.ElapsedMilliseconds;
+        watch.Restart();
+        player.Open(paths[0]);
+        await Wait(player, () => player.Rendering && player.Seekable && player.Duration is >= 3500 and <= 4500, "H.264 output after reopening");
+        return (h264OpenMs, seekMs, seekClock, tracks.Length, true, stepped, av1OpenMs,
+            seekDecoded, forwardDecoded, watch.ElapsedMilliseconds);
+    }
+
+    private static async Task<bool> MatchSnapshot(IPlaybackProbe player, string golden)
+    {
+        string path = Path.Combine(Path.GetTempPath(), "jvt-vlc-frame-" + Guid.NewGuid().ToString("N") + ".png");
+        try
+        {
+            if (!player.Snapshot(path)) return false;
+            var expected = SamplePixels(golden);
+            return await TryWait(player, () =>
+            {
+                if (!File.Exists(path)) return false;
+                try
+                {
+                    var decoded = SamplePixels(path);
+                    return decoded.Zip(expected, (x, y) => Math.Abs(x - y)).All(delta => delta <= 10);
+                }
+                catch (Exception ex) when (ex is IOException || ex is FileFormatException) { return false; }
+            }, 1200);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    // Sample multiple interior pixels; the generated fixture uses different
+    // colors per frame, independently decoded by standalone FFmpeg.
+    private static byte[] SamplePixels(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        var source = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgr24, null, 0);
+        var bytes = new byte[9];
+        int offset = 0;
+        foreach (int point in new[] { 1, 2, 3 })
+        {
+            source.CopyPixels(new Int32Rect(source.PixelWidth * point / 4, source.PixelHeight / 2, 1, 1),
+                bytes, 3, offset);
+            offset += 3;
+        }
+        return bytes;
     }
 
     private static async Task Wait(IPlaybackProbe probe, Func<bool> test, string label)

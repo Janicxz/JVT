@@ -101,6 +101,7 @@
     <Compile Include="FFmpegSetupWindow.cs" />
     <Compile Include="PortableUpdates.cs" />
     <Compile Include="PortableUpdateWindow.cs" />
+    <Compile Include="EditorPlayback.cs" />
     <Compile Include="EditingSession.cs" />
     <Compile Include="RelinkSourcesWindow.cs" />
     <Compile Include="HighlightSelection.cs" />

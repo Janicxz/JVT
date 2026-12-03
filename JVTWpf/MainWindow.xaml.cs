@@ -37,8 +37,10 @@ namespace JVTWpf
         internal MainWindow(string layoutSettingsPath)
         {
             InitializeComponent();
+            sourcePlayback = new FfmeEditorPlayback(ffmePlayer);
             InitializeVisualTimeline();
             InitializePrecision();
+            explorerSetupButton.IsEnabled = !AppPaths.IsX64Evaluation;
             explorerSetupButton.Click += (sender, args) => new ExplorerSetupWindow { Owner = this }.ShowDialog();
             videoClips = new EditingQueue(editHistory, Enumerable.Empty<VideoClip>());
             editHistory.Changed += RefreshEditHistory;
@@ -95,6 +97,9 @@ namespace JVTWpf
         internal string InitialRecording { get; set; }
         internal string EncoderWarning { get; set; }
 
+        private readonly IEditorPlayback sourcePlayback;
+        private Task sourceRelease;
+        private bool sourceReleaseWait;
         private bool mediaReadyToPlay = false;
         private VideoClip currentClip;
         private readonly ClipEditHistory editHistory = new ClipEditHistory();
@@ -131,13 +136,13 @@ namespace JVTWpf
             Console.SetError(sw);
 #endif
 */
-            ffmePlayer.MediaOpening += FfmePlayer_MediaOpening;
-            ffmePlayer.MediaReady += FfmePlayer_MediaReady;
+            sourcePlayback.Opening += FfmePlayer_MediaOpening;
+            sourcePlayback.Ready += FfmePlayer_MediaReady;
+            sourcePlayback.PositionChanged += FfmePlayer_PositionChanged;
             ffmePlayer.MediaFailed += (source, failure) => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (!closing) recordingStatus.Text = UiText.Get("Preview could not open this recording. The older playback runtime may not support its codec.");
             }));
-            ffmePlayer.PositionChanged += FfmePlayer_PositionChanged;
             buttonPauseToggle.Click += ButtonPauseToggle_Click;
             this.Drop += MainWindow_Drop;
             buttonClipStart.Click += ButtonClipStart_Click;
@@ -151,7 +156,7 @@ namespace JVTWpf
             this.Closing += MainWindow_Closing;
             this.AllowDrop = true;
             //playerTimeSlider.IsMoveToPointEnabled = true;
-            ffmePlayer.LoopingBehavior = Unosquare.FFME.Common.MediaPlaybackState.Play;
+            sourcePlayback.EnableSourceLoop();
             if (InitialRecording != null) loadVideo(InitialRecording);
             else LoadNewestRecording(false);
             if (!string.IsNullOrEmpty(EncoderWarning))
@@ -308,7 +313,7 @@ namespace JVTWpf
             VideoClip selection = restoredSelection ?? (currentClip != null && !string.IsNullOrEmpty(currentClip.filePath) &&
                 currentClip.End > currentClip.Start ? currentClip : null);
             return EditingSession.Capture(videoClips, selection,
-                mediaReadyToPlay ? ffmePlayer.Position : restoredPlayhead, preset);
+                mediaReadyToPlay ? sourcePlayback.Position : restoredPlayhead, preset);
         }
 
         internal void SaveSessionTo(string path)
@@ -362,7 +367,7 @@ namespace JVTWpf
                 mediaReadyToPlay = false;
                 ResetPrecision();
                 if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();
-                if (ffmePlayer.IsOpen) ffmePlayer.Close();
+                if (sourcePlayback.IsOpen) _ = sourcePlayback.CloseAsync();
             }
             if (workspaceLayout.Unified) EnsureWorkspaceManager();
             updateChangesUnsaved = currentSessionPath == null;
@@ -477,16 +482,16 @@ namespace JVTWpf
             if (workspaceLayout.Unified && queueHost.IsKeyboardFocusWithin &&
                 (key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down || key == Key.Space ||
                  key == Key.Home || key == Key.End || key == Key.Delete)) return false;
-            if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null) return false;
+            if (!mediaReadyToPlay || !sourcePlayback.IsOpen || currentClip == null) return false;
             switch (command)
             {
                 case EditorCommand.MarkIn: SetClipStart(); break;
                 case EditorCommand.MarkOut: SetClipEnd(); break;
                 case EditorCommand.AddClip: if (!repeat) AddClip(); break;
                 case EditorCommand.JumpStart: SeekClamped(TimeSpan.Zero); break;
-                case EditorCommand.JumpEnd: SeekClamped(ffmePlayer.MediaInfo.Duration); break;
-                case EditorCommand.SeekForward: SeekClamped(ffmePlayer.Position + TimeSpan.FromSeconds(1)); break;
-                case EditorCommand.SeekBackward: SeekClamped(ffmePlayer.Position - TimeSpan.FromSeconds(1)); break;
+                case EditorCommand.JumpEnd: SeekClamped(sourcePlayback.Duration); break;
+                case EditorCommand.SeekForward: SeekClamped(sourcePlayback.Position + TimeSpan.FromSeconds(1)); break;
+                case EditorCommand.SeekBackward: SeekClamped(sourcePlayback.Position - TimeSpan.FromSeconds(1)); break;
                 case EditorCommand.JumpIn: SeekClamped(currentClip.Start); break;
                 case EditorCommand.JumpOut: SeekClamped(currentClip.End); break;
                 case EditorCommand.StepBack: StepFrame(false); break;
@@ -542,7 +547,7 @@ namespace JVTWpf
         {
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
-            DrawTimelineMarkers(ffmePlayer.Position);
+            DrawTimelineMarkers(sourcePlayback.Position);
             fastCheckDelay.Stop();
             if (verifiedKeys != null) fastCheckDelay.Start();
         }
@@ -562,32 +567,32 @@ namespace JVTWpf
 
         private void ChangeSpeed(int direction)
         {
-            ffmePlayer.SpeedRatio = HighlightSelection.NextSpeed(ffmePlayer.SpeedRatio, direction);
-            playbackSpeedLabel.Text = ffmePlayer.SpeedRatio.ToString("0.##", CultureInfo.InvariantCulture) + "×";
+            sourcePlayback.Speed = HighlightSelection.NextSpeed(sourcePlayback.Speed, direction);
+            playbackSpeedLabel.Text = sourcePlayback.Speed.ToString("0.##", CultureInfo.InvariantCulture) + "×";
         }
 
         private void SeekClamped(TimeSpan position)
         {
-            var duration = ffmePlayer.MediaInfo.Duration;
-            if (duration > TimeSpan.Zero) ffmePlayer.Position = HighlightSelection.Clamp(position, duration);
+            var duration = sourcePlayback.Duration;
+            if (duration > TimeSpan.Zero) sourcePlayback.RequestSeek(HighlightSelection.Clamp(position, duration));
         }
 
         private async void StepFrame(bool forward)
         {
-            if (stepping || ffmePlayer.VideoFrameRate <= 0 ||
-                (forward && ffmePlayer.Position >= ffmePlayer.MediaInfo.Duration) ||
-                (!forward && ffmePlayer.Position <= TimeSpan.Zero)) return;
+            if (stepping || sourcePlayback.FrameRate <= 0 ||
+                (forward && sourcePlayback.Position >= sourcePlayback.Duration) ||
+                (!forward && sourcePlayback.Position <= TimeSpan.Zero)) return;
             stepping = true;
             try
             {
-                await ffmePlayer.Pause();
-                var step = await Dispatcher.InvokeAsync(() =>
+                await sourcePlayback.PauseAsync().ConfigureAwait(false);
+                var canStep = await Dispatcher.InvokeAsync(() =>
                 {
-                    if (closing || !ffmePlayer.IsOpen) return Task.FromResult(false).ConfigureAwait(false);
+                    if (closing || !sourcePlayback.IsOpen) return false;
                     buttonPauseToggle.Content = UiText.Get("▶ Play");
-                    return forward ? ffmePlayer.StepForward() : ffmePlayer.StepBackward();
+                    return true;
                 }).Task.ConfigureAwait(false);
-                await step;
+                if (canStep) await sourcePlayback.StepAsync(forward).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -607,12 +612,12 @@ namespace JVTWpf
         private bool TryGetHighlight(out TimeSpan start, out TimeSpan end)
         {
             start = end = TimeSpan.Zero;
-            if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null)
+            if (!mediaReadyToPlay || !sourcePlayback.IsOpen || currentClip == null)
             {
                 highlightStatus.Text = UiText.Get("Open a recording first.");
                 return false;
             }
-            if (!HighlightSelection.TryRange(ffmePlayer.MediaInfo.Duration, ffmePlayer.Position,
+            if (!HighlightSelection.TryRange(sourcePlayback.Duration, sourcePlayback.Position,
                 SelectedHighlightLength, out start, out end))
             {
                 highlightStatus.Text = UiText.Get("Move the playhead forward to mark a highlight.");
@@ -648,7 +653,7 @@ namespace JVTWpf
                 OutputName = name, Encode = true, Volume = 100, HasAudio = currentClip.HasAudio,
                 MultiTrackAudio = currentClip.MultiTrackAudio, inputFileCodec = currentClip.inputFileCodec,
                 thumbnail = currentStartThumbnail, CustomAudio = currentClip.CustomAudio, Crop = currentClip.Crop, Effects = currentClip.Effects, forceOverwrite = false };
-            if (!ffmePlayer.IsPaused) togglePlayerPause(true);
+            if (!sourcePlayback.IsPaused) togglePlayerPause(true);
             if (workspaceLayout.Unified)
             {
                 EnsureWorkspaceManager();
@@ -686,18 +691,26 @@ namespace JVTWpf
                 await Dispatcher.InvokeAsync(() => { if (!closing) Close(); }).Task.ConfigureAwait(false);
                 return;
             }
-            if (autoSaveSession.IsChecked == true) WriteRecovery();
-            managerWindow?.Close();
-            StopTimelineRequest();
-            ResetPrecision();
-            loopTimer.Stop();
-            recoveryTimer.Stop();
-            closing = true;
-            recordingRequest++;
-            //managerWindow.closingApplication = true;
-            ffmePlayer.Close();
-            ffmePlayer.Dispose();
-           // managerWindow.Close();
+            if (sourceRelease == null)
+            {
+                if (autoSaveSession.IsChecked == true) WriteRecovery();
+                managerWindow?.Close();
+                StopTimelineRequest();
+                ResetPrecision();
+                loopTimer.Stop();
+                recoveryTimer.Stop();
+                closing = true;
+                recordingRequest++;
+                sourceRelease = sourcePlayback.ReleaseAsync();
+            }
+            if (!sourceRelease.IsCompleted)
+            {
+                e.Cancel = true;
+                if (sourceReleaseWait) return;
+                sourceReleaseWait = true;
+                await sourceRelease.ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(new Action(Close)).Task.ConfigureAwait(false);
+            }
         }
 
         private void ButtonEncode_Click(object sender, RoutedEventArgs e)
@@ -722,7 +735,7 @@ namespace JVTWpf
                 managerWindow.Activate();
                 return;
             }
-            if (!ffmePlayer.IsPaused) togglePlayerPause(true);
+            if (!sourcePlayback.IsPaused) togglePlayerPause(true);
             CreateWorkspaceManager();
             managerWindow.Show();
         }
@@ -732,11 +745,11 @@ namespace JVTWpf
             managerWindow = new ClipsManager(videoClips, ExportPresets.DefaultPath, sessionPreset)
             {
                 QueueRecording = QueueRecordingAsync,
-                PauseForMixer = () => ffmePlayer.Pause(),
+                PauseForMixer = () => sourcePlayback.PauseAsync(),
                 StoryboardSourceSeek = SeekStoryboardSource,
-                SourcePlayhead = clip => dockedSequence == null && mediaReadyToPlay && ffmePlayer.IsOpen &&
+                SourcePlayhead = clip => dockedSequence == null && mediaReadyToPlay && sourcePlayback.IsOpen &&
                     string.Equals(currentClip?.filePath, clip.filePath, StringComparison.OrdinalIgnoreCase)
-                    ? ffmePlayer.ActualPosition ?? ffmePlayer.Position : (TimeSpan?)null
+                    ? sourcePlayback.ActualPosition : (TimeSpan?)null
             };
             managerWindow.Closed += ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged += DataGridClips_SelectionChanged;
@@ -746,12 +759,12 @@ namespace JVTWpf
         private void ManagerWindow_OnEncodingBegin(object sender, EventArgs e)
         {
             Console.WriteLine("Received encoding begin event, pausing video.");
-            ffmePlayer.Pause();
+            sourcePlayback.PauseAsync();
         }
 
         private void ButtonEncode_Click1(object sender, RoutedEventArgs e)
         {
-            ffmePlayer.Pause();
+            sourcePlayback.PauseAsync();
         }
 
         private bool requestClipLoad = false;
@@ -770,7 +783,7 @@ namespace JVTWpf
         private void SeekStoryboardSource(VideoClip clip, TimeSpan position)
         {
             if (!ReferenceEquals(currentClip, clip)) SelectQueueClip(clip);
-            if (mediaReadyToPlay && ffmePlayer.IsOpen)
+            if (mediaReadyToPlay && sourcePlayback.IsOpen)
             {
                 storyboardPendingClip = null;
                 SeekClamped(position);
@@ -808,19 +821,19 @@ namespace JVTWpf
 
         private void ButtonMuteToggle_Click(object sender, RoutedEventArgs e)
         {
-            if(ffmePlayer.Volume == 1)
+            if(sourcePlayback.Volume == 1)
             {
                 buttonMuteToggle.Content = UiText.Get("🔊 Unmute");
-                ffmePlayer.Volume = 0;
+                sourcePlayback.Volume = 0;
             }
             else
             {
                 buttonMuteToggle.Content = UiText.Get("🔇 Mute");
-                ffmePlayer.Volume = 1;
+                sourcePlayback.Volume = 1;
             }
         }
 
-        private void FfmePlayer_MediaOpening(object sender, Unosquare.FFME.Common.MediaOpeningEventArgs e)
+        private void FfmePlayer_MediaOpening(object sender, EventArgs e)
         {
             Console.WriteLine("Opening media");
             mediaReadyToPlay = false;
@@ -861,7 +874,7 @@ namespace JVTWpf
                 Console.WriteLine("No media loaded yet. Can't select clip end");
                 return;
             }
-            var end = ffmePlayer.Position;
+            var end = sourcePlayback.Position;
             if (end <= currentClip.Start) return;
             end = ResolveCut(end, false);
             currentClip.EditRange(currentClip.Start, end, currentClip.thumbnail, editHistory, RestoreTrimView);
@@ -879,7 +892,7 @@ namespace JVTWpf
                 Console.WriteLine("No media loaded yet. Can't select clip start");
                 return;
             }
-            var start = ffmePlayer.Position;
+            var start = sourcePlayback.Position;
             if (start >= currentClip.End) return;
             start = ResolveCut(start, true);
             if (start == currentClip.Start) return;
@@ -936,28 +949,28 @@ namespace JVTWpf
             if(forcePause)
             {
                 buttonPauseToggle.Content = UiText.Get("▶️ Resume");
-                ffmePlayer.Pause();
+                sourcePlayback.PauseAsync();
                 return;
             }
 
-            buttonPauseToggle.Content = (ffmePlayer.IsPaused) ? UiText.Get("⏸ Pause") : UiText.Get("▶️ Resume");
-            if(ffmePlayer.IsPaused)
-                ffmePlayer.Play();
+            buttonPauseToggle.Content = (sourcePlayback.IsPaused) ? UiText.Get("⏸ Pause") : UiText.Get("▶️ Resume");
+            if(sourcePlayback.IsPaused)
+                sourcePlayback.PlayAsync();
             else
-                ffmePlayer.Pause();
+                sourcePlayback.PauseAsync();
         }
 
-        private void FfmePlayer_PositionChanged(object sender, Unosquare.FFME.Common.PositionChangedEventArgs e)
+        private void FfmePlayer_PositionChanged(TimeSpan position)
         {
-            //Console.WriteLine("Current pos: " + e.Position.TotalMilliseconds);
+            //Console.WriteLine("Current pos: " + position.TotalMilliseconds);
             double currentPosition = 0;
-            //Console.WriteLine("Media position: " + e.Position);
-            if (e.Position.TotalMilliseconds > playerTimeSliderCustom.CurrentSlider.Maximum)
+            //Console.WriteLine("Media position: " + position);
+            if (position.TotalMilliseconds > playerTimeSliderCustom.CurrentSlider.Maximum)
                 currentPosition = playerTimeSliderCustom.CurrentSlider.Maximum;
-            else if (e.Position.TotalMilliseconds < 0)
+            else if (position.TotalMilliseconds < 0)
                 currentPosition = 0;
             else
-                currentPosition = e.Position.TotalMilliseconds;
+                currentPosition = position.TotalMilliseconds;
 
             // Add a thumbnail from start of the file if we don't have a thumbnail yet
             // FIXME: Find a way to check if the player is showing any video frames yet, this method is unreliable. (results in gray/empty previews sometimes)
@@ -975,13 +988,13 @@ namespace JVTWpf
             playerTimeSliderCustom.CurrentSlider.Value = currentPosition;
             playerTimeSliderCustom.CurrentSlider.ValueChanged += CurrentSlider_ValueChanged;
             DrawTimelineMarkers(TimeSpan.FromMilliseconds(currentPosition));
-            managerWindow?.UpdateStoryboardSource(currentClip?.filePath, e.Position);
+            managerWindow?.UpdateStoryboardSource(currentClip?.filePath, position);
         }
 
         private void CurrentSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             Console.WriteLine("Slider click at {0}, changing player position..", e.NewValue);
-            ffmePlayer.Position = TimeSpan.FromMilliseconds(e.NewValue);
+            sourcePlayback.RequestSeek(TimeSpan.FromMilliseconds(e.NewValue));
         }
         private void FfmePlayer_MediaReady(object sender, EventArgs e)
         {
@@ -993,13 +1006,13 @@ namespace JVTWpf
             if (requestClipLoad)
             {
                 UpdateInterface();
-                ffmePlayer.Position = ReferenceEquals(storyboardPendingClip, currentClip) ? storyboardPendingPosition : currentClip.Start;
+                sourcePlayback.RequestSeek(ReferenceEquals(storyboardPendingClip, currentClip) ? storyboardPendingPosition : currentClip.Start);
                 storyboardPendingClip = null;
             }
             else
             {
                 resetInterface();
-                // Console.WriteLine("Codec: " + ffmePlayer.VideoCodec);
+                // Console.WriteLine("Codec: " + sourcePlayback.VideoCodec);
             }
             ReadVisualTimelineSource();
             ReadPrecisionSource();
@@ -1015,7 +1028,7 @@ namespace JVTWpf
             restoredSelection = null;
             restoredPlayhead = TimeSpan.Zero;
             resetInterface();
-            var duration = ffmePlayer.MediaInfo.Duration;
+            var duration = sourcePlayback.Duration;
             var end = HighlightSelection.Clamp(restored.End, duration);
             var start = HighlightSelection.Clamp(restored.Start, duration);
             if (end > start)
@@ -1025,57 +1038,57 @@ namespace JVTWpf
                 currentClip = restored;
                 UpdateInterface();
             }
-            if (!ffmePlayer.IsPaused) togglePlayerPause(true);
+            if (!sourcePlayback.IsPaused) togglePlayerPause(true);
             SeekClamped(position);
             return true;
         }
 
         private void UpdateInterface()
         {
-            playerTimeSliderCustom.CurrentSlider.Maximum = ffmePlayer.MediaInfo.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.CurrentSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
             playerTimeSliderCustom.CurrentSlider.Minimum = 0;
-            playerTimeSliderCustom.Maximum = ffmePlayer.MediaInfo.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.Maximum = sourcePlayback.Duration.TotalMilliseconds;
             playerTimeSliderCustom.Minimum = 0;
-            playerTimeSliderCustom.EndSlider.Maximum = ffmePlayer.MediaInfo.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.EndSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Minimum = 0;
-            playerTimeSliderCustom.StartSlider.Maximum = ffmePlayer.MediaInfo.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.StartSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Minimum = 0;
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
-            DrawTimelineMarkers(ffmePlayer.Position);
+            DrawTimelineMarkers(sourcePlayback.Position);
         }
         // Reset clip UI and prepare clip info
         private void resetInterface()
         {
-            playerTimeSliderCustom.CurrentSlider.Maximum = ffmePlayer.MediaInfo.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.CurrentSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
             playerTimeSliderCustom.CurrentSlider.Minimum = 0;
-            playerTimeSliderCustom.Maximum = ffmePlayer.MediaInfo.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.Maximum = sourcePlayback.Duration.TotalMilliseconds;
             playerTimeSliderCustom.Minimum = 0;
-            playerTimeSliderCustom.EndSlider.Maximum = ffmePlayer.MediaInfo.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.EndSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Minimum = 0;
-            playerTimeSliderCustom.StartSlider.Maximum = ffmePlayer.MediaInfo.Duration.TotalMilliseconds;
+            playerTimeSliderCustom.StartSlider.Maximum = sourcePlayback.Duration.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Minimum = 0;
             playerTimeSliderCustom.EndSlider.Value = playerTimeSliderCustom.Maximum;
             playerTimeSliderCustom.StartSlider.Value = playerTimeSliderCustom.Minimum;
             currentClip = new VideoClip();
-            currentClip.filePath = ffmePlayer.MediaInfo.MediaSource;
+            currentClip.filePath = sourcePlayback.MediaPath;
             currentClip.OutputName = System.IO.Path.GetFileName(currentClip.filePath);
             currentClip.Volume = 100;
             currentClip.Encode = true;
             currentClip.Start = TimeSpan.Zero;
-            currentClip.End = ffmePlayer.MediaInfo.Duration;
-            currentClip.Length = ffmePlayer.MediaInfo.Duration;
+            currentClip.End = sourcePlayback.Duration;
+            currentClip.Length = sourcePlayback.Duration;
 
-            currentClip.inputFileCodec = ffmePlayer.VideoCodec;
-            Console.WriteLine("has audio : " + ffmePlayer.HasAudio);
-            currentClip.HasAudio = ffmePlayer.HasAudio;
-            if (ffmePlayer.MediaInfo.Streams.Count >= 3) // Has extra audio tracks/streams
+            currentClip.inputFileCodec = sourcePlayback.VideoCodec;
+            Console.WriteLine("has audio : " + sourcePlayback.HasAudio);
+            currentClip.HasAudio = sourcePlayback.HasAudio;
+            if (sourcePlayback.StreamCount >= 3) // Has extra audio tracks/streams
             {
                 currentClip.MultiTrackAudio = true;
                 currentClip.MergeAudioTracks = true;
                 Console.WriteLine("Multiple audio tracks detected");
             }
-            DrawTimelineMarkers(ffmePlayer.Position);
+            DrawTimelineMarkers(sourcePlayback.Position);
         }
 
         private void checkFileForDuplicate(VideoClip clip)
@@ -1133,7 +1146,7 @@ namespace JVTWpf
 
             // FFME's LoadedBehavior=Play starts playback after opening. Queuing another
             // Play while the source change is opening races its native command worker.
-            ffmePlayer.Source = new Uri(videoPath);
+            sourcePlayback.OpenSource(videoPath);
         }
     }
 }

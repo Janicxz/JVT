@@ -261,7 +261,14 @@ namespace JVTWpf
                         Process.Start(new ProcessStartInfo { FileName = item.Path, UseShellExecute = true });
                     return;
                 }
-                var ready = await Task.Run(() => RecentRecordings.Ready(item.Path)).ConfigureAwait(false);
+                // Our own duration/thumbnail reader may momentarily hold the file.
+                // Keep the exclusive readiness check, but tolerate a short-lived read lock.
+                var ready = false;
+                for (int attempt = 0; attempt < 9 && !ready; attempt++)
+                {
+                    if (attempt != 0) await Task.Delay(150).ConfigureAwait(false);
+                    ready = await Task.Run(() => RecentRecordings.Ready(item.Path)).ConfigureAwait(false);
+                }
                 var dispatch = Dispatcher.InvokeAsync(new Func<Task>(async () =>
                 {
                     if (closed) return;

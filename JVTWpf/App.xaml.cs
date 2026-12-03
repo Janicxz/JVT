@@ -14,11 +14,31 @@ namespace JVTWpf
         {
             base.OnStartup(e);
             bool checkOnly = e.Args.Length == 1 && e.Args[0] == "--check-ffmpeg";
+#if JVT_X64_EVALUATION
+            if (e.Args.Length == 1 && e.Args[0] == "--check-evaluation-host")
+            {
+                Shutdown(Environment.Is64BitProcess && AppPaths.IsX64Evaluation ? 0 : 2);
+                return;
+            }
+            // Never opt into this host by double-clicking or registering it in Explorer.
+            // Evaluation can read an exported session, but cannot use production settings/output.
+            bool allowed = checkOnly || e.Args.Length > 0 && e.Args[0] == "--evaluate-playback";
+            if (!allowed)
+            {
+                MessageBox.Show(UiText.Get("This is an isolated playback evaluation. Use --evaluate-playback."),
+                    UiText.Get("FFmpeg setup"), MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown(3);
+                return;
+            }
+            var recordingArgs = checkOnly ? e.Args : Array.FindAll(e.Args, value => value != "--evaluate-playback");
+#else
+            var recordingArgs = e.Args;
+#endif
             if (!checkOnly) UiText.LoadPreference();
             string initialRecording = null;
             if (!checkOnly)
             {
-                try { initialRecording = AppPaths.StartupRecording(e.Args); }
+                try { initialRecording = AppPaths.StartupRecording(recordingArgs); }
                 catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is NotSupportedException)
                 {
                     MessageBox.Show(ex.Message, UiText.Get("Open recording"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -75,15 +95,38 @@ namespace JVTWpf
 
         internal static string GetPlaybackDirectory()
         {
-            string directory = PlaybackPath(InstallationRoot);
+            bool x64 = AppPaths.IsX64Evaluation;
+            string directory = x64 ? Path.Combine(InstallationRoot, "playback-x64-evaluation") : PlaybackPath(InstallationRoot);
+            if (Environment.Is64BitProcess != x64)
+                throw new InvalidDataException(UiText.Get("The JVT host does not match the expected playback architecture."));
             foreach (string dll in PlaybackDlls)
             {
-                if (!File.Exists(Path.Combine(directory, dll)))
-                    throw new FileNotFoundException(
-                        "Preview needs the 32-bit FFmpeg 4.1 shared DLLs in " + directory +
-                        ". Missing " + dll + ". Put newer ffmpeg.exe builds in the encoder folder, not here.");
+                string path = Path.Combine(directory, dll);
+                if (!File.Exists(path))
+                    throw new FileNotFoundException(UiText.Format(
+                        "Preview needs matching {0} FFmpeg 4.1 shared DLLs in {1}. Missing {2}. The encoder executable belongs in the encoder folder.",
+                        x64 ? "x64" : "x86", directory, dll));
+                if (!PlaybackMachineMatches(path, x64))
+                    throw new InvalidDataException(UiText.Format("Playback DLL {0} does not match the required {1} architecture.",
+                        dll, x64 ? "x64" : "x86"));
             }
             return directory;
+        }
+
+        internal static bool PlaybackMachineMatches(string path, bool x64)
+        {
+            using (var stream = File.OpenRead(path))
+            using (var reader = new BinaryReader(stream))
+            {
+                // IMAGE_DOS_HEADER.e_lfanew and IMAGE_FILE_HEADER.Machine.
+                if (stream.Length < 64 || reader.ReadUInt16() != 0x5a4d) return false;
+                stream.Position = 0x3c;
+                int peOffset = reader.ReadInt32();
+                if (peOffset < 64 || peOffset > stream.Length - 6) return false;
+                stream.Position = peOffset;
+                return reader.ReadUInt32() == 0x00004550 &&
+                    reader.ReadUInt16() == (x64 ? 0x8664 : 0x014c);
+            }
         }
 
         internal static void CheckEncoder()
