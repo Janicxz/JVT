@@ -12,6 +12,10 @@ JVT on Windows-sovellus pitkien tallenteiden leikkaamiseen ja lyhyiden klippien 
 4. Vedä tallenne esikatseluun. Merkitse leikkeen alku näppäimellä **I** ja loppu näppäimellä **O**. Lisää leike jonoon näppäimellä **X**. Toista tarvittaessa.
 5. Valitse vientiesiasetus ja vie leikkeet. **Ctrl+Enter** käynnistää pikaviennin nykyisillä asetuksilla. Voit yhdistää useita leikkeitä valitsemalla ne yhdistettäviksi jonossa.
 
+## Valmiiden vientitiedostojen jakaminen
+
+Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shift-näppäimellä. **Kopioi videotiedosto** tai **Ctrl+C** tulosluettelossa kopioi leikepöydälle Windowsin tiedostoluettelon lataamatta videoita muistiin. Voit myös vetää valitut tiedostot toiseen sovellukseen. Liittäminen ja pudottaminen toimivat vain sovelluksissa, jotka tukevat Windowsin tiedostomuotoista leikepöytää tai pudotusta. **Kopioi tiedostopolku** kopioi polun tekstinä, ja **Avaa kohdekansio** avaa tiedostot Resurssienhallinnassa.
+
 ## Työtila
 
 Pääikkunassa ovat tallenteen ja leikejonon esikatselu, leikejono, valitun leikkeen asetukset ja vienti. Voit muuttaa paneelien kokoa vetämällä jakajia. Näytä-valikosta voit myös palata erillisiin ikkunoihin. JVT muistaa kielen ja työtilan valinnan eri käynnistyskerroilla.

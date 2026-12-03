@@ -19,6 +19,10 @@ The arrow keys let you nudge the playhead, and **Space** pauses or resumes previ
 
 Choose **View → Language → English** or **Suomi**. JVT saves the setting and applies it the next time it opens. English is the default. Changing the interface language does not rename presets, clips, source files, or outputs.
 
+## Share completed exports
+
+In **Export results**, select one or more files with Ctrl or Shift. **Copy video file** (or **Ctrl+C** while the results list has focus) places a Windows file list on the clipboard, without loading the videos into memory. You can also drag a selected row to another application to copy all selected files. Pasting and dropping work only in apps that accept Windows file data. Use **Copy output path** for plain text or **Open output folder** to share through Explorer.
+
 ## Workspace layout
 
 JVT now opens in a single workspace. Switch between **Source preview** and **Sequence preview** above the player. Select a row in the **Clip queue** to inspect it, and use the sidebar for the audio mixer, crop, effects, and animation. The export footer keeps your preset, status, and **Quick export** visible; open **Settings…** for details.
