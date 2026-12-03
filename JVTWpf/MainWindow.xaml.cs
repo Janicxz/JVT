@@ -42,6 +42,11 @@ namespace JVTWpf
             sourcePlayback = EditorPlayback.Create(false);
             sourceVideoSurface.Child = sourcePlayback.View;
             RegisterName("ffmePlayer", sourcePlayback.View);
+            sourcePlayback.BindNativeInput(MainWindow_PreviewKeyDown, MainWindow_Drop, () =>
+            {
+                detachedSourcePlaceholder.Visibility = Visibility.Collapsed;
+                RefreshDetachMenu();
+            });
             InitializeVisualTimeline();
             InitializeSourceScrubbing();
             InitializePrecision();

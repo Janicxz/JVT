@@ -173,7 +173,6 @@ namespace JVTWpf
                     if (!closing && request == own) progress.Value = Math.Max(0, Math.Min(1, value));
                 }))), own.Token).ConfigureAwait(false);
                 own.Token.ThrowIfCancellationRequested();
-                own.Token.ThrowIfCancellationRequested();
                 bool opened = await player.OpenReadyAsync(path).ConfigureAwait(false);
                 // Keep the staging folder while the player owns an open file handle even if MediaReady times out.
                 currentFolder = folder; folder = null;

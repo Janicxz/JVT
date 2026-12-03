@@ -4,10 +4,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using System.Windows.Input;
 using System.Windows.Threading;
 using FlyleafLib;
 using FlyleafLib.Controls.WPF;
 using FlyleafLib.MediaPlayer;
+
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
 
 namespace JVTWpf
 {
@@ -52,7 +55,7 @@ namespace JVTWpf
         private readonly DispatcherTimer timer;
         private readonly SemaphoreSlim commands = new SemaphoreSlim(1, 1);
         private readonly bool startPaused;
-        private bool retiring, pendingSeek, loop, opening;
+        private bool retiring, pendingSeek, opening, loop, restarting;
         private int sourceRevision, seekRevision;
         private string path;
         private TimeSpan confirmedBeforeSeek, lastPublished = TimeSpan.MinValue;
@@ -86,7 +89,7 @@ namespace JVTWpf
             {
                 if (retiring || opening || !IsOpen) return;
                 PublishPosition();
-                if (loop && HasEnded && !pendingSeek) _ = PlayAsync();
+                if (loop && HasEnded && !pendingSeek && !restarting) _ = RestartLoopAsync();
             };
             timer.Start();
         }
@@ -105,6 +108,38 @@ namespace JVTWpf
             return !host.IsAttached;
         }
         public void DockNative() { if (host.Surface != null && !host.IsAttached) host.IsAttached = true; }
+
+        public void BindNativeInput(KeyEventHandler keys, DragEventHandler dropped, Action docked)
+        {
+            // Flyleaf renders into an owned HWND. The normal WPF routing tree
+            // doesn't include it, so route editor gestures through JVT itself.
+            host.SurfaceCreated += (sender, args) =>
+            {
+                var surface = host.Surface;
+                surface.AllowDrop = true;
+                surface.PreviewKeyDown += keys;
+                surface.PreviewDrop += dropped;
+                surface.PreviewDragOver += (s, e) =>
+                {
+                    if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+                    e.Effects = (e.AllowedEffects & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.None;
+                    e.Handled = true;
+                };
+                surface.Closing += (s, e) =>
+                {
+                    if (retiring || host.IsAttached) return;
+                    e.Cancel = true;
+                    host.CloseCanceled();
+                    dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (retiring) return;
+                        DockNative();
+                        docked();
+                    }));
+                };
+            };
+        }
+
         public bool IsOpen => player.CanPlay && path != null && !opening;
         public bool IsPaused => IsOpen && !player.IsPlaying;
         public bool IsSeeking => pendingSeek;
@@ -124,10 +159,19 @@ namespace JVTWpf
         public int VideoHeight => player.Video.Height;
         public double Speed { get => player.Speed; set => player.Speed = value; }
         public double Volume { get => player.Audio.Volume / 100.0; set => player.Audio.Volume = (int)Math.Round(Math.Min(1, Math.Max(0, value)) * 100); }
-        public void EnableSourceLoop()
+        public void EnableSourceLoop() { loop = true; }
+
+        private async Task RestartLoopAsync()
         {
-            loop = true;
-            player.LoopPlayback = true;
+            restarting = true;
+            int revision = sourceRevision;
+            Func<bool> current = () => !retiring && revision == sourceRevision && IsOpen;
+            try
+            {
+                if (await SeekReadyAsync(TimeSpan.Zero, current)) await PlayAsync(current);
+            }
+            catch (Exception ex) { Console.WriteLine("Flyleaf loop: " + ex.Message); }
+            finally { restarting = false; }
         }
 
         public BitmapSource Snapshot(int width = 0)
@@ -171,12 +215,7 @@ namespace JVTWpf
 
         public Task<bool> OpenReadyAsync(string file) => Open(file, startPaused);
 
-        private Task<bool> Open(string file, bool paused)
-        {
-            return BeginOpen(file, paused);
-        }
-
-        private async Task<bool> BeginOpen(string file, bool paused)
+        private async Task<bool> Open(string file, bool paused)
         {
             string target = Path.GetFullPath(file);
             int revision = await OnUi(() =>

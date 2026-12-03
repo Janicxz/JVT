@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using System.Windows.Input;
 #if !JVT_FLYLEAF_EVALUATION
 using Unosquare.FFME;
 #endif
@@ -26,6 +27,7 @@ namespace JVTWpf
         bool UndockNative();
         void DockNative();
         bool IsNativeDetached { get; }
+        void BindNativeInput(KeyEventHandler keys, DragEventHandler dropped, Action docked);
         event Action<TimeSpan> PositionChanged;
         bool IsOpen { get; }
         bool IsPaused { get; }
@@ -103,6 +105,7 @@ namespace JVTWpf
         public bool UndockNative() { return false; }
         public void DockNative() { }
         public bool IsNativeDetached { get { return false; } }
+        public void BindNativeInput(KeyEventHandler keys, DragEventHandler dropped, Action docked) { }
         public event Action<TimeSpan> PositionChanged = delegate { };
 
         public bool IsOpen { get { return player.IsOpen; } }
