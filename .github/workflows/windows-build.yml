@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -137,6 +137,18 @@ jobs:
           } finally {
             Pop-Location
           }
+      - name: Validate the hybrid-render research fixtures
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path JVTWpf/bin/Release).Path
+          python research/hybrid_render.py --ffmpeg (Join-Path $bin 'ffmpeg/encoder/ffmpeg.exe') --ffprobe (Join-Path $bin 'ffmpeg/encoder/ffprobe.exe') | Tee-Object -FilePath hybrid-render-results.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-render-results
+          path: hybrid-render-results.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: JVT-Windows-Portable
