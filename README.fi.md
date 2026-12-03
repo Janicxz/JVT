@@ -26,6 +26,10 @@ Pääikkunassa ovat tallenteen ja leikejonon esikatselu, leikejono, valitun leik
 
 **Kohdista avainruutuihin** on oletuksena pois päältä. Kun se on käytössä, JVT näyttää alku- tai loppumerkille sekä pyydetyn että käytetyn kohdan. Jos avainruutuja ei voitu tarkistaa, tarkat leikkaukset toimivat silti. **Tarkista pikavienti** tarkistaa lähteen ja aloituskohdan. JVT tarkistaa tuloksen ja yhdistettävien leikkeiden yhteensopivuuden vielä viennin aikana.
 
+## Kuvakaappaus tallenteesta
+
+Pysäytä tallenne ja valitse **Ruutu…**. Valitse alkuperäinen tai käsitelty leikeruutu. Käsitelty ruutu käyttää leikkeen rajausta ja tehosteita, ja toistokohdan on oltava merkityn leikkeen sisällä. Kopioi kuva leikepöydälle tai tallenna PNG-tiedostoksi. Alkuperäinen tallenne ja toistokohta eivät muutu.
+
 ## FFmpeg
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:

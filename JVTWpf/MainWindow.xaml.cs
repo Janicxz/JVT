@@ -134,6 +134,7 @@ namespace JVTWpf
             buttonClipStart.Click += ButtonClipStart_Click;
             buttonClipEnd.Click += ButtonClipEnd_Click;
             buttonClipAdd.Click += ButtonClipAdd_Click;
+            captureFrameButton.Click += (s, args) => OpenFrameCapture();
             buttonMuteToggle.Click += ButtonMuteToggle_Click;
             buttonEncode.Click += ButtonEncode_Click;
             this.PreviewKeyDown += MainWindow_PreviewKeyDown;

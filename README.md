@@ -15,6 +15,12 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
 
+## Capture a gameplay screenshot
+
+Pause on the source preview and choose **Frame…** beside the playback controls. **Source frame** decodes the video itself, not a screenshot of the editor. It selects the first picture at or after the captured playhead time, including on variable-frame-rate recordings. At the end of a recording there may be no later picture; step back one frame.
+
+**Rendered clip frame** uses the marked clip's crop, speed, timed text and fades, or the current export resolution when there is no crop. Move the playhead inside the marked range for this mode. This is a single-clip image, not the assembled sequence or a simulation of compression. Use **Copy image** or **Save PNG…**. Saving adds a suffix rather than replacing an existing PNG. Neither mode edits the recording or moves the player.
+
 ## Interface language
 
 Choose **View → Language → English** or **Suomi**. JVT saves the setting and applies it the next time it opens. English is the default. Changing the interface language does not rename presets, clips, source files, or outputs.

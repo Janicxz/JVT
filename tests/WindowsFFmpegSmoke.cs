@@ -32,6 +32,7 @@ internal static class WindowsFFmpegSmoke
             Library.LoadFFmpeg();
             TestPortableSetup(sample);
 
+            TestFrameCaptureDecode(dir);
             TestLocalizedWorkspace(sample);
             TestUnifiedWorkspace(sample, dir);
             TestClipRangeEdits(sample, dir);
@@ -1346,6 +1347,101 @@ internal static class WindowsFFmpegSmoke
         return task.GetAwaiter().GetResult();
     }
 
+    private static void TestFrameCaptureDecode(string dir)
+    {
+        const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        string folder = Path.Combine(Path.GetTempPath(), "JVT frame " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string source = Path.Combine(folder, "kuvakaappaus ä.mp4");
+            string ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+            RunFfmpeg(ffmpeg, "-y -f lavfi -i color=red:s=160x96:r=5:d=2 -vf \"drawbox=color=blue:t=fill:enable='gte(t,1)',select='not(eq(n,2))'\" " +
+                "-fps_mode vfr -an -c:v libx264 -bf 0 \"" + source + "\"");
+            var clip = new VideoClip { filePath = source, OutputName = "untouched.mp4", Start = TimeSpan.Zero, End = TimeSpan.FromSeconds(2) };
+            var assembly = typeof(VideoClip).Assembly;
+            var captureType = assembly.GetType("JVTWpf.FrameCapture", true);
+            var read = captureType.GetMethod("Read", all);
+            var token = System.Threading.CancellationToken.None;
+            var sourceResult = read.Invoke(null, new object[] { clip, TimeSpan.FromSeconds(.85), null, token });
+            var imageField = captureType.GetField("Image", all);
+            var image = (BitmapSource)imageField.GetValue(sourceResult);
+            var pixels = new byte[4];
+            var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+            bgra.CopyPixels(new Int32Rect(20, 20, 1, 1), pixels, 4, 0);
+            if (image.PixelWidth != 160 || image.PixelHeight != 96 || pixels[0] < 180 || pixels[2] > 45)
+                throw new Exception("Frame capture did not select the first decoded frame after the requested time.");
+            var cropType = assembly.GetType("JVTWpf.VideoCrop", true);
+            var crop = Activator.CreateInstance(cropType, true);
+            foreach (var item in new[] { "Width", "Height", "OutputWidth", "OutputHeight" })
+                cropType.GetProperty(item, all).SetValue(crop, 64, null);
+            typeof(VideoClip).GetProperty("Crop", all).SetValue(clip, crop, null);
+            var presets = assembly.GetType("JVTWpf.ExportPresets", true);
+            var defaults = presets.GetMethod("Defaults", all).Invoke(null, new object[0]);
+            var preset = ((IList)presets.GetProperty("Items", all).GetValue(defaults, null))[0];
+            var cropped = read.Invoke(null, new object[] { clip, TimeSpan.FromSeconds(.85), preset, token });
+            var rendered = (BitmapSource)imageField.GetValue(cropped);
+            if (rendered.PixelWidth != 64 || rendered.PixelHeight != 64)
+                throw new Exception("Rendered frame ignored the stored clip crop.");
+
+            string dest = Path.Combine(folder, "still.png");
+            File.WriteAllText(dest, "keep");
+            string saved = (string)captureType.GetMethod("SaveWithoutOverwrite", all).Invoke(cropped, new object[] { dest });
+            if (saved == dest || File.ReadAllText(dest) != "keep")
+                throw new Exception("PNG save replaced an existing file.");
+            byte[] png = File.ReadAllBytes(saved);
+            if (png.Length < 8 || png[0] != 137 || png[1] != 80 || png[2] != 78 || png[3] != 71)
+                throw new Exception("Saved screenshot did not contain PNG image bytes.");
+            Console.WriteLine("Frame capture verified next decoded frame, stored crop, Unicode path and collision-safe PNG output.");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private static void TestFrameCaptureDialog(MainWindow window, Unosquare.FFME.MediaElement player)
+    {
+        var before = player.ActualPosition ?? player.Position;
+        Exception error = null;
+        bool passed = false;
+        int visits = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        timer.Tick += (s, e) =>
+        {
+            Window dialog = null;
+            foreach (Window entry in Application.Current.Windows)
+                if (entry.Title == "Capture video frame") { dialog = entry; break; }
+            visits++;
+            if (dialog == null || ((Image)dialog.FindName("frameImage")).Source == null)
+            {
+                if (visits < 280) return;
+                timer.Stop();
+                error = new Exception("Frame preview did not decode.");
+                if (dialog != null) dialog.Close();
+                return;
+            }
+            timer.Stop();
+            try
+            {
+                CapturePresetWindow(dialog, "jvt-issue-49.png");
+                ClickHistoryButton(dialog, "copyFrameButton");
+                if (!Clipboard.ContainsImage() ||
+                    !((TextBlock)dialog.FindName("frameDetails")).Text.Contains("Image copied."))
+                    throw new Exception("Frame copy did not put a native image on the Windows clipboard.");
+                var data = Clipboard.GetData("PNG") as Stream;
+                if (data == null || data.ReadByte() != 137 || data.ReadByte() != 80)
+                    throw new Exception("The actual Windows clipboard did not provide PNG image bytes.");
+                passed = true;
+            }
+            catch (Exception ex) { error = ex; }
+            finally { dialog.Close(); }
+        };
+        timer.Start();
+        try { ClickHistoryButton(window, "captureFrameButton"); }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+        if (!passed || (player.ActualPosition ?? player.Position) != before || !player.IsPaused)
+            throw new Exception("Frame capture did not open or changed the source playhead.");
+    }
+
     private static void TestLocalizedWorkspace(string sample)
     {
         const BindingFlags helpers = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
@@ -1591,6 +1687,7 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "unified source playback");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "unified source pause");
+        TestFrameCaptureDialog(window, player);
         var parent = player.Parent;
         var mgrField = typeof(MainWindow).GetField("managerWindow", nonpublic);
         var manager = (ClipsManager)mgrField.GetValue(window);
