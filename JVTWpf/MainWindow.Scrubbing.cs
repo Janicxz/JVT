@@ -240,6 +240,7 @@ namespace JVTWpf
             try { playerTimeSliderCustom.CurrentSlider.Value = position.TotalMilliseconds; }
             finally { updatingPlayhead = false; }
             DrawTimelineMarkers(position);
+            SyncDetachedPlayhead(position);
         }
 
         private static bool SpaceBelongsToControl(DependencyObject source)

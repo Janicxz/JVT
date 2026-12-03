@@ -3625,9 +3625,11 @@ internal static class WindowsFFmpegSmoke
         var previewType = preview.GetType();
         var seek = (Slider)previewType.GetField("Playhead", members).GetValue(preview);
         var video = (Border)previewType.GetField("Video", members).GetValue(preview);
+        var readout = (TextBlock)previewType.GetField("Readout", members).GetValue(preview);
         seek.Value = 1250;
         WaitForDispatcher(() => player.IsPaused && !player.IsSeeking &&
-            Math.Abs((player.ActualPosition ?? player.Position).TotalMilliseconds - 1250) < 150,
+            Math.Abs((player.ActualPosition ?? player.Position).TotalMilliseconds - 1250) < 150 &&
+            Math.Abs(seek.Value - 1250) < 150 && readout.Text.StartsWith("0:01.", StringComparison.Ordinal),
             "a detached preview seek to reach the original decoder");
         preview.UpdateLayout();
         var bitmap = new RenderTargetBitmap(Math.Max(1, (int)video.ActualWidth), Math.Max(1, (int)video.ActualHeight),

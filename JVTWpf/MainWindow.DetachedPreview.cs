@@ -126,12 +126,18 @@ namespace JVTWpf
             bool available = CanScrubSource();
             window.PlayPause.IsEnabled = window.Playhead.IsEnabled = window.MarkIn.IsEnabled = window.MarkOut.IsEnabled = available;
             window.PlayPause.Content = UiText.Get(sourcePlayback.IsPlaying ? "⏸ Pause" : "▶️ Resume");
-            var position = sourceScrub?.Target ?? sourcePlayback.Position;
-            var duration = SourceTimelineDuration;
-            window.Readout.Text = SequencePreviewWindow.Clock(position) + " / " + SequencePreviewWindow.Clock(duration);
             window.Title = UiText.Get("Detached source preview") + (currentClip?.filePath == null ? "" : " · " + Path.GetFileName(currentClip.filePath));
             window.UpdateViewport(ffmePlayer.ActualWidth, ffmePlayer.ActualHeight,
                 ffmePlayer.NaturalVideoWidth, ffmePlayer.NaturalVideoHeight);
+            SyncDetachedPlayhead(sourceScrub?.Target ?? (sourcePlayback.IsPaused ? sourcePlayback.ActualPosition : sourcePlayback.Position));
+        }
+
+        private void SyncDetachedPlayhead(TimeSpan position)
+        {
+            var window = detachedPreview;
+            if (window == null) return;
+            var duration = SourceTimelineDuration;
+            window.Readout.Text = SequencePreviewWindow.Clock(position) + " / " + SequencePreviewWindow.Clock(duration);
             updatingDetachedPosition = true;
             try
             {
