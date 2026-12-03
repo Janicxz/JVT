@@ -41,7 +41,9 @@ namespace JVTWpf
             footer.Children.Add(buttons);
             CopyPath = AddButton(buttons, "Copy output path");
             var open = AddButton(buttons, "Open output folder");
-            AddButton(buttons, "Close").IsCancel = true;
+            var close = AddButton(buttons, "Close");
+            close.IsCancel = true;
+            close.Click += (sender, args) => Close();
             status = new TextBlock { Margin = new Thickness(0, 7, 0, 0), TextWrapping = TextWrapping.Wrap, MinHeight = 24 };
             footer.Children.Add(status);
 

@@ -78,6 +78,12 @@ Use **Mix into one stereo track** for sharing and merged videos. **Keep as separ
 
 Mixer settings save with editing sessions. To inspect tracks and generate previews, put `ffprobe.exe` beside the standalone `ffmpeg.exe`.
 
+## Background export queue
+
+**Export…** and **Quick export** add a snapshot of the current clips and settings to a single-worker queue. You can continue editing or queue another export. Open **Export queue…** in Clip Manager to view pending, running, completed, failed, or cancelled jobs. Running jobs show progress, elapsed time, speed, and an estimated time remaining when FFmpeg can report it.
+
+Cancel a pending or running job, or retry a failed or cancelled one. Cancelling removes temporary files but keeps outputs that already finished. Retries reuse the original settings and pick unused names to protect those files.
+
 ## Automatic output filenames
 
 In Clip Manager, select **Output names…** to preview both individual and merged filenames. Enable a template to use `{source}` (recording name), `{index}` (position in the queue), `{date}` (YYYY-MM-DD), `{time}` (local HHmmss), and an optional `{label}`. For example, `{source}-{label}-{index}` with the label `ranked` gives `capture-ranked-01.mp4`.

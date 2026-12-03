@@ -81,12 +81,13 @@ namespace JVTWpf
         internal IEnumerable<string> Paths { get { return Clips.Values.Concat(Merged == null ? new string[0] : new[] { Merged }); } }
         internal static string OutputFolder { get { return Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "videos")); } }
 
-        internal static ExportPlan Create(IList<VideoClip> queue, ExportNaming options, string folder, DateTime localTime)
+        internal static ExportPlan Create(IList<VideoClip> queue, ExportNaming options, string folder, DateTime localTime,
+            IEnumerable<string> queued = null, bool avoidExisting = false)
         {
             bool automatic = options != null && options.Enabled;
             if (automatic) options.Validate();
             var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var reserved = new HashSet<string>(queued ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             if (Directory.Exists(folder))
             {
                 foreach (string path in Directory.EnumerateFileSystemEntries(folder))
@@ -104,7 +105,7 @@ namespace JVTWpf
                 var clip = queue[i];
                 if (!clip.Encode) continue;
                 string stem = automatic ? options.Stem(clip, i + 1, localTime) : ExportNaming.ManualStem(clip.OutputName);
-                plan.Clips.Add(clip, Allocate(stem, folder, automatic, reserved, existing));
+                plan.Clips.Add(clip, Allocate(stem, folder, automatic || avoidExisting, reserved, existing));
             }
 
             var firstMerge = queue.FirstOrDefault(clip => clip.Merge);
@@ -112,7 +113,7 @@ namespace JVTWpf
             {
                 string stem = automatic ? options.Stem(firstMerge, queue.IndexOf(firstMerge) + 1, localTime) + "_merged"
                     : ExportNaming.ManualStem(firstMerge.OutputName) + ".mp4_merged";
-                plan.Merged = Allocate(stem, folder, automatic, reserved, existing);
+                plan.Merged = Allocate(stem, folder, automatic || avoidExisting, reserved, existing);
             }
             return plan;
         }

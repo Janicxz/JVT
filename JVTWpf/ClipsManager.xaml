@@ -57,6 +57,7 @@
                             IsEnabled="False" ToolTip="Mix the selected clip's audio tracks."/>
                     <Button x:Name="sequencePreviewButton" Content="Sequence preview…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="outputNamingButton" Content="Output names…" Padding="10,3" Margin="0,0,8,0"/>
+                    <Button x:Name="exportQueueButton" Content="Export queue…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="buttonClearClips" Content="Clear clips" Padding="10,3" DockPanel.Dock="Right"/>
                 </DockPanel>
                 <WrapPanel Margin="0,9,0,0">

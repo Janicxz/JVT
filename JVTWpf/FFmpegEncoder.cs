@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace JVTWpf
@@ -24,6 +25,9 @@ namespace JVTWpf
         /// The progress of current encoding job (0-100).
         /// </summary>
         public int CurrentClipProcess { get; set; }
+        internal double Fraction { get; set; }
+        internal double Speed { get; set; }
+        internal double RemainingSeconds { get; set; } = -1;
     }
 
     class FFmpegEncoder
@@ -35,6 +39,13 @@ namespace JVTWpf
         internal string EncoderNotice { get; set; }
         internal ISet<string> ApprovedOverwrites { get; set; }
         internal ExportPlan OutputPlan { get; set; }
+        internal CancellationToken Cancellation { get; set; }
+        internal Action<ExportResult> OutputPublished { get; set; } = delegate { };
+        private double totalSeconds;
+        private double completedSeconds;
+        private double stageSeconds;
+        private int stageIndex;
+        private int stageCount;
 
         private bool CanOverwrite(string destination)
         {
@@ -51,6 +62,7 @@ namespace JVTWpf
         public List<ExportResult> Encode(int videoWidth, int videoHeight, int videoBitrate,
             int videoFramerate, bool hwAccel, long maxBytes, bool preferFast)
         {
+            Cancellation.ThrowIfCancellationRequested();
             string outputFolder = ExportPlan.OutputFolder;
             var plan = OutputPlan ?? ExportPlan.Create(videoClips, null, outputFolder, DateTime.Now);
             Directory.CreateDirectory(outputFolder);
@@ -76,7 +88,7 @@ namespace JVTWpf
         {
             var results = new List<ExportResult>();
             var renderedPaths = new Dictionary<VideoClip, string>();
-            var fast = preferFast ? new FastStreamCopy(FFmpegRuntime.GetEncoderPath(), ffmpegCommandExecute) : null;
+            var fast = preferFast ? new FastStreamCopy(FFmpegRuntime.GetEncoderPath(), ffmpegCommandExecute, Cancellation) : null;
             var merge = videoClips.Where(clip => clip.Merge).ToList();
             var graphs = new Dictionary<VideoClip, AudioGraph>();
             var sourcesByFile = new Dictionary<string, AudioStream[]>(StringComparer.OrdinalIgnoreCase);
@@ -85,7 +97,7 @@ namespace JVTWpf
                 AudioStream[] streams;
                 if (!sourcesByFile.TryGetValue(clip.filePath, out streams))
                 {
-                    streams = AudioMixer.Probe(clip.filePath, System.Threading.CancellationToken.None);
+                    streams = AudioMixer.Probe(clip.filePath, Cancellation);
                     sourcesByFile.Add(clip.filePath, streams);
                 }
                 var mix = clip.CustomAudio;
@@ -95,13 +107,17 @@ namespace JVTWpf
                         ": merged videos need one audio track. Choose Mix in Audio mixer, or turn off Merge for this clip.");
                 graphs.Add(clip, graph);
             }
-            int total = videoClips.Count(clip => clip.Encode || clip.Merge) + (merge.Count > 0 ? 1 : 0);
-            int completed = 0;
+            stageCount = videoClips.Count(clip => clip.Encode || clip.Merge) + (merge.Count > 0 ? 1 : 0);
+            totalSeconds = videoClips.Where(clip => clip.Encode || clip.Merge).Sum(ClipSeconds) + merge.Sum(ClipSeconds);
+            completedSeconds = 0;
+            stageIndex = 0;
             string scale = string.Format(CultureInfo.InvariantCulture,
                 "-vf scale={0}:{1}:force_original_aspect_ratio=decrease,pad={0}:{1}:(ow-iw)/2:(oh-ih)/2,setsar=1 ",
                 videoWidth, videoHeight);
             foreach (var clip in videoClips.Where(item => item.Encode || item.Merge))
             {
+                Cancellation.ThrowIfCancellationRequested();
+                BeginStage(ClipSeconds(clip));
                 string destination = clip.Encode
                     ? plan.Clips[clip]
                     : Path.Combine(staging, renderedPaths.Count.ToString(CultureInfo.InvariantCulture) + ".mp4");
@@ -122,10 +138,9 @@ namespace JVTWpf
                     {
                         try
                         {
-                            Report(completed, total, 0);
                             var copied = fast.Clip(clip, destination, overwrite);
-                            if (clip.Encode) results.Add(copied);
-                            Report(++completed, total, 100);
+                            if (clip.Encode) Publish(results, copied);
+                            FinishStage();
                             continue;
                         }
                         catch (InvalidOperationException ex) { fallback = ex.Message; }
@@ -144,7 +159,6 @@ namespace JVTWpf
                     input += "-map 0:v:0 -map 0:a? ";
 
                 TimeSpan duration = clip.End - clip.Start;
-                Report(completed, total, 0);
                 var rendered = WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(destination, overwrite, clipSizeLimit, duration.TotalSeconds,
                     videoBitrate, audioTracks == 0 ? 0 : graph == null ? 384 : 192, Math.Max(1, audioTracks), (temporary, video, audio) =>
                     {
@@ -152,12 +166,14 @@ namespace JVTWpf
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
                             "{0}{1}{2}{3} -r {4} {5} -t {6:c} -y \"{7}\"",
                             input, codec, scale, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary));
-                    }));
-                if (clip.Encode) results.Add(rendered);
-                Report(++completed, total, 100);
+                    }, Cancellation));
+                if (clip.Encode) Publish(results, rendered);
+                FinishStage();
             }
             if (merge.Count > 0)
             {
+                Cancellation.ThrowIfCancellationRequested();
+                BeginStage(merge.Sum(ClipSeconds));
                 string destination = plan.Merged;
                 string fallback = null;
                 if (fast != null)
@@ -168,9 +184,8 @@ namespace JVTWpf
                     {
                         try
                         {
-                            Report(completed, total, 0);
-                            results.Add(fast.Merge(sources, destination, CanOverwrite(destination)));
-                            Report(++completed, total, 100);
+                            Publish(results, fast.Merge(sources, destination, CanOverwrite(destination)));
+                            FinishStage();
                             return results;
                         }
                         catch (InvalidOperationException ex) { fallback = ex.Message; }
@@ -222,11 +237,12 @@ namespace JVTWpf
                     "{0}{1}{2} -c:a aac -b:a {3}k -filter_complex \"{4}{5}concat=n={6}:v=1:a=1[outv][outa]\"" +
                     " -map \"[outv]\" -map \"[outa]\" {7} -y \"{8}\"";
                 string sync = GetVariableFrameRateOption();
-                Report(completed, total, 0);
-                results.Add(WithEncoder(hwAccel, fallback, codec => VerifiedExport.Write(destination, CanOverwrite(destination), maxBytes, seconds, videoBitrate, 192,
+                Publish(results, WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(
+                    destination, CanOverwrite(destination), maxBytes, seconds, videoBitrate, 192, 1,
                     (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                        format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary)))));
-                Report(++completed, total, 100);
+                        format, inputs, codec, RateOptions(video, maxBytes), audio, silence, streams, merge.Count, sync, temporary)),
+                    Cancellation)));
+                FinishStage();
             }
             return results;
         }
@@ -265,14 +281,47 @@ namespace JVTWpf
                 : string.Format(CultureInfo.InvariantCulture, "-b:v {0}k -maxrate {0}k -bufsize {1}k", video, (long)video * 2);
         }
 
-        private void Report(int completed, int total, int progress)
+        private static double ClipSeconds(VideoClip clip)
         {
-            OnEncodingProgress(this, new EncoderProgressEventArgs
-            { ClipsEncoded = completed, ClipsTotal = total, CurrentClipProcess = progress });
+            return Math.Max(0, (clip.End - clip.Start).TotalSeconds);
         }
 
-        private static string GetVariableFrameRateOption()
+        private void Publish(List<ExportResult> results, ExportResult result)
         {
+            results.Add(result);
+            OutputPublished(result);
+        }
+
+        private void BeginStage(double seconds)
+        {
+            stageSeconds = seconds;
+            Report(0, 0);
+        }
+
+        private void FinishStage()
+        {
+            completedSeconds += stageSeconds;
+            stageSeconds = 0;
+            stageIndex++;
+            Report(0, 0);
+        }
+
+        private void Report(double mediaSeconds, double speed)
+        {
+            double current = Math.Max(0, Math.Min(stageSeconds, mediaSeconds));
+            double done = completedSeconds + current;
+            OnEncodingProgress(this, new EncoderProgressEventArgs
+            {
+                ClipsEncoded = stageIndex, ClipsTotal = stageCount,
+                CurrentClipProcess = stageSeconds > 0 ? (int)(100 * current / stageSeconds) : 0,
+                Fraction = totalSeconds > 0 ? Math.Min(1, done / totalSeconds) : 0,
+                Speed = speed, RemainingSeconds = speed > 0 ? Math.Max(0, totalSeconds - done) / speed : -1
+            });
+        }
+
+        private string GetVariableFrameRateOption()
+        {
+            Cancellation.ThrowIfCancellationRequested();
             string executable = FFmpegRuntime.GetEncoderPath();
             using (var probe = Process.Start(new ProcessStartInfo
             {
@@ -283,6 +332,7 @@ namespace JVTWpf
                 CreateNoWindow = true,
                 RedirectStandardOutput = true
             }))
+            using (Cancellation.Register(() => TryStop(probe)))
             {
                 bool hasFpsMode = false;
                 string line;
@@ -290,6 +340,7 @@ namespace JVTWpf
                     if (line.TrimStart().StartsWith("-fps_mode", StringComparison.Ordinal))
                         hasFpsMode = true;
                 probe.WaitForExit();
+                Cancellation.ThrowIfCancellationRequested();
                 if (probe.ExitCode != 0)
                     throw new InvalidOperationException("FFmpeg could not report its supported options.");
                 return hasFpsMode ? "-fps_mode vfr" : "-vsync 2";
@@ -298,18 +349,20 @@ namespace JVTWpf
 
         private void ffmpegCommandExecute(string command)
         {
+            Cancellation.ThrowIfCancellationRequested();
             string executable = FFmpegRuntime.GetEncoderPath();
             using (var process = new Process())
             {
                 var error = new StringBuilder();
+                var progress = new FfmpegProgress();
                 process.StartInfo.WorkingDirectory = Path.GetDirectoryName(executable);
                 process.StartInfo.FileName = executable;
-                process.StartInfo.Arguments = command;
+                process.StartInfo.Arguments = "-nostdin -nostats -progress pipe:1 " + command;
                 process.StartInfo.UseShellExecute = false;
                 process.StartInfo.CreateNoWindow = true;
                 process.StartInfo.RedirectStandardOutput = true;
                 process.StartInfo.RedirectStandardError = true;
-                process.OutputDataReceived += FfmpegProcess_OutputDataReceived;
+                process.OutputDataReceived += (sender, args) => progress.Line(args.Data, Report);
                 process.ErrorDataReceived += (sender, args) =>
                 {
                     if (args.Data == null) return;
@@ -320,15 +373,20 @@ namespace JVTWpf
                 process.Start();
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
-                process.WaitForExit();
-                if (process.ExitCode != 0)
-                    throw new FfmpegProcessException("FFmpeg exited with code " + process.ExitCode + ".\n" + error);
+                using (Cancellation.Register(() => TryStop(process)))
+                {
+                    process.WaitForExit();
+                    Cancellation.ThrowIfCancellationRequested();
+                    if (process.ExitCode != 0)
+                        throw new FfmpegProcessException("FFmpeg exited with code " + process.ExitCode + ".\n" + error);
+                }
             }
         }
 
-        private void FfmpegProcess_OutputDataReceived(object sender, DataReceivedEventArgs e)
+        internal static void TryStop(Process process)
         {
-            Console.WriteLine("FFmpeg O: " + e.Data);
+            try { if (!process.HasExited) process.Kill(); }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception) { }
         }
     }
 }

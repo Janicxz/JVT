@@ -31,18 +31,18 @@ namespace JVTWpf
     {
         private readonly ObservableCollection<VideoClip> videoClips;
         private readonly ClipEditHistory editHistory;
-        FFmpegEncoder encoder;
+        private readonly HashSet<ExportJob> ownedJobs = new HashSet<ExportJob>();
+        private ExportQueueWindow exportQueueWindow;
         public event EventHandler OnEncodingBegin = delegate { };
         private readonly string presetPath;
         private readonly ExportPresets presets;
         private bool applyingPreset;
-        private bool exporting;
         private bool loadingMixer;
         private SequencePreviewWindow sequenceWindow;
         private readonly System.Threading.CancellationTokenSource mixerLifetime = new System.Threading.CancellationTokenSource();
         internal Action PauseForMixer { get; set; }
         private ExportPreset sessionPreset;
-        internal bool IsExporting { get { return exporting; } }
+        internal bool IsExporting { get { return ownedJobs.Count != 0; } }
         internal ExportPreset SessionPreset() { return ReadCurrentPreset(); }
         internal Func<string, Task> QueueRecording { get; set; }
         private bool applyingEncoder;
@@ -73,7 +73,13 @@ namespace JVTWpf
             if (sessionPreset != null) presets.Active = sessionPreset.Name;
             TaskbarItemInfo = new System.Windows.Shell.TaskbarItemInfo();
             Loaded += ClipsManager_Loaded;
-            Closing += (sender, args) => { if (exporting) args.Cancel = true; };
+            Closing += (sender, args) =>
+            {
+                if (!IsExporting) return;
+                args.Cancel = true;
+                presetStatus.Text = "Exports are still queued. Wait or cancel them in Export queue.";
+                ShowExportQueue();
+            };
             dataGridClips.Unloaded += DataGridClips_Unloaded;
             dataGridClips.ItemsSource = videoClips;
             audioMixerButton.Click += async (sender, args) => await ShowAudioMixerAsync();
@@ -84,6 +90,7 @@ namespace JVTWpf
             dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDragOverEvent, new System.Windows.DragEventHandler(RecordingDragOver), true);
             dataGridClips.AddHandler(System.Windows.DragDrop.PreviewDropEvent, new System.Windows.DragEventHandler(RecordingDrop), true);
             buttonEncode.Click += ButtonEncode_Click;
+            exportQueueButton.Click += (sender, args) => ShowExportQueue();
             sequencePreviewButton.Click += (sender, args) => ShowSequence();
             videoClips.CollectionChanged += SequenceQueueChanged;
             Closed += (sender, args) => videoClips.CollectionChanged -= SequenceQueueChanged;
@@ -148,7 +155,7 @@ namespace JVTWpf
             CommandBindings.Add(new CommandBinding(QuickExportCommand,
                 (sender, args) => RequestQuickExport(),
                 (sender, args) =>
-                { args.CanExecute = !exporting && !loadingMixer && !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
+                { args.CanExecute = !loadingMixer && !HighlightSelection.IsTextOrPicker(Keyboard.FocusedElement as DependencyObject); args.Handled = true; }));
             InputBindings.Add(new KeyBinding(QuickExportCommand, Key.Enter, ModifierKeys.Control));
             quickExportButton.Command = QuickExportCommand;
         }
@@ -203,12 +210,12 @@ namespace JVTWpf
 
         private void SequenceQueueChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
         {
-            sequencePreviewButton.IsEnabled = !exporting && videoClips.Count != 0;
+            sequencePreviewButton.IsEnabled = videoClips.Count != 0;
         }
 
         private void ShowSequence()
         {
-            if (exporting || !CommitClipEdit()) return;
+            if (!CommitClipEdit()) return;
             if (sequenceWindow != null) { sequenceWindow.Activate(); return; }
             PauseForMixer?.Invoke();
             sequenceWindow = new SequencePreviewWindow(videoClips) { Owner = this };
@@ -218,12 +225,12 @@ namespace JVTWpf
 
         private void RefreshAudioMixerButton()
         {
-            audioMixerButton.IsEnabled = !exporting && !loadingMixer && dataGridClips.SelectedItem is VideoClip;
+            audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItem is VideoClip;
         }
 
         private async Task ShowAudioMixerAsync()
         {
-            if (exporting || loadingMixer || !CommitClipEdit()) return;
+            if (loadingMixer || !CommitClipEdit()) return;
             var clip = dataGridClips.SelectedItem as VideoClip;
             if (clip == null) return;
             var snapshot = clip.CopyForEditingOrExport();
@@ -269,7 +276,7 @@ namespace JVTWpf
 
         private void ShowOutputNaming()
         {
-            if (exporting || !CommitClipEdit()) return;
+            if (!CommitClipEdit()) return;
             var dialog = new ExportNamingWindow(presets.Naming, videoClips, ExportPlan.OutputFolder) { Owner = this };
             if (dialog.ShowDialog() != true) return;
             presets.Naming = dialog.Options;
@@ -330,7 +337,7 @@ namespace JVTWpf
         {
             if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)) return;
             var paths = e.Data.GetData(System.Windows.DataFormats.FileDrop) as string[];
-            e.Effects = QueueRecording != null && !exporting && paths != null && paths.Any(RecentRecordings.Supported)
+            e.Effects = QueueRecording != null && paths != null && paths.Any(RecentRecordings.Supported)
                 ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
             e.Handled = true;
         }
@@ -339,7 +346,7 @@ namespace JVTWpf
         {
             if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)) return;
             e.Handled = true;
-            if (QueueRecording == null || exporting) return;
+            if (QueueRecording == null) return;
             var paths = e.Data.GetData(System.Windows.DataFormats.FileDrop) as string[];
             if (paths == null) return;
             foreach (var path in paths.Where(RecentRecordings.Supported).Take(20))
@@ -371,7 +378,7 @@ namespace JVTWpf
 
         private void ReplayHistory(bool undo)
         {
-            if (exporting || !CommitClipEdit()) return;
+            if (!CommitClipEdit()) return;
             if (undo) editHistory.Undo();
             else editHistory.Redo();
         }
@@ -379,14 +386,14 @@ namespace JVTWpf
         private void RefreshQueueActions()
         {
             if (editHistory == null) return;
-            MainWindow.UpdateHistoryButton(undoQueueButton, "Undo", exporting ? null : editHistory.UndoName, "Ctrl+Z");
-            MainWindow.UpdateHistoryButton(redoQueueButton, "Redo", exporting ? null : editHistory.RedoName, "Ctrl+Y / Ctrl+Shift+Z");
+            MainWindow.UpdateHistoryButton(undoQueueButton, "Undo", editHistory.UndoName, "Ctrl+Z");
+            MainWindow.UpdateHistoryButton(redoQueueButton, "Redo", editHistory.RedoName, "Ctrl+Y / Ctrl+Shift+Z");
             queueHistoryStatus.Text = editHistory.UndoName == null
                 ? (editHistory.RedoName == null ? "No edits yet" : "Next redo: " + editHistory.RedoName)
                 : "Last edit: " + editHistory.UndoName;
             var index = videoClips.IndexOf(dataGridClips.SelectedItem as VideoClip);
-            moveClipUpButton.IsEnabled = !exporting && index > 0;
-            moveClipDownButton.IsEnabled = !exporting && index >= 0 && index < videoClips.Count - 1;
+            moveClipUpButton.IsEnabled = index > 0;
+            moveClipDownButton.IsEnabled = index >= 0 && index < videoClips.Count - 1;
         }
 
         private void MoveSelectedClip(int offset)
@@ -398,7 +405,7 @@ namespace JVTWpf
         private void MoveClip(VideoClip clip, int destination)
         {
             var source = videoClips.IndexOf(clip);
-            if (exporting || source < 0 || destination < 0 || destination >= videoClips.Count ||
+            if (source < 0 || destination < 0 || destination >= videoClips.Count ||
                 source == destination || !CommitClipEdit()) return;
             videoClips.Move(source, destination);
             dataGridClips.SelectedItem = clip;
@@ -413,7 +420,7 @@ namespace JVTWpf
 
             public override void DragOver(IDropInfo drop)
             {
-                if (!owner.exporting && drop.Data is VideoClip clip && owner.videoClips.Contains(clip))
+                if (drop.Data is VideoClip clip && owner.videoClips.Contains(clip))
                 {
                     drop.Effects = System.Windows.DragDropEffects.Move;
                     drop.DropTargetAdorner = DropTargetAdorners.Insert;
@@ -432,7 +439,7 @@ namespace JVTWpf
 
         private void DataGridContextDelete_Click(object sender, RoutedEventArgs e)
         {
-            if (exporting || dataGridClips.SelectedItem == null || !CommitClipEdit()) return;
+            if (dataGridClips.SelectedItem == null || !CommitClipEdit()) return;
 
             videoClips.Remove((VideoClip)dataGridClips.SelectedItem);
         }
@@ -467,7 +474,7 @@ namespace JVTWpf
 
         private void ButtonClearClips_Click(object sender, RoutedEventArgs e)
         {
-            if (exporting || !CommitClipEdit()) return;
+            if (!CommitClipEdit()) return;
             videoClips.Clear();
         }
 
@@ -496,33 +503,35 @@ namespace JVTWpf
             StartExport(true);
         }
 
+        private void ShowExportQueue()
+        {
+            if (exportQueueWindow != null) { exportQueueWindow.Activate(); return; }
+            exportQueueWindow = new ExportQueueWindow(ExportQueue.Shared) { Owner = this };
+            exportQueueWindow.Closed += (sender, args) => exportQueueWindow = null;
+            exportQueueWindow.Show();
+        }
+
         private async void StartExport(bool quick)
         {
-            if (exporting || loadingMixer) return;
-            if (!CommitClipEdit()) return;
+            if (loadingMixer || !CommitClipEdit()) return;
             try
             {
                 var results = await ExportCurrentAsync(quick).ConfigureAwait(false);
                 if (results.Count > 0)
-                    await Dispatcher.InvokeAsync(new Action(() =>
-                        new ExportResultsWindow(results) { Owner = this }.ShowDialog())).Task.ConfigureAwait(false);
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (IsLoaded && IsVisible) new ExportResultsWindow(results) { Owner = this }.Show();
+                    }).Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                // In Quick mode a collision is an inline stop, never a hidden overwrite or confirmation.
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    presetStatus.Text = ex.Message;
-                    if (!quick)
-                        System.Windows.MessageBox.Show(this, ex.Message, "Encoding failed", MessageBoxButton.OK, MessageBoxImage.Error);
-                }).Task.ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => presetStatus.Text = ex.Message).Task.ConfigureAwait(false);
             }
         }
 
         internal async Task<List<ExportResult>> ExportCurrentAsync(bool quick)
         {
-            sequenceWindow?.Close();
             var preset = ReadCurrentPreset();
             var exportClips = new ObservableCollection<VideoClip>(videoClips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
@@ -530,77 +539,59 @@ namespace JVTWpf
             var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));
             if (missing != null)
                 throw new InvalidDataException("Source is missing: " + missing.filePath + ". Relink it in the main window.");
-            var plan = ExportPlan.Create(exportClips, presets.Naming, ExportPlan.OutputFolder, DateTime.Now);
-            var existing = presets.Naming?.Enabled == true ? new List<string>() : plan.Paths.Where(File.Exists).ToList();
+            string notice;
+            string hardwareCodec = ResolveH264(preset, out notice);
+            var snapshot = new ExportSnapshot(exportClips, preset, presets.Naming, hardwareCodec,
+                cpuReady && retryH264OnCpu.IsChecked == true, notice);
+            var queue = ExportQueue.Shared;
+            var plan = snapshot.Plan(queue.Reservations, false);
+            var existing = snapshot.AutomaticNames ? new List<string>() : plan.Paths.Where(File.Exists).ToList();
             if (existing.Count > 0 && quick)
                 throw new IOException("Quick export stopped: " + Path.GetFileName(existing[0]) +
                     " already exists. Rename the clip or use Export… to approve replacement.");
-            bool replace = false;
-            if (existing.Count > 0)
-            {
-                replace = System.Windows.MessageBox.Show(this, "Replace " + existing.Count +
-                    " existing output file(s)?", "Confirm replacement",
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
-                if (!replace) throw new OperationCanceledException();
-            }
+            if (existing.Count > 0 && System.Windows.MessageBox.Show(this, "Replace " + existing.Count +
+                " existing output file(s)?", "Confirm replacement", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                throw new OperationCanceledException();
 
-            string notice;
-            string hardwareCodec = ResolveH264(preset, out notice);
-            bool hardware = hardwareCodec != null;
-            encoder = new FFmpegEncoder(exportClips)
-            {
-                SoftwareCodec = preset.Codec == "HEVC" ? "libx265" : "libx264",
-                HardwareCodec = hardwareCodec,
-                RetryOnCpu = cpuReady && retryH264OnCpu.IsChecked == true,
-                EncoderNotice = notice,
-                ApprovedOverwrites = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase),
-                OutputPlan = plan
-            };
-            encoder.OnEncodingProgress += Encoder_OnEncodingProgress;
-            TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.Normal;
-            exporting = true;
-            SequenceQueueChanged(null, null);
-            RefreshAudioMixerButton();
-            RefreshQueueActions();
-            CommandManager.InvalidateRequerySuggested();
-            buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = outputNamingButton.IsEnabled = false;
-            presetStatus.Text = "Exporting with " + preset.Name + "…";
+            var approved = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
+            var job = queue.Enqueue(snapshot, plan, approved);
+            ownedJobs.Add(job);
+            job.PropertyChanged += OwnedJobChanged;
+            OwnedJobChanged(job, null);
+            // Existing player pause behavior is limited to submitting the export, not each process.
+            OnEncodingBegin(this, EventArgs.Empty);
             try
             {
-                OnEncodingBegin(this, EventArgs.Empty);
-                var results = await Task.Run(() => encoder.Encode(preset.Width, preset.Height, preset.Bitrate,
-                    preset.Fps, hardware, preset.LimitMiB * 1048576L, preset.Fast)).ConfigureAwait(false);
-                await Dispatcher.InvokeAsync(new Action(() =>
-                    presetStatus.Text = results.Count + " output(s) saved.")).Task.ConfigureAwait(false);
+                var results = await job.Completion.Task.ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => presetStatus.Text = job.Details).Task.ConfigureAwait(false);
                 return results;
+            }
+            catch
+            {
+                await Dispatcher.InvokeAsync(() => presetStatus.Text = job.Details).Task.ConfigureAwait(false);
+                throw;
             }
             finally
             {
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    exporting = false;
-                    SequenceQueueChanged(null, null);
-                    RefreshAudioMixerButton();
-                    RefreshQueueActions();
-                    CommandManager.InvalidateRequerySuggested();
-                    encoder.OnEncodingProgress -= Encoder_OnEncodingProgress;
-                    Title = "Clip Manager";
-                    buttonEncode.IsEnabled = dataGridClips.IsEnabled = buttonClearClips.IsEnabled = outputNamingButton.IsEnabled = true;
-                    encodingProgressBar.Value = 0.0;
-                    TaskbarItemInfo.ProgressState = System.Windows.Shell.TaskbarItemProgressState.None;
+                    job.PropertyChanged -= OwnedJobChanged;
+                    ownedJobs.Remove(job);
+                    OwnedJobChanged(null, null);
                 }).Task.ConfigureAwait(false);
             }
         }
 
-        private void Encoder_OnEncodingProgress(object sender, EncoderProgressEventArgs e)
+        private void OwnedJobChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
-            Console.WriteLine("Event: Encoding progress: Current encode: {0}%. Clips encoded: {1}/{2}", e.CurrentClipProcess, e.ClipsEncoded, e.ClipsTotal);
-            this.Dispatcher.Invoke(() =>
-            {
-                this.Title = string.Format("ClipsManager - Clips encoded: {1}/{2}", e.CurrentClipProcess, e.ClipsEncoded, e.ClipsTotal);
-                this.encodingProgressBar.Value = (double)e.ClipsEncoded / (double)e.ClipsTotal;
-                this.TaskbarItemInfo.ProgressValue = (double)e.ClipsEncoded / (double)e.ClipsTotal;
-            });
+            var active = ownedJobs.FirstOrDefault(job => job.State == "Running" || job.State == "Cancelling");
+            TaskbarItemInfo.ProgressState = active != null ? System.Windows.Shell.TaskbarItemProgressState.Normal
+                : ownedJobs.Any(job => job.State == "Pending") ? System.Windows.Shell.TaskbarItemProgressState.Indeterminate
+                : System.Windows.Shell.TaskbarItemProgressState.None;
+            encodingProgressBar.Value = TaskbarItemInfo.ProgressValue = active?.Fraction ?? 0;
+            if (active != null || ownedJobs.Any(job => job.State == "Pending"))
+                presetStatus.Text = active == null ? "Export queued." : active.State + " · " + active.Percent +
+                    " · " + active.Speed + " · ETA " + active.Remaining;
         }
 
         private async void ClipsManager_Loaded(object sender, RoutedEventArgs e)
