@@ -37,6 +37,7 @@
                     <DataGridCheckBoxColumn x:Name="Encode" Binding="{Binding Encode}" Header="Encode"/>
                     <DataGridTextColumn x:Name="Volume" Binding="{Binding Volume, ValidatesOnExceptions=True}" Header="Volume (0-250)"/>
                     <DataGridCheckBoxColumn x:Name="MergeAudio" Binding="{Binding MergeAudioTracks}" Header="Legacy combine"/>
+                    <DataGridTextColumn Header="Crop" Binding="{Binding CropSummary}" IsReadOnly="True"/>
                     <DataGridTextColumn Header="Audio mix" Binding="{Binding AudioMixSummary}" IsReadOnly="True"/>
                     <DataGridCheckBoxColumn x:Name="MergeClips" Binding="{Binding Merge}" Header="Merge to single file"/>
                     <DataGridTextColumn x:Name="Filename" Binding="{Binding OutputName}" Header="Filename"/>
@@ -49,17 +50,18 @@
         </DockPanel>
         <Border Grid.Row="1" Background="#F3F5F8" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Margin="0,10,0,0" Padding="12">
             <StackPanel>
-                <DockPanel LastChildFill="False">
+                <WrapPanel Orientation="Horizontal">
                     <TextBlock Text="Export preset" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <ComboBox x:Name="presetPicker" Width="170" Margin="0,0,8,0"/>
                     <Button x:Name="savePresetButton" Content="Save preset" Padding="10,3" Margin="0,0,12,0"/>
                     <Button x:Name="audioMixerButton" Content="Audio mixer…" Padding="10,3" Margin="0,0,8,0"
                             IsEnabled="False" ToolTip="Mix the selected clip's audio tracks."/>
+                    <Button x:Name="cropClipButton" Content="Crop…" Padding="10,3" Margin="0,0,8,2" IsEnabled="False"/>
                     <Button x:Name="sequencePreviewButton" Content="Sequence preview…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="outputNamingButton" Content="Output names…" Padding="10,3" Margin="0,0,8,0"/>
                     <Button x:Name="exportQueueButton" Content="Export queue…" Padding="10,3" Margin="0,0,8,0"/>
-                    <Button x:Name="buttonClearClips" Content="Clear clips" Padding="10,3" DockPanel.Dock="Right"/>
-                </DockPanel>
+                    <Button x:Name="buttonClearClips" Content="Clear clips" Padding="10,3"/>
+                </WrapPanel>
                 <WrapPanel Margin="0,9,0,0">
                     <StackPanel Margin="0,0,9,0"><TextBlock Text="Resolution"/><ComboBox x:Name="comboBoxResolution" Width="100" IsEditable="True"><ComboBoxItem Content="1920x1080"/><ComboBoxItem Content="1280x720"/></ComboBox></StackPanel>
                     <StackPanel Margin="0,0,9,0"><TextBlock Text="FPS"/><ComboBox x:Name="comboBoxFPS" Width="50" IsEditable="True"><ComboBoxItem Content="60"/><ComboBoxItem Content="30"/></ComboBox></StackPanel>

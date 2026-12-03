@@ -97,6 +97,7 @@ internal static class WindowsFFmpegSmoke
             TestPresetUi(dir, sample);
             TestOutputNaming(dir, sample);
             TestBackgroundExportQueue(dir, sample);
+            TestVideoCrop(dir, sample);
             TestSequencePreview(dir, sample);
             TestAudioMixer(dir);
             TestHardwareEncoders(dir, sample);
@@ -472,6 +473,132 @@ internal static class WindowsFFmpegSmoke
             cos += sample * Math.Cos(phase);
         }
         return Math.Sqrt(sin * sin + cos * cos) / (samples.Length / 4.0);
+    }
+
+    private static void TestVideoCrop(string dir, string sample)
+    {
+        const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
+        var ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        var ffprobe = Path.Combine(dir, "ffmpeg", "encoder", "ffprobe.exe");
+        var odd = Path.Combine(Environment.CurrentDirectory, "odd-portrait.mkv");
+        RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc=s=241x321:r=24 -t 1.5 -c:v ffv1 -pix_fmt bgr0 \"" + odd + "\"");
+        byte[] landscapeBytes = File.ReadAllBytes(sample);
+        byte[] portraitBytes = File.ReadAllBytes(odd);
+        var landscape = FastClip(sample, "crop-landscape.mp4", 0.1, 0.7, true);
+        var portrait = FastClip(odd, "crop-portrait.mp4", 0.1, 0.7, true);
+        portrait.HasAudio = false;
+        var clips = new ObservableCollection<VideoClip> { landscape, portrait };
+        var manager = OpenPresetManager(clips, Path.Combine(Environment.CurrentDirectory, "crop-tests", "export-presets.json"));
+        manager.Show();
+        ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+        ((CheckBox)manager.FindName("checkBoxFastExport")).IsChecked = true;
+        var grid = (DataGrid)manager.FindName("dataGridClips");
+        ApplyCrop(manager, grid, landscape, dialog =>
+        {
+            var ratio = (ComboBox)dialog.FindName("cropRatio");
+            var status = (TextBlock)dialog.FindName("cropStatus");
+            ratio.SelectedIndex = 2;
+            if (!((TextBlock)dialog.FindName("cropSize")).Text.Contains("180") ||
+                !status.Text.Contains("Re-encodes"))
+                throw new Exception("Portrait crop did not show the expected resolution or warning.");
+            var surface = (CropSurface)dialog.FindName("cropSurface");
+            var bounds = typeof(CropSurface).GetField("Bounds", nonpublic);
+            var prior = (Int32Rect)bounds.GetValue(surface);
+            typeof(CropSurface).GetField("origin", nonpublic).SetValue(surface, prior);
+            typeof(CropSurface).GetMethod("Adjust", nonpublic).Invoke(surface, new object[] { 500d, -350d });
+            var moved = (Int32Rect)bounds.GetValue(surface);
+            if (moved.X <= prior.X || moved.X + moved.Width != 320 || (moved.X & 1) != 0)
+                throw new Exception("Dragged crop did not clamp and align to the edge of the source.");
+            // Capture a centered portrait crop with the live output preview visible.
+            ClickHistoryButton(dialog, "cropCenter");
+            CapturePresetWindow(dialog, "jvt-aspect-crop.png");
+        });
+        ApplyCrop(manager, grid, portrait, dialog =>
+        {
+            var ratio = (ComboBox)dialog.FindName("cropRatio");
+            var surface = (CropSurface)dialog.FindName("cropSurface");
+            ratio.SelectedIndex = 0;
+            ((CheckBox)dialog.FindName("cropPad")).IsChecked = true;
+            var bounds = (Int32Rect)typeof(CropSurface).GetField("Bounds", nonpublic).GetValue(surface);
+            if (bounds.Width != 240 || bounds.Height != 320)
+                throw new Exception("Odd source dimensions were not aligned safely.");
+            ratio.SelectedIndex = 4;
+            var custom = (TextBox)dialog.FindName("cropCustom");
+            custom.Text = "0:9";
+            if (((Button)dialog.FindName("cropApply")).IsEnabled) throw new Exception("Invalid custom ratio was accepted.");
+            custom.Text = "4:3";
+            if (((Image)dialog.FindName("croppedPreview")).Source == null)
+                throw new Exception("The padded crop did not render a preview.");
+        });
+        string square = landscape.CropSummary;
+        if (!square.StartsWith("180", StringComparison.Ordinal) || !portrait.CropSummary.StartsWith("320", StringComparison.Ordinal))
+            throw new Exception("The selected crop and resolution were not applied to each queued clip.");
+
+        var export = typeof(ClipsManager).GetMethod("ExportCurrentAsync", nonpublic);
+        var task = (Task)export.Invoke(manager, new object[] { true });
+        WaitForDispatcher(() => task.IsCompleted, "actual crop and merged exports");
+        task.GetAwaiter().GetResult();
+        var results = (IList)task.GetType().GetProperty("Result").GetValue(task);
+        if (results.Count != 3 || !FastMode(results[0]).Contains("crop requires encoding"))
+            throw new Exception("Fast export did not fall back for the crop.");
+        var folder = Path.Combine(Environment.CurrentDirectory, "videos");
+        CheckVideoSize(ffprobe, Path.Combine(folder, landscape.OutputName), "180,320");
+        CheckVideoSize(ffprobe, Path.Combine(folder, portrait.OutputName), "320,240");
+        CheckVideoSize(ffprobe, Path.Combine(folder, landscape.OutputName + "_merged.mp4"), "320,240");
+        RunFfmpeg(ffmpeg, "-i \"" + Path.Combine(folder, landscape.OutputName + "_merged.mp4") + "\" -map 0:v:0 -f null NUL");
+        if (!System.Linq.Enumerable.SequenceEqual(landscapeBytes, File.ReadAllBytes(sample)) ||
+            !System.Linq.Enumerable.SequenceEqual(portraitBytes, File.ReadAllBytes(odd)))
+            throw new Exception("Crop preview or export changed a source recording.");
+        manager.Close();
+        Console.WriteLine("Crop verified: portrait preset, aligned odd input, drag bounds, custom ratio/padding, actual output dimensions and merged normalization.");
+    }
+
+    private static void ApplyCrop(ClipsManager manager, DataGrid grid, VideoClip clip, Action<Window> configure)
+    {
+        grid.SelectedItem = clip;
+        Exception error = null;
+        bool applied = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (s, e) =>
+        {
+            var dialog = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Crop and aspect ratio");
+            if (dialog == null) return;
+            timer.Stop();
+            try
+            {
+                configure(dialog);
+                ClickHistoryButton(dialog, "cropApply");
+                if (dialog.IsVisible) throw new Exception("The crop dialog did not apply the settings.");
+                applied = true;
+            }
+            catch (Exception ex) { error = ex; dialog.Close(); }
+        };
+        timer.Start();
+        ClickHistoryButton(manager, "cropClipButton");
+        try
+        {
+            WaitForDispatcher(() => (applied && ((Button)manager.FindName("cropClipButton")).IsEnabled) || error != null,
+                "the crop dialog for " + clip.OutputName);
+        }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+    }
+
+    private static void CheckVideoSize(string ffprobe, string path, string expected)
+    {
+        using (var process = Process.Start(new ProcessStartInfo { FileName = ffprobe,
+            Arguments = "-v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 \"" + path + "\"",
+            UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true }))
+        {
+            var size = process.StandardOutput.ReadToEnd().Trim();
+            process.WaitForExit();
+            if (size != expected || process.ExitCode != 0)
+                throw new Exception("Wrong output geometry at " + path + ": wanted " + expected + ", got " + size);
+        }
     }
 
     private static void TestBackgroundExportQueue(string dir, string sample)

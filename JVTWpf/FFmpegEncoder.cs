@@ -107,6 +107,18 @@ namespace JVTWpf
                         ": merged videos need one audio track. Choose Mix in Audio mixer, or turn off Merge for this clip.");
                 graphs.Add(clip, graph);
             }
+            var cropMedia = new Dictionary<string, CropMedia>(StringComparer.OrdinalIgnoreCase);
+            foreach (var clip in videoClips.Where(item => (item.Encode || item.Merge) && item.Crop != null))
+            {
+                CropMedia source;
+                if (!cropMedia.TryGetValue(clip.filePath, out source))
+                {
+                    source = CropMedia.Probe(clip.filePath, Cancellation);
+                    cropMedia.Add(clip.filePath, source);
+                }
+                clip.Crop.ValidateFor(source.Width, source.Height);
+            }
+            bool normalizeMerge = fast != null || merge.Any(clip => clip.Crop != null);
             stageCount = videoClips.Count(clip => clip.Encode || clip.Merge) + (merge.Count > 0 ? 1 : 0);
             totalSeconds = videoClips.Where(clip => clip.Encode || clip.Merge).Sum(ClipSeconds) + merge.Sum(ClipSeconds);
             completedSeconds = 0;
@@ -130,7 +142,8 @@ namespace JVTWpf
                 string fallback = null;
                 if (fast != null)
                 {
-                    if (graph != null) fallback = "audio mixer requires encoding";
+                    if (clip.Crop != null) fallback = "crop requires encoding";
+                    else if (graph != null) fallback = "audio mixer requires encoding";
                     else if (clipSizeLimit > 0) fallback = "size cap requires encoding";
                     else if (clip.MergeAudioTracks || (clip.HasAudio && clip.Volume != 100))
                         fallback = "audio edits require encoding";
@@ -165,7 +178,7 @@ namespace JVTWpf
                         string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
                             "{0}{1}{2}{3} -r {4} {5} -t {6:c} -y \"{7}\"",
-                            input, codec, scale, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary));
+                            input, codec, clip.Crop?.Filter() ?? scale, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary));
                     }, Cancellation));
                 if (clip.Encode) Publish(results, rendered);
                 FinishStage();
@@ -179,7 +192,8 @@ namespace JVTWpf
                 if (fast != null)
                 {
                     var sources = merge.Select(clip => renderedPaths[clip]).ToList();
-                    if (maxBytes > 0) fallback = "size cap requires encoding";
+                    if (merge.Any(clip => clip.Crop != null)) fallback = "crop requires merging at the preset resolution";
+                    else if (maxBytes > 0) fallback = "size cap requires encoding";
                     else
                     {
                         try
@@ -204,7 +218,7 @@ namespace JVTWpf
                     var duration = clip.End - clip.Start;
                     seconds += duration.TotalSeconds;
                     inputs.AppendFormat("-i \"{0}\" ", renderedPaths[clip]);
-                    if (fast != null)
+                    if (normalizeMerge)
                     {
                         // A copied source may not match the other clips' dimensions, FPS or audio format.
                         silence.AppendFormat(CultureInfo.InvariantCulture,
@@ -217,7 +231,7 @@ namespace JVTWpf
                     bool hasAudio = graphs.TryGetValue(clip, out graph) ? graph.Outputs > 0 : clip.HasAudio;
                     if (hasAudio)
                     {
-                        if (fast != null)
+                        if (normalizeMerge)
                         {
                             silence.AppendFormat(CultureInfo.InvariantCulture,
                                 "[{0}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a{0}];", i);
