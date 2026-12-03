@@ -247,7 +247,7 @@ namespace JVTWpf
         {
             string path = RecordingDiscovery.Canonical(candidate.Folder);
             if (path == null || path.Length <= 3 || folderChoices.Count >= 150 ||
-                folderChoices.Any(box => StringComparer.OrdinalIgnoreCase.Equals(box.Tag as string, path))) return;
+                folderChoices.Any(existing => StringComparer.OrdinalIgnoreCase.Equals(existing.Tag as string, path))) return;
             var box = Choice("", approved);
             box.Tag = path;
             box.Content = new TextBlock { Text = path + " · " + candidate.Reason + (Directory.Exists(path) ? "" : " · " + UiText.Get("Missing")),
