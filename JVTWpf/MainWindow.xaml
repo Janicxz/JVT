@@ -56,6 +56,7 @@
             <StackPanel x:Name="previewTabs" Margin="0,2,0,1" Visibility="Collapsed" Orientation="Horizontal" Background="{DynamicResource UiCanvas}">
                 <RadioButton x:Name="sourceTab" Style="{StaticResource UiPreviewTab}" GroupName="WorkspacePreview" Content="{local:UiTextExtension 'Source preview'}" IsChecked="True" Margin="12,5,14,5"/>
                 <RadioButton x:Name="sequenceTab" Style="{StaticResource UiPreviewTab}" GroupName="WorkspacePreview" Content="{local:UiTextExtension 'Sequence preview'}" Margin="0,5,14,5"/>
+                <Button x:Name="workspaceRenderedPreview" Content="{local:UiTextExtension 'Rendered preview…'}" Margin="0,5,12,5" Padding="8,3"/>
                 <TextBlock x:Name="workspaceStatus" VerticalAlignment="Center" Foreground="{DynamicResource UiMuted}" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <Grid x:Name="sourcePanel" Grid.Row="1" Background="{DynamicResource UiSurface}">

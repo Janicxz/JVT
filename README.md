@@ -33,6 +33,12 @@ Open **Effects… → Zoom and pan…**. One keyframe gives fixed framing. Move 
 
 Keyframe times follow the output clip after the speed change. The still preview shows the framing rather than the live recording. Export keeps the canvas dimensions unchanged and applies framing before fades, text, and any privacy masks. Frame transformations are non-destructive and require re-encoding. If very high resolution and zoom exceed the render limit, reduce one of them.
 
+## Preview a clip as it will be rendered
+
+Select a queue row and choose **Rendered preview…** beside the preview controls. Enter an output start time and preview length up to 12 seconds, or choose **Cut to next clip** to see a short section on each side of the next queue cut. It uses the actual crop, framing, effects, and audio mix. The source player, queue, and originals stay unchanged. Settings, source, or queue edits mark a completed preview stale.
+
+The preview uses a temporary accurate encode. It does not simulate Fast stream copy or size-cap retries. To bound time and space, the preview is limited to the first 90 output seconds of a clip, up to 4K and 120 FPS, and cancels after 45 seconds. Use **Export** for a longer clip or later cut. Closing the preview removes the temporary video.
+
 ## Interface language
 
 Choose **View → Language → English** or **Suomi**. JVT saves the setting and applies it the next time it opens. English is the default. Changing the interface language does not rename presets, clips, source files, or outputs.

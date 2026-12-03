@@ -39,6 +39,8 @@ namespace JVTWpf
         internal string EncoderNotice { get; set; }
         internal ISet<string> ApprovedOverwrites { get; set; }
         internal ExportPlan OutputPlan { get; set; }
+        internal string OutputFolderOverride { get; set; }
+        internal IDictionary<VideoClip, PreviewRange> PreviewRanges { get; set; }
         internal CancellationToken Cancellation { get; set; }
         internal Action<ExportResult> OutputPublished { get; set; } = delegate { };
         private double totalSeconds;
@@ -63,7 +65,7 @@ namespace JVTWpf
             int videoFramerate, bool hwAccel, long maxBytes, bool preferFast)
         {
             Cancellation.ThrowIfCancellationRequested();
-            string outputFolder = ExportPlan.OutputFolder;
+            string outputFolder = OutputFolderOverride ?? ExportPlan.OutputFolder;
             var plan = OutputPlan ?? ExportPlan.Create(videoClips, null, outputFolder, DateTime.Now);
             Directory.CreateDirectory(outputFolder);
             string staging = null;
@@ -246,13 +248,16 @@ namespace JVTWpf
                     input += "-map 0:v:0 -map 0:a? ";
 
                 TimeSpan duration = TimeSpan.FromSeconds(ClipSeconds(clip));
+                PreviewRange previewRange;
+                string outputSeek = PreviewRanges != null && PreviewRanges.TryGetValue(clip, out previewRange) && previewRange.Start > 0
+                    ? " -ss " + VideoEffects.N(previewRange.Start) : "";
                 var rendered = WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(destination, overwrite, clipSizeLimit, duration.TotalSeconds,
                     videoBitrate, audioTracks == 0 ? 0 : graph == null ? 384 : 192, Math.Max(1, audioTracks), (temporary, video, audio) =>
                     {
                         string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                            "{0}{1}{2}{3} -r {4} {5} -t {6:c} -y \"{7}\"",
-                            input, codec, videoFilter, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary),
+                            "{0}{1}{2}{3} -r {4} {5}{8} -t {6:c} -y \"{7}\"",
+                            input, codec, videoFilter, RateOptions(video, clipSizeLimit), videoFramerate, audioOptions, duration, temporary, outputSeek),
                             titleFile == null ? null : staging);
                         if (audio != 0 && clip.Loudness != null)
                             ClipLoudness.ValidateEncodedPeak(temporary, audioTracks, clip.Loudness.Ceiling, Cancellation);
@@ -377,8 +382,10 @@ namespace JVTWpf
                 : string.Format(CultureInfo.InvariantCulture, "-b:v {0}k -maxrate {0}k -bufsize {1}k", video, (long)video * 2);
         }
 
-        private static double ClipSeconds(VideoClip clip)
+        private double ClipSeconds(VideoClip clip)
         {
+            PreviewRange range;
+            if (PreviewRanges != null && PreviewRanges.TryGetValue(clip, out range)) return range.Length;
             return Math.Max(0, (clip.End - clip.Start).TotalSeconds) / (clip.Effects?.Speed ?? 1);
         }
 

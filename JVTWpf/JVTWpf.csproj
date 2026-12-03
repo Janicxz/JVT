@@ -144,6 +144,8 @@
     <Compile Include="PrivacyMaskWindow.cs" />
     <Compile Include="ClipTransform.cs" />
     <Compile Include="ClipTransformWindow.cs" />
+    <Compile Include="RenderedPreview.cs" />
+    <Compile Include="RenderedPreviewWindow.cs" />
     <Compile Include="EffectsWindow.xaml.cs"><DependentUpon>EffectsWindow.xaml</DependentUpon></Compile>
     <Compile Include="AnimationOptions.cs" />
     <Compile Include="AnimationWindow.xaml.cs"><DependentUpon>AnimationWindow.xaml</DependentUpon></Compile>
