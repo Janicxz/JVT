@@ -94,6 +94,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
+            TestBulkAttributes(sample);
             TestOutputNaming(dir, sample);
             TestBackgroundExportQueue(dir, sample);
             TestExportHistory(dir, sample);
@@ -341,6 +342,77 @@ internal static class WindowsFFmpegSmoke
     {
         return (ClipsManager)Activator.CreateInstance(typeof(ClipsManager),
             BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { clips, path }, null);
+    }
+
+    private static void TestBulkAttributes(string sample)
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var assembly = typeof(VideoClip).Assembly;
+        var historyType = assembly.GetType("JVTWpf.ClipEditHistory", true);
+        var queueType = assembly.GetType("JVTWpf.EditingQueue", true);
+        var partsType = assembly.GetType("JVTWpf.AttributeParts", true);
+        var history = Activator.CreateInstance(historyType, true);
+        var source = FastClip(sample, "source.mp4", 0, 2, false);
+        var first = FastClip(sample, "target one.mp4", 0, 2, false);
+        var second = FastClip(sample, "target two.mp4", 0, 2, false);
+        var effectsProperty = typeof(VideoClip).GetProperty("Effects", hidden);
+        var sourceEffects = Activator.CreateInstance(effectsProperty.PropertyType, true);
+        sourceEffects.GetType().GetProperty("Speed").SetValue(sourceEffects, 2d, null);
+        effectsProperty.SetValue(source, sourceEffects, null);
+        source.Volume = 82;
+        first.Volume = 55;
+        second.Volume = 72;
+        var clips = (ObservableCollection<VideoClip>)Activator.CreateInstance(queueType, hidden, null,
+            new object[] { history, new[] { source, first, second } }, null);
+        string folder = Path.Combine(Path.GetTempPath(), "JVT bulk attributes " + Guid.NewGuid().ToString("N"));
+        var manager = OpenPresetManager(clips, Path.Combine(folder, "export-presets.json"));
+        typeof(ClipsManager).GetProperty("EffectPresetsPath", hidden).SetValue(manager,
+            Path.Combine(folder, "effect-presets.json"), null);
+        manager.Show();
+        var grid = (DataGrid)manager.FindName("dataGridClips");
+        if (grid.SelectionMode != DataGridSelectionMode.Extended) throw new Exception("Queue does not support extended selection.");
+        var copy = typeof(ClipsManager).GetMethod("CopyAttributes", hidden);
+        grid.SelectedItem = source;
+        copy.Invoke(manager, null);
+        grid.SelectedItems.Clear();
+        grid.SelectedItems.Add(first);
+        grid.SelectedItems.Add(second);
+        var show = typeof(ClipsManager).GetMethod("ShowAttributes", hidden);
+        Exception error = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (sender, args) =>
+        {
+            var dialog = (Window)typeof(ClipsManager).GetField("attributesDialog", hidden).GetValue(manager);
+            if (dialog == null || !dialog.IsVisible) return;
+            timer.Stop();
+            try { CapturePresetWindow(dialog, "jvt-issue-47.png"); }
+            catch (Exception ex) { error = ex; }
+            finally { dialog.Close(); }
+        };
+        timer.Start();
+        try { show.Invoke(manager, null); }
+        finally { timer.Stop(); }
+        if (error != null) throw error;
+        var clipboard = typeof(ClipsManager).GetField("attributeClipboard", hidden).GetValue(manager);
+        var apply = typeof(ClipsManager).GetMethod("ApplyAttributesAsync", hidden);
+        var work = (Task)apply.Invoke(manager, new object[] { clipboard, new[] { first, second },
+            Enum.Parse(partsType, "Audio, Speed"), System.Threading.CancellationToken.None });
+        WaitForDispatcher(() => work.IsCompleted, "bulk attribute paste validation");
+        work.GetAwaiter().GetResult();
+        var firstFx = effectsProperty.GetValue(first, null);
+        var secondFx = effectsProperty.GetValue(second, null);
+        if (first.Volume != 82 || second.Volume != 82 || firstFx == null || secondFx == null ||
+            object.ReferenceEquals(firstFx, secondFx) || object.ReferenceEquals(firstFx, sourceEffects))
+            throw new Exception("Bulk paste did not apply independently cloned attributes.");
+        historyType.GetMethod("Undo", hidden).Invoke(history, null);
+        if (first.Volume != 55 || second.Volume != 72 || effectsProperty.GetValue(first, null) != null)
+            throw new Exception("One undo did not restore both clips.");
+        historyType.GetMethod("Redo", hidden).Invoke(history, null);
+        if (first.Volume != 82 || second.Volume != 82)
+            throw new Exception("One redo did not reapply both clips.");
+        manager.Close();
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        Console.WriteLine("Bulk attributes: extended selection, WPF attribute dialog, independent copies, undo and redo passed.");
     }
 
     private static void TestPresetUi(string dir, string sample)

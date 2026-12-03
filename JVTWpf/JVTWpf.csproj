@@ -147,6 +147,7 @@
     <Compile Include="VideoClip.cs" />
     <Compile Include="ClipRangeEditing.cs" />
     <Compile Include="ClipRangeWindow.cs" />
+    <Compile Include="ClipsManager.Attributes.cs" />
     <Compile Include="ClipsManager.xaml.cs">
       <DependentUpon>ClipsManager.xaml</DependentUpon>
     </Compile>
