@@ -3078,9 +3078,10 @@ internal static class WindowsFFmpegSmoke
             drop.Invoke(window, new object[] { new[] { alternate } });
             WaitForDispatcher(() => window.Title.EndsWith("second video.mp4"), "the second project source");
             drop.Invoke(window, new object[] { new[] { dropped } });
-            WaitForDispatcher(() => window.Title.EndsWith("dropped video.mp4") && player.IsPaused &&
-                Math.Abs((player.Position - markedRange.End).TotalSeconds) < 0.18,
-                "the first project source and its paused playhead to return");
+            if (!TryWaitForDispatcher(() => window.Title.EndsWith("dropped video.mp4") && player.IsPaused &&
+                Math.Abs(((player.ActualPosition ?? player.Position) - markedRange.End).TotalSeconds) < 0.18, 25000))
+                throw new Exception("Restored draft did not settle. Title: " + window.Title +
+                    ", paused: " + player.IsPaused + ", playhead: " + (player.ActualPosition ?? player.Position) + ", expected near: " + markedRange.End);
             var resumedDraft = (VideoClip)typeof(MainWindow).GetMethod("MarkedRangeForQuickExport", hidden).Invoke(window, null);
             if (resumedDraft == null || resumedDraft.Start != markedRange.Start || resumedDraft.End != markedRange.End || queue.Count != 0)
                 throw new Exception("Switching sources lost the earlier draft marks or changed the queue.");

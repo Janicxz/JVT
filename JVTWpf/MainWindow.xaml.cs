@@ -356,6 +356,7 @@ namespace JVTWpf
             string previousSource = mediaReadyToPlay ? currentClip?.filePath : null;
             videoClips = queue;
             sourceDrafts.Clear();
+            restoringProjectDraft = false;
             SetProjectSources((saved.ProjectSources ?? new List<string>()).Concat(saved.AllClips().Select(clip => clip.Source)));
             editHistory.Clear();
             sessionPreset = saved.Preset;
@@ -1118,8 +1119,16 @@ namespace JVTWpf
                 currentClip = restored;
                 UpdateInterface();
             }
-            if (!sourcePlayback.IsPaused) togglePlayerPause(true);
-            SeekClamped(position);
+            if (restoringProjectDraft)
+            {
+                restoringProjectDraft = false;
+                RestoreProjectDraftPlayback(currentClip, position);
+            }
+            else
+            {
+                if (!sourcePlayback.IsPaused) togglePlayerPause(true);
+                SeekClamped(position);
+            }
             return true;
         }
 

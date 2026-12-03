@@ -19,6 +19,8 @@ namespace JVTWpf
 
         private readonly ObservableCollection<ProjectSource> projectSources = new ObservableCollection<ProjectSource>();
         private bool updatingProjectPicker;
+        private bool restoringProjectDraft;
+
         private readonly Dictionary<string, Tuple<VideoClip, TimeSpan>> sourceDrafts =
             new Dictionary<string, Tuple<VideoClip, TimeSpan>>(StringComparer.OrdinalIgnoreCase);
 
@@ -38,7 +40,8 @@ namespace JVTWpf
                     sourceDrafts[previous] = Tuple.Create(currentClip.CopyForEditingOrExport(), sourcePlayback.ActualPosition);
             }
             Tuple<VideoClip, TimeSpan> draft;
-            if (sourceDrafts.TryGetValue(target, out draft))
+            restoringProjectDraft = sourceDrafts.TryGetValue(target, out draft);
+            if (restoringProjectDraft)
             {
                 restoredSelection = draft.Item1.CopyForEditingOrExport();
                 restoredPlayhead = draft.Item2;
@@ -46,6 +49,35 @@ namespace JVTWpf
             loadVideo(target);
         }
 
+
+        private async void RestoreProjectDraftPlayback(VideoClip draft, TimeSpan position)
+        {
+            int request = recordingRequest;
+            Func<bool> current = () => !closing && mediaReadyToPlay && sourcePlayback.IsOpen && request == recordingRequest &&
+                sourceScrub == null && ReferenceEquals(currentClip, draft);
+            try
+            {
+                // FFME schedules autoplay after MediaReady. Let that initial native command
+                // settle before requesting a paused position on the reopened source.
+                await System.Threading.Tasks.Task.Delay(250);
+                if (!current()) return;
+                await AwaitScrubCommand(sourcePlayback.PauseAsync(current),
+                    () => current() && sourcePlayback.IsPaused, "restore project draft pause");
+                if (!current()) return;
+                var target = HighlightSelection.Clamp(position, SourceTimelineDuration);
+                if (target == SourceTimelineDuration && sourcePlayback.FrameRate > 0)
+                    target = HighlightSelection.Clamp(target - TimeSpan.FromSeconds(1 / sourcePlayback.FrameRate), SourceTimelineDuration);
+                sourcePlayback.RequestSeek(target);
+                await WaitForScrubPositionAsync(target, current);
+                if (!current()) return;
+                if (!sourcePlayback.IsPaused)
+                    await AwaitScrubCommand(sourcePlayback.PauseAsync(current),
+                        () => current() && sourcePlayback.IsPaused, "keep project draft paused");
+                if (current()) buttonPauseToggle.Content = sourcePlayback.IsPaused ? UiText.Get("▶️ Resume") : UiText.Get("⏸ Pause");
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is OperationCanceledException)
+            { if (!closing) Console.WriteLine("Project draft restore interrupted: " + ex.Message); }
+        }
 
         private void RegisterProjectSource(string file)
         {
