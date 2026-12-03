@@ -1,7 +1,7 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend]
+    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend, feature/unified-workspace]
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -639,4 +639,31 @@ jobs:
           if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
           git commit -m "Capture the optional Windows Explorer setup"
           git push origin HEAD:refs/heads/preview/jvt-portable-package
+          git rev-parse HEAD
+
+
+  publish-unified-workspace-screenshots:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/unified-workspace'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: preview/jvt-unified-workspace
+      - uses: actions/download-artifact@v4
+        with:
+          name: preset-screenshots
+          path: screenshots
+      - name: Save actual Windows captures for the PR
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p docs/screenshots
+          cp screenshots/jvt-unified-source.png screenshots/jvt-unified-sequence.png docs/screenshots/
+          git add docs/screenshots/jvt-unified-source.png docs/screenshots/jvt-unified-sequence.png
+          if git diff --cached --quiet; then git rev-parse HEAD; exit 0; fi
+          git commit -m "Capture the single-window workspace on Windows"
+          git push origin HEAD:refs/heads/preview/jvt-unified-workspace
           git rev-parse HEAD

@@ -7,12 +7,45 @@
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
         Title="JVT WPF" Height="565" Width="900" Background="White" MinWidth="752" MinHeight="176">
-    <Grid>
-        <DockPanel x:Name="dockPanelPlayerContainer" LastChildFill="False" Margin="10,140,10,100">
-            <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="Gray" Margin="0,0,0,-23"/>
+    <Grid x:Name="workspace">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition x:Name="previewRow" Height="*"/>
+            <RowDefinition x:Name="queueDividerRow" Height="0"/><RowDefinition x:Name="queueRow" Height="0"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Menu Background="#F3F5F8">
+            <MenuItem Header="_File"><MenuItem x:Name="openRecordingMenu" Header="_Open recording…"/></MenuItem>
+            <MenuItem Header="_View">
+                <MenuItem Header="Workspace layout">
+                    <MenuItem x:Name="unifiedLayoutMenu" Header="_Unified workspace" IsCheckable="True"/>
+                    <MenuItem x:Name="separateLayoutMenu" Header="_Separate windows" IsCheckable="True"/>
+                </MenuItem>
+                <MenuItem x:Name="toggleInspectorMenu" Header="Show _inspector" IsCheckable="True"/>
+                <MenuItem x:Name="toggleQueueMenu" Header="Show clip _queue" IsCheckable="True"/>
+                <MenuItem x:Name="resetWorkspaceMenu" Header="_Reset panel sizes"/>
+            </MenuItem>
+        </Menu>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/><ColumnDefinition x:Name="inspectorDividerColumn" Width="0"/>
+                <ColumnDefinition x:Name="inspectorColumn" Width="0"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <StackPanel x:Name="previewTabs" Visibility="Collapsed" Orientation="Horizontal" Background="#F3F5F8">
+                <RadioButton x:Name="sourceTab" GroupName="WorkspacePreview" Content="Source preview" IsChecked="True" Margin="12,5,14,5"/>
+                <RadioButton x:Name="sequenceTab" GroupName="WorkspacePreview" Content="Sequence preview" Margin="0,5,14,5"/>
+                <TextBlock x:Name="workspaceStatus" VerticalAlignment="Center" Foreground="#475569" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <Grid x:Name="sourcePanel" Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="39"/><RowDefinition Height="52"/><RowDefinition Height="38"/>
+                    <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+        <DockPanel x:Name="dockPanelPlayerContainer" Grid.Row="3" LastChildFill="True" Margin="10,4,10,4" Background="#151C26">
+            <ffme:MediaElement x:Name="ffmePlayer" LoadedBehavior="Play" UnloadedBehavior="Manual" Background="#151C26" Stretch="Uniform"/>
         </DockPanel>
         <!-- Width="{Binding ElementName=dockPanelPlayerControls, Path=Width}" -->
-        <ScrollViewer x:Name="scrollViewerControls" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" >
+        <ScrollViewer x:Name="scrollViewerControls" Grid.Row="5" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto" >
             <DockPanel x:Name="dockPanelPlayerControls" LastChildFill="False" Margin="10,0,10,5" Height="63" VerticalAlignment="Bottom">
                 <local:UserControlSlider x:Name="playerTimeSliderCustom" Height="25" Maximum="100" DockPanel.Dock="Top" Margin="10,0" VerticalAlignment="Top" ></local:UserControlSlider>
                 <Button x:Name="buttonPauseToggle" Content="⏸ Pause" Height="35" Margin="0" VerticalAlignment="Top" DockPanel.Dock="Top" HorizontalAlignment="Center" FontSize="18"/>
@@ -35,7 +68,7 @@
                     ToolTip="Optional Windows Explorer Open with JVT command"/>
             <TextBlock x:Name="recordingStatus" Foreground="#475569" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <Border x:Name="highlightToolbar" Height="46" VerticalAlignment="Top" Margin="10,45,10,0"
+        <Border x:Name="highlightToolbar" Grid.Row="1" Height="46" VerticalAlignment="Top" Margin="10,3,10,0"
                 Background="#EEF2F7" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Padding="8,4">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,10,0">
@@ -55,7 +88,7 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Border x:Name="visualTimelinePanel" Height="106" VerticalAlignment="Bottom" Margin="10,0,10,72"
+        <Border x:Name="visualTimelinePanel" Grid.Row="4" Height="90" VerticalAlignment="Bottom" Margin="10,0,10,2"
                 Visibility="Collapsed" Background="#EEF2F7" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="5" Padding="7,5">
             <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -74,7 +107,7 @@
                 <local:TimelineSurface x:Name="timelineSurface" Grid.Row="1"/>
             </Grid>
         </Border>
-        <DockPanel Height="30" VerticalAlignment="Top" Margin="10,99,10,0" LastChildFill="True">
+        <DockPanel Grid.Row="2" Height="30" VerticalAlignment="Top" Margin="10,4,10,0" LastChildFill="True">
             <Button x:Name="openSessionButton" Content="Open session…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
             <Button x:Name="saveSessionButton" Content="Save session…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
             <Button x:Name="relinkSessionButton" Content="Relink missing…" DockPanel.Dock="Left" Padding="8,3" Margin="0,0,6,0"/>
@@ -84,5 +117,13 @@
             <TextBlock x:Name="sessionStatus" Text="Sessions save edits, not video." Foreground="#475569"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </DockPanel>
+            </Grid>
+            <ContentControl x:Name="sequenceHost" Grid.Row="1" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            <GridSplitter x:Name="inspectorSplitter" Grid.Column="1" Grid.RowSpan="2" Width="6" HorizontalAlignment="Stretch" Background="#CBD5E1" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"/>
+            <ContentControl x:Name="inspectorHost" Grid.Column="2" Grid.RowSpan="2" Background="#F3F5F8" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        </Grid>
+        <GridSplitter x:Name="queueSplitter" Grid.Row="2" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#CBD5E1" ResizeBehavior="PreviousAndNext" ResizeDirection="Rows"/>
+        <ContentControl x:Name="queueHost" Grid.Row="3" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        <ContentControl x:Name="exportHost" Grid.Row="4" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
     </Grid>
 </Window>

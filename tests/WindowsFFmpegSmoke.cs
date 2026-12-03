@@ -30,7 +30,8 @@ internal static class WindowsFFmpegSmoke
             Library.LoadFFmpeg();
             TestPortableSetup(sample);
 
-            var window = new MainWindow();
+            TestUnifiedWorkspace(sample, dir);
+            var window = LegacyMainWindow();
             var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
             var frame = new DispatcherFrame();
             bool ready = false;
@@ -1123,6 +1124,115 @@ internal static class WindowsFFmpegSmoke
         return task.GetAwaiter().GetResult();
     }
 
+    private static MainWindow LayoutWindow(string path)
+    {
+        return (MainWindow)Activator.CreateInstance(typeof(MainWindow),
+            BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { path }, null);
+    }
+
+    private static MainWindow LegacyMainWindow()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "jvt-layout-smoke-" + Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllLines(path, new[] { "JVT-workspace-1", "separate", "visible", "visible", "250", "155" });
+        try { return LayoutWindow(path); }
+        finally { File.Delete(path); }
+    }
+
+    private static void TestUnifiedWorkspace(string sample, string dir)
+    {
+        const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
+        var path = Path.Combine(Environment.CurrentDirectory, "unified-config", "workspace.txt");
+        var window = LayoutWindow(path);
+        typeof(MainWindow).GetProperty("InitialRecording", nonpublic).SetValue(window, sample, null);
+        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        var switchLayout = typeof(MainWindow).GetMethod("RequestWorkspaceLayout", nonpublic);
+        window.Width = Math.Min(1240, SystemParameters.WorkArea.Width);
+        window.Height = Math.Min(737, SystemParameters.WorkArea.Height);
+        window.Show();
+        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "unified source playback");
+        ClickHistoryButton(window, "buttonPauseToggle");
+        WaitForDispatcher(() => player.IsPaused, "unified source pause");
+        var parent = player.Parent;
+        var mgrField = typeof(MainWindow).GetField("managerWindow", nonpublic);
+        var manager = (ClipsManager)mgrField.GetValue(window);
+        var grid = (DataGrid)manager.FindName("dataGridClips");
+        if (manager.IsVisible || Window.GetWindow(grid) != window ||
+            !((MenuItem)window.FindName("unifiedLayoutMenu")).IsChecked)
+            throw new Exception("A fresh layout did not host the queue in its main window.");
+
+        var queue = (IList)typeof(MainWindow).GetField("videoClips", nonpublic).GetValue(window);
+        ClickHistoryButton(window, "buttonClipAdd");
+        ClickHistoryButton(window, "buttonClipAdd");
+        if (queue.Count != 2) throw new Exception("Unified Add clip did not use the shared queue.");
+        var first = (VideoClip)queue[0];
+        var second = (VideoClip)queue[1];
+        first.OutputName = "01 Opening clip.mp4";
+        second.OutputName = "02 Best moment.mp4";
+        grid.SelectedItem = second;
+        ClickHistoryButton(manager, "moveClipUpButton");
+        if (queue[0] != second) throw new Exception("Unified queue did not reorder.");
+        var inspector = (ContentControl)window.FindName("inspectorHost");
+        window.UpdateLayout();
+        if (Window.GetWindow((Button)manager.FindName("audioMixerButton")) != window || inspector.ActualWidth < 180)
+            throw new Exception("Clip tools are not in the docked inspector.");
+
+        CapturePresetWindow(window, "jvt-unified-source.png");
+        ClickHistoryButton(manager, "sequencePreviewButton");
+        var sequence = (Window)typeof(MainWindow).GetField("dockedSequence", nonpublic).GetValue(window);
+        var sequencePlayer = (Unosquare.FFME.MediaElement)sequence.FindName("sequencePlayer");
+        if (sequence.IsVisible || Window.GetWindow(sequencePlayer) != window || player.Parent != parent)
+            throw new Exception("Sequence preview launched a window or moved the native source control.");
+        ClickHistoryButton(sequence, "sequenceJump");
+        WaitForDispatcher(() => sequencePlayer.NaturalVideoWidth == 320 && !sequencePlayer.IsSeeking,
+            "docked sequence decoding and seeking");
+        CapturePresetWindow(window, "jvt-unified-sequence.png");
+        ((RadioButton)window.FindName("sourceTab")).IsChecked = true;
+        WaitForDispatcher(() => !sequencePlayer.IsOpen, "docked sequence cleanup");
+        if (player.Parent != parent || !player.IsOpen) throw new Exception("Changing preview destroyed the source.");
+
+        var preset = (ComboBox)manager.FindName("presetPicker");
+        preset.SelectedItem = "Discord Free";
+        if (!(bool)switchLayout.Invoke(window, new object[] { false, true }) || !manager.IsVisible ||
+            Window.GetWindow(grid) != manager || !object.ReferenceEquals(grid.SelectedItem, second))
+            throw new Exception("Legacy fallback did not preserve the queue and selection.");
+        if (!(bool)switchLayout.Invoke(window, new object[] { true, true }) || manager.IsVisible ||
+            !object.ReferenceEquals(manager, mgrField.GetValue(window)) || Window.GetWindow(grid) != window ||
+            !object.ReferenceEquals(grid.SelectedItem, second) || !((string)preset.SelectedItem).Equals("Discord Free") ||
+            player.Parent != parent || !player.IsOpen)
+            throw new Exception("Round-trip switch replaced the queue/preset/source.");
+        ClickHistoryButton(window, "undoEditButton");
+        if (queue[0] != first) throw new Exception("Layout switching lost undo history.");
+
+        var settings = (System.Windows.Controls.Primitives.ToggleButton)manager.FindName("exportSettingsToggle");
+        settings.IsChecked = true;
+        ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+        ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+        ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "600";
+        ((ComboBox)manager.FindName("comboBoxFileSizeMax")).Text = "0";
+        settings.IsChecked = false;
+        string output = Path.Combine(dir, "videos", first.OutputName);
+        if (File.Exists(output)) File.Delete(output);
+        string secondOutput = Path.Combine(dir, "videos", second.OutputName);
+        if (File.Exists(secondOutput)) File.Delete(secondOutput);
+        var quick = (Button)manager.FindName("quickExportButton");
+        ((RoutedCommand)quick.Command).Execute(null, quick);
+        var jobActive = typeof(ClipsManager).GetProperty("IsExporting", nonpublic);
+        if (!(bool)jobActive.GetValue(manager, null) ||
+            (bool)switchLayout.Invoke(window, new object[] { false, false }))
+            throw new Exception("Layout switch was not deferred during a real export.");
+        WaitForDispatcher(() => !(bool)jobActive.GetValue(manager, null) && File.Exists(output) && File.Exists(secondOutput),
+            "the unified export producing both clip files");
+        if (Window.GetWindow(grid) != window) throw new Exception("A blocked switch moved the queue.");
+        if (!(bool)switchLayout.Invoke(window, new object[] { false, true }))
+            throw new Exception("Switch did not become available after export.");
+
+        var restored = LayoutWindow(path);
+        if (!((MenuItem)restored.FindName("separateLayoutMenu")).IsChecked) throw new Exception("Fallback was not saved.");
+        restored.Close();
+        window.Close();
+        Console.WriteLine("Unified workspace verified: default dock, playback, queue, sequence, inspector, live fallback, active export safety, undo and persisted layout.");
+    }
+
     private static void TestSequencePreview(string dir, string sample)
     {
         string alternate = Path.Combine(Environment.CurrentDirectory, "sequence-alternate.mp4");
@@ -1512,7 +1622,7 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => list.Items.Count == 3 && ReadRecordingPath(list.Items[0]) == later);
             window.Close();
         }
-        var freshMain = new MainWindow();
+        var freshMain = LegacyMainWindow();
         if (!System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<KeyBinding>(freshMain.InputBindings),
             key => key.Key == Key.R && key.Modifiers == ModifierKeys.Control))
             throw new Exception("Ctrl+R is not bound to Load newest.");
@@ -1541,7 +1651,7 @@ internal static class WindowsFFmpegSmoke
             (bool)input.Invoke(null, new object[] { new Button() }))
             throw new Exception("Text/picker input is not protected from playback shortcuts.");
 
-        var unloaded = new MainWindow();
+        var unloaded = LegacyMainWindow();
         ((Button)unloaded.FindName("markHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!((TextBlock)unloaded.FindName("highlightStatus")).Text.Contains("Open a recording"))
             throw new Exception("An unloaded highlight did not show a useful message.");

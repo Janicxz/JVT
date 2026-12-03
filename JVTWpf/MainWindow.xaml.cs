@@ -32,7 +32,9 @@ namespace JVTWpf
         // Add encoder progress bar instead of freezing the UI while ffmpeg is busy.
         // Add support for adding custom audio tracks into the clips (based on audio merging feature)
         // Check if we're rendering same files with same settings again in clipmanager, skip unnecessary encoding jobs.
-        public MainWindow()
+        public MainWindow() : this(null) { }
+
+        internal MainWindow(string layoutSettingsPath)
         {
             InitializeComponent();
             InitializeVisualTimeline();
@@ -81,6 +83,7 @@ namespace JVTWpf
             };
             autoSaveSession.Unchecked += (sender, args) => recoveryTimer.Stop();
             RefreshRecoveryButton();
+            InitializeWorkspace(layoutSettingsPath);
         }
 
         internal string InitialRecording { get; set; }
@@ -296,6 +299,7 @@ namespace JVTWpf
             var queue = new EditingQueue(editHistory, saved.Clips.Select(clip => clip.ToClip()));
             if ((managerWindow != null && managerWindow.IsExporting) || (highlightManager != null && highlightManager.IsExporting))
                 throw new InvalidOperationException("Wait for the current export before opening another session.");
+            ShowSourcePreview();
             managerWindow?.Close();
             highlightManager?.Close();
             recordingRequest++;
@@ -321,6 +325,7 @@ namespace JVTWpf
                 if (visualTimelineToggle.IsChecked == true) ResetVisualTimeline();
                 if (ffmePlayer.IsOpen) ffmePlayer.Close();
             }
+            if (workspaceLayout.Unified) EnsureWorkspaceManager();
             ShowSessionSummary(currentSessionPath == null ? "Recovered session" : "Opened " + Path.GetFileName(path));
         }
 
@@ -380,6 +385,7 @@ namespace JVTWpf
 
         private void MainWindow_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
+            if (workspaceLayout.Unified) return;
             //Console.WriteLine("Scrolled: " + e.Delta);
             //Console.WriteLine("scrollbar: " + scrollViewerControls.ComputedHorizontalScrollBarVisibility);
             double newWidth = Math.Max((dockPanelPlayerControls.ActualWidth + e.Delta), 0);
@@ -436,6 +442,10 @@ namespace JVTWpf
                 e.Handled = true;
                 return;
             }
+            if (dockedSequence != null) return;
+            if (workspaceLayout.Unified && queueHost.IsKeyboardFocusWithin &&
+                (key == Key.Left || key == Key.Right || key == Key.Up || key == Key.Down || key == Key.Space ||
+                 key == Key.Home || key == Key.End || key == Key.Delete)) return;
             if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null) return;
 
             if ((key == Key.Left || key == Key.Right) && (modifiers == ModifierKeys.None ||
@@ -604,7 +614,7 @@ namespace JVTWpf
                 MultiTrackAudio = currentClip.MultiTrackAudio, inputFileCodec = currentClip.inputFileCodec,
                 thumbnail = currentStartThumbnail, CustomAudio = currentClip.CustomAudio, Crop = currentClip.Crop, Effects = currentClip.Effects, forceOverwrite = false };
             if (!ffmePlayer.IsPaused) togglePlayerPause(true);
-            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, sessionPreset) { Owner = this, Title = "Quick highlight export" };
+            var window = new ClipsManager(new ObservableCollection<VideoClip> { clip }, ExportPresets.DefaultPath, managerWindow != null ? managerWindow.SessionPreset() : sessionPreset) { Owner = this, Title = "Quick highlight export" };
             highlightManager = window;
             window.Closed += (sender, args) => highlightManager = null;
             window.Show();
@@ -628,6 +638,8 @@ namespace JVTWpf
                 return;
             }
             if (autoSaveSession.IsChecked == true) WriteRecovery();
+            ShowSourcePreview();
+            managerWindow?.Close();
             StopTimelineRequest();
             recoveryTimer.Stop();
             closing = true;
@@ -640,20 +652,41 @@ namespace JVTWpf
 
         private void ButtonEncode_Click(object sender, RoutedEventArgs e)
         {
+            if (workspaceLayout.Unified)
+            {
+                EnsureWorkspaceManager();
+                if (sender != null)
+                {
+                    if (!workspaceLayout.QueueVisible)
+                    {
+                        workspaceLayout.QueueVisible = true;
+                        ApplyWorkspaceGeometry();
+                        SaveWorkspaceLayout();
+                    }
+                    managerWindow?.dataGridClips.Focus();
+                }
+                return;
+            }
             if (managerWindow != null)
             {
                 managerWindow.Activate();
                 return;
             }
-            //if(managerWindow == null)
-            if(!ffmePlayer.IsPaused)
-                togglePlayerPause(true);
+            if (!ffmePlayer.IsPaused) togglePlayerPause(true);
+            CreateWorkspaceManager();
+            managerWindow.Show();
+        }
 
-            managerWindow = new ClipsManager(videoClips, ExportPresets.DefaultPath, sessionPreset) { QueueRecording = QueueRecordingAsync, PauseForMixer = () => ffmePlayer.Pause() };
+        private void CreateWorkspaceManager()
+        {
+            managerWindow = new ClipsManager(videoClips, ExportPresets.DefaultPath, sessionPreset)
+            {
+                QueueRecording = QueueRecordingAsync,
+                PauseForMixer = () => ffmePlayer.Pause()
+            };
             managerWindow.Closed += ManagerWindow_Closed;
             managerWindow.dataGridClips.SelectionChanged += DataGridClips_SelectionChanged;
             managerWindow.OnEncodingBegin += ManagerWindow_OnEncodingBegin;
-            managerWindow.Show();
         }
 
         private void ManagerWindow_OnEncodingBegin(object sender, EventArgs e)
@@ -673,7 +706,7 @@ namespace JVTWpf
             foreach (VideoClip selectedClip in e.AddedItems)
             {
                 // A reorder can briefly reselect its row without changing the source.
-                if (!ReferenceEquals(currentClip, selectedClip) && File.Exists(selectedClip.filePath))
+                if (dockedSequence == null && !ReferenceEquals(currentClip, selectedClip) && File.Exists(selectedClip.filePath))
                     SelectQueueClip(selectedClip);
             }
         }

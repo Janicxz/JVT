@@ -39,8 +39,7 @@ namespace JVTWpf
         private void ToggleVisualTimeline(bool show)
         {
             visualTimelinePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            dockPanelPlayerContainer.Margin = new Thickness(10, 140, 10, show ? 207 : 100);
-            MinHeight = show ? 430 : 176;
+            UpdateWorkspaceMinimums();
             if (show) ReadVisualTimelineSource();
             else ResetVisualTimeline();
         }

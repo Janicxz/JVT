@@ -13,6 +13,12 @@ JVT is a Windows desktop tool for turning longer recordings into short MP4 clips
 
 The arrow keys let you nudge the playhead, and **Space** pauses or resumes preview. Use software encoding if the NVIDIA option isn’t available.
 
+## Workspace layout
+
+JVT now opens in a single workspace. Switch between **Source preview** and **Sequence preview** above the player. Select a row in the **Clip queue** to inspect it, and use the sidebar for the audio mixer, crop, effects, and animation. The export footer keeps your preset, status, and **Quick export** visible; open **Settings…** for details.
+
+Drag the dividers to resize the queue and inspector. **View** can hide either panel or reset the sizes. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
+
 ## Undo and redo
 
 Use **Undo** or **Redo** in the player or Clip Manager, or press **Ctrl+Z** to undo and **Ctrl+Y** or **Ctrl+Shift+Z** to redo. Both windows share the same history. You can undo trims, clip settings, adding or removing clips, and clearing or reordering the queue. To reorder, drag a row or use **Move up** and **Move down**.
@@ -122,7 +128,7 @@ A size cap, audio edit, non-keyframe start, or incompatible streams can switch a
 
 ## Portable folder and Explorer
 
-Download **JVT-Windows-Portable.zip** from the Windows workflow artifacts or a release that includes it, then extract the entire folder somewhere writable. Keep the application files together. The included **JVT.portable** marker keeps preferences and recovery files in the local **settings** folder. Without that marker, existing installations continue to use Local AppData. Exports go to **videos** beside the executable, regardless of how JVT was started.
+Download **JVT-Windows-Portable.zip** from [Releases](https://github.com/Janicxz/JVT/releases/latest) or the Windows workflow artifacts, then extract the entire folder somewhere writable. Keep the application files together. The included **JVT.portable** marker keeps preferences and recovery files in the local **settings** folder. Without that marker, existing installations continue to use Local AppData. Exports go to **videos** beside the executable, regardless of how JVT was started.
 
 For optional per-user integration, open **Explorer…** in JVT and choose **Add / update**. On Windows 11 the video command may be under **Show more options**. It does not change the default player and requires no administrator access. Use **Remove** before deleting the folder, or **Add / update** after moving it. You can also launch a recording with \`JVTWpf.exe --open "C:\Recordings\match clip.mp4"\`.
 
