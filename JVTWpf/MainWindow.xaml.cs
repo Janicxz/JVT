@@ -988,7 +988,7 @@ namespace JVTWpf
             playerTimeSliderCustom.CurrentSlider.Value = currentPosition;
             playerTimeSliderCustom.CurrentSlider.ValueChanged += CurrentSlider_ValueChanged;
             DrawTimelineMarkers(TimeSpan.FromMilliseconds(currentPosition));
-            managerWindow?.UpdateStoryboardSource(currentClip?.filePath, e.Position);
+            managerWindow?.UpdateStoryboardSource(currentClip?.filePath, position);
         }
 
         private void CurrentSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
