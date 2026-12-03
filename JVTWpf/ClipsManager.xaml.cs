@@ -44,6 +44,10 @@ namespace JVTWpf
         private bool closed;
         internal Action ShowDockedSequence { get; set; }
         internal Func<bool> ShowDockedExports { get; set; }
+        internal Func<VideoClip> MarkedRangeProvider { get; set; }
+        private bool compactExportToolbar;
+        private readonly HashSet<VideoClip> quickScopeObserved = new HashSet<VideoClip>();
+
         internal bool CanChangeHost { get { return !loadingMixer && sequenceWindow == null && attributesDialog == null; } }
         private Window DialogOwner { get { return dockOwner ?? this; } }
         private bool HostVisible { get { return dockOwner == null ? IsLoaded && IsVisible : dockOwner.IsVisible; } }
@@ -136,8 +140,10 @@ namespace JVTWpf
             removeWorkspaceClip.Click += DataGridContextDelete_Click;
             dataGridClips.SelectionChanged += (sender, args) => removeWorkspaceClip.IsEnabled = dataGridClips.SelectedItem != null;
             removeWorkspaceClip.IsEnabled = false;
-            exportSettingsToggle.Checked += (sender, args) => exportOptions.Visibility = Visibility.Visible;
-            exportSettingsToggle.Unchecked += (sender, args) => exportOptions.Visibility = Visibility.Collapsed;
+            exportSettingsToggle.Checked += (sender, args) =>
+            { exportOptions.Visibility = Visibility.Visible; UpdateExportToolbar(); };
+            exportSettingsToggle.Unchecked += (sender, args) =>
+            { exportOptions.Visibility = Visibility.Collapsed; UpdateExportToolbar(); };
             GongSolutions.Wpf.DragDrop.DragDrop.SetDropHandler(dataGridClips, new QueueDropHandler(this));
             if (editHistory == null)
             {
@@ -221,7 +227,62 @@ namespace JVTWpf
             ShortcutMap.Changed += RefreshShortcutLabels;
             Closed += (sender, args) => ShortcutMap.Changed -= RefreshShortcutLabels;
             quickExportButton.Command = QuickExportCommand;
+            videoClips.CollectionChanged += QuickScopeCollectionChanged;
+            Closed += (s, e) =>
+            {
+                videoClips.CollectionChanged -= QuickScopeCollectionChanged;
+                foreach (var clip in quickScopeObserved) clip.PropertyChanged -= QuickScopeClipChanged;
+                quickScopeObserved.Clear();
+            };
+            QuickScopeCollectionChanged(null, null);
             RefreshShortcutLabels();
+        }
+
+        internal void SetCompactExportToolbar(bool compact)
+        {
+            compactExportToolbar = compact;
+            UpdateExportToolbar();
+            RefreshQuickScope();
+        }
+
+        private void UpdateExportToolbar()
+        {
+            var visibility = compactExportToolbar && exportSettingsToggle.IsChecked != true ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var button in new[] { savePresetButton, renderedPreviewButton, sequencePreviewButton, outputNamingButton, loudnessQueueButton })
+                button.Visibility = visibility;
+        }
+
+        private void QuickScopeCollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
+        {
+            var next = new HashSet<VideoClip>(videoClips);
+            foreach (var clip in quickScopeObserved.Where(clip => !next.Contains(clip)).ToArray())
+            { clip.PropertyChanged -= QuickScopeClipChanged; quickScopeObserved.Remove(clip); }
+            foreach (var clip in next.Where(clip => !quickScopeObserved.Contains(clip)))
+            { quickScopeObserved.Add(clip); clip.PropertyChanged += QuickScopeClipChanged; }
+            RefreshQuickScope();
+        }
+
+        private void QuickScopeClipChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(VideoClip.Encode) || args.PropertyName == nameof(VideoClip.Merge)) RefreshQuickScope();
+        }
+
+        internal void RefreshQuickScope()
+        {
+            if (dockOwner == null)
+            {
+                quickExportButton.Content = ShortcutMap.Current.PrimaryLabel(EditorCommand.QuickExport);
+                quickExportButton.ToolTip = ShortcutMap.Current.Label(EditorCommand.QuickExport);
+                return;
+            }
+            var key = ShortcutMap.Current.Describe(EditorCommand.QuickExport);
+            int enabled = videoClips.Count(clip => clip.Encode || clip.Merge);
+            bool marked = videoClips.Count == 0 && MarkedRangeProvider?.Invoke() != null;
+            quickExportButton.Content = videoClips.Count > 0 ? UiText.Format("Quick export queue ({0})", enabled) :
+                marked ? UiText.Get("Export marked range") : UiText.Get("Quick export");
+            quickExportButton.ToolTip = videoClips.Count > 0 && enabled == 0 ?
+                UiText.Get("Enable export or merge for a queued clip.") :
+                videoClips.Count == 0 && !marked ? UiText.Get("Mark a shorter range or add a clip before exporting.") : key;
         }
 
         internal void DockIn(Window owner, ContentControl queue, ContentControl footer, Panel tools)
@@ -287,6 +348,7 @@ namespace JVTWpf
             exportSettingsToggle.Visibility = workspaceQueueTitle.Visibility = removeWorkspaceClip.Visibility = Visibility.Collapsed;
             exportOptions.Visibility = Visibility.Visible;
             dockOwner = null;
+            SetCompactExportToolbar(false);
             dockQueue = dockExport = null;
             dockTools = null;
             ShowDockedSequence = null;
@@ -694,8 +756,7 @@ namespace JVTWpf
 
         private void RefreshShortcutLabels()
         {
-            quickExportButton.Content = ShortcutMap.Current.PrimaryLabel(EditorCommand.QuickExport);
-            quickExportButton.ToolTip = ShortcutMap.Current.Label(EditorCommand.QuickExport);
+            RefreshQuickScope();
             RefreshQueueActions();
         }
 
@@ -886,7 +947,14 @@ namespace JVTWpf
 
         internal void RequestQuickExport()
         {
-            StartExport(true);
+            if (dockOwner == null || videoClips.Count != 0)
+            {
+                StartExport(true);
+                return;
+            }
+            var marked = MarkedRangeProvider?.Invoke();
+            if (marked != null) StartExport(true, new[] { marked });
+            else presetStatus.Text = UiText.Get("Mark a shorter range or add a clip before exporting.");
         }
 
         private void ShowExportQueue()

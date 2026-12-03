@@ -484,7 +484,8 @@ namespace JVTWpf
                 case EditorCommand.QuickExport:
                     if (!repeat)
                     {
-                        ButtonEncode_Click(null, null);
+                        if (workspaceLayout.Unified) EnsureWorkspaceManager();
+                        else ButtonEncode_Click(null, null);
                         if (managerWindow != null) managerWindow.RequestQuickExport();
                     }
                     return true;
@@ -562,6 +563,7 @@ namespace JVTWpf
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
             DrawTimelineMarkers(sourcePlayback.Position);
+            managerWindow?.RefreshQuickScope();
             fastCheckDelay.Stop();
             if (verifiedKeys != null) fastCheckDelay.Start();
         }
@@ -756,6 +758,26 @@ namespace JVTWpf
             managerWindow.Show();
         }
 
+        internal VideoClip MarkedRangeForQuickExport()
+        {
+            if (!workspaceLayout.Unified || currentDestination != WorkspaceDestination.Editor ||
+                !mediaReadyToPlay || dockedSequence != null || currentClip == null || !File.Exists(currentClip.filePath))
+                return null;
+            var duration = SourceTimelineDuration;
+            var from = currentClip.Start;
+            var to = currentClip.End;
+            // Do not mistake the default 0-to-end handles for an explicit export selection.
+            if (from < TimeSpan.Zero || to > duration || to <= from || (from == TimeSpan.Zero && to == duration)) return null;
+            var clip = currentClip.CopyForEditingOrExport();
+            clip.Encode = true;
+            clip.Merge = false;
+            clip.Length = to - from;
+            clip.forceOverwrite = false;
+            clip.OutputName = string.Format(CultureInfo.InvariantCulture, "{0} - selection {1}-{2}ms.mp4",
+                Path.GetFileNameWithoutExtension(clip.filePath), (long)from.TotalMilliseconds, (long)to.TotalMilliseconds);
+            return clip;
+        }
+
         private void CreateWorkspaceManager()
         {
             managerWindow = new ClipsManager(videoClips, ExportPresets.DefaultPath, sessionPreset)
@@ -763,6 +785,7 @@ namespace JVTWpf
                 QueueRecording = QueueRecordingAsync,
                 PauseForMixer = () => sourcePlayback.PauseAsync(),
                 StoryboardSourceSeek = SeekStoryboardSource,
+                MarkedRangeProvider = MarkedRangeForQuickExport,
                 SourcePlayhead = clip => dockedSequence == null && mediaReadyToPlay && sourcePlayback.IsOpen &&
                     string.Equals(currentClip?.filePath, clip.filePath, StringComparison.OrdinalIgnoreCase)
                     ? sourcePlayback.ActualPosition : (TimeSpan?)null
@@ -1066,6 +1089,7 @@ namespace JVTWpf
             playerTimeSliderCustom.EndSlider.Value = currentClip.End.TotalMilliseconds;
             playerTimeSliderCustom.StartSlider.Value = currentClip.Start.TotalMilliseconds;
             DrawTimelineMarkers(sourcePlayback.Position);
+            managerWindow?.RefreshQuickScope();
         }
         // Reset clip UI and prepare clip info
         private void resetInterface()
@@ -1081,6 +1105,7 @@ namespace JVTWpf
             currentClip.Start = TimeSpan.Zero;
             currentClip.End = SourceTimelineDuration;
             currentClip.Length = SourceTimelineDuration;
+            managerWindow?.RefreshQuickScope();
 
             currentClip.inputFileCodec = originalSourceCodec;
             Console.WriteLine("has audio : " + originalSourceAudio);
