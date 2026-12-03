@@ -261,12 +261,28 @@ namespace JVTWpf
                         Process.Start(new ProcessStartInfo { FileName = item.Path, UseShellExecute = true });
                     return;
                 }
-                if (!await Task.Run(() => RecentRecordings.Ready(item.Path)))
-                { if (!closed) status.Text = UiText.Get("The file changed or is still being written."); return; }
-                if (!closed) await send(item.Path, queueOnly);
+                var ready = await Task.Run(() => RecentRecordings.Ready(item.Path)).ConfigureAwait(false);
+                var dispatch = Dispatcher.InvokeAsync(new Func<Task>(async () =>
+                {
+                    if (closed) return;
+                    if (!ready)
+                    {
+                        status.Text = UiText.Get("The file changed or is still being written.");
+                        return;
+                    }
+                    await send(item.Path, queueOnly);
+                }));
+                await dispatch.Task.Unwrap().ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is Win32Exception || ex is InvalidOperationException)
-            { if (!closed) status.Text = UiText.Get("The clip could not be opened or queued."); }
+            {
+                if (!Dispatcher.HasShutdownStarted)
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (!closed) status.Text = UiText.Get("The clip could not be opened or queued.");
+                    }).Task.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (Dispatcher.HasShutdownStarted) { }
         }
 
         private void Compare()
