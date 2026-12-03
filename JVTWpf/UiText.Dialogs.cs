@@ -228,6 +228,10 @@ namespace JVTWpf
             target["Export configuration"] = "Viennin asetukset";
             target["Preset settings…"] = "Esiasetuksen asetukset…";
             target["Dependencies and updates"] = "Riippuvuudet ja päivitykset";
+            target["Quick export queue ({0})"] = "Pikavienti jonosta ({0})";
+            target["Export marked range"] = "Vie merkitty alue";
+            target["Enable export or merge for a queued clip."] = "Valitse jonossa olevan leikkeen vienti tai yhdistäminen.";
+            target["Mark a shorter range or add a clip before exporting."] = "Merkitse lyhyempi alue tai lisää leike ennen vientiä.";
             target["Clip effects"] = "Leikkeen tehosteet";
             target["Clipboard is busy. Try again or copy from the path field."] = "Leikepöytä on varattu. Yritä uudelleen tai kopioi polku tekstikentästä.";
             target["Close"] = "Sulje";

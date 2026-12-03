@@ -2986,6 +2986,52 @@ internal static class WindowsFFmpegSmoke
             var snapshot = typeof(MainWindow).GetMethod("SnapshotSession", hidden).Invoke(window, null);
             var sources = (IList)snapshot.GetType().GetProperty("ProjectSources").GetValue(snapshot, null);
             if (!sources.Contains(alternate)) throw new Exception("Project sources were not retained in the session snapshot.");
+            Action requestExport = () => typeof(ClipsManager).GetMethod("RequestQuickExport", hidden).Invoke(manager, null);
+            var queueType = assembly.GetType("JVTWpf.ExportQueue", true);
+            var shared = queueType.GetProperty("Shared", stat).GetValue(null, null);
+            var jobs = (IList)queueType.GetField("Jobs", hidden).GetValue(shared);
+            int before = jobs.Count;
+            var queuedClip = (VideoClip)queue[0];
+            queuedClip.Encode = false;
+            requestExport();
+            if (jobs.Count != before) throw new Exception("A disabled queue unexpectedly fell back to the source.");
+            queue.Clear();
+            requestExport();
+            if (jobs.Count != before) throw new Exception("An unmarked full recording exported unexpectedly.");
+            WaitForDispatcher(() => player.IsPlaying && player.Position >= TimeSpan.FromSeconds(0.55), "the dropped clip to reach an in-range mark");
+            ClickHistoryButton(window, "buttonPauseToggle");
+            WaitForDispatcher(() => player.IsPaused, "pause before marked-range export");
+            ClickHistoryButton(window, "buttonClipEnd");
+            var markedRange = (VideoClip)typeof(MainWindow).GetMethod("MarkedRangeForQuickExport", hidden).Invoke(window, null);
+            if (markedRange == null || !object.Equals(quick.Content, "Export marked range"))
+                throw new Exception("The explicitly marked range is not exportable from Simple.");
+            ((ComboBox)manager.FindName("presetPicker")).SelectedItem = "Custom";
+            ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
+            ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
+            ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+            requestExport();
+            WaitForDispatcher(() => jobs.Count > before, "the marked-range export to be submitted");
+            var job = (ExportJob)jobs[jobs.Count - 1];
+            WaitForDispatcher(() => job.State == "Completed" || job.State == "Failed", "the marked-range export to finish");
+            string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", markedRange.OutputName);
+            if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
+                throw new Exception("The marked range did not render without altering the queue: " + job.Details);
+            var ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg", "encoder", "ffmpeg.exe");
+            RunFfmpeg(ffmpeg, "-i "" + output + "" -map 0:v:0 -f null NUL");
+            var ffprobe = Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(ffmpeg), "ffprobe"), ".exe");
+            using (var probe = Process.Start(new ProcessStartInfo { FileName = ffprobe, UseShellExecute = false,
+                RedirectStandardOutput = true, CreateNoWindow = true,
+                Arguments = "-v error -show_entries format=duration -of csv=p=0 "" + output + """ }))
+            {
+                string raw = probe.StandardOutput.ReadToEnd().Trim();
+                probe.WaitForExit();
+                double duration;
+                if (probe.ExitCode != 0 || !double.TryParse(raw, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out duration) ||
+                    Math.Abs(duration - (markedRange.End - markedRange.Start).TotalSeconds) > 0.11)
+                    throw new Exception("Quick export did not encode the marked duration: " + raw);
+            }
+            CapturePresetWindow(window, "jvt-issue-91-marked-range.png");
         }
         finally { CloseFixtureSource(window); }
         Console.WriteLine("Workspace modes verified: chooser dismissal, confirmed preference, Finnish UI, paused state and undo across mode switches, and multi-file drops.");
@@ -3358,9 +3404,7 @@ internal static class WindowsFFmpegSmoke
         if (File.Exists(pref)) File.Delete(pref);
         var window = LayoutWindow(path);
         mainType.GetProperty("InitialRecording", internals).SetValue(window, sample, null);
-        window.Show();
-        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
-        WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.1, "storyboard source playback");
+        var player = ShowFixtureSource(window, "storyboard source playback");
         ClickHistoryButton(window, "buttonPauseToggle");
         WaitForDispatcher(() => player.IsPaused, "paused storyboard source");
         ClickHistoryButton(window, "buttonEncode"); // Open the collapsed queue as a user would.

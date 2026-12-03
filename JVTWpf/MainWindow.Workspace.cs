@@ -368,6 +368,7 @@ namespace JVTWpf
                 ApplySourceChrome();
             }
             var simple = workspaceMode == WorkspaceMode.Simple && unified;
+            managerWindow?.SetCompactExportToolbar(unified);
             sourceDetailsToggle.Visibility = compact && !simple ? Visibility.Visible : Visibility.Collapsed;
             if (simple) sourceDetailsToggle.IsChecked = false;
             workspaceRenderedPreview.Visibility = simple ? Visibility.Collapsed : Visibility.Visible;

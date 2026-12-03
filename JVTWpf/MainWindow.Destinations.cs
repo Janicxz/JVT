@@ -74,6 +74,7 @@ namespace JVTWpf
             }
             var from = currentDestination;
             currentDestination = target;
+            managerWindow?.RefreshQuickScope();
             int request = ++navigationRevision;
             if (from == WorkspaceDestination.Editor)
             {

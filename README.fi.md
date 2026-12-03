@@ -6,6 +6,8 @@ JVT on Windows-sovellus pitkien tallenteiden leikkaamiseen ja lyhyiden klippien 
 
 Valitse ensimmäisellä käynnistyksellä **Yksinkertainen** nopeaan leikkaamiseen tai **Edistynyt**, jos haluat enemmän muokkaustyökaluja. Voit vaihtaa tilaa yläpalkista menettämättä muokkauksia tai toistokohtaa. Erillisten ikkunoiden asetus ei muutu tilaa vaihdettaessa. Pudota valmiit tallenteet editoriin: ensimmäinen tuettu tallenne avautuu ja muut lisätään lähteiksi, ei vientijonoon. Edistyneessä tilassa voit vaihtaa tallennetta projektin lähdevalitsimesta.
 
+Jos jono on tyhjä, merkitse tallenteesta lyhyempi alue ja valitse **Vie merkitty alue** (tai Ctrl+Enter). JVT vie alueen valitulla esiasetuksella lisäämättä leikettä jonoon. Kun jonossa on leikkeitä, pikavienti käyttää vientiin tai yhdistämiseen valittuja leikkeitä. Merkitsemätöntä tallennetta ei viedä automaattisesti.
+
 ## Aloita tästä
 
 1. Lataa Windows-paketti [Releases-sivulta](https://github.com/Janicxz/JVT/releases) ja pura se kansioon, johon voit kirjoittaa tiedostoja.
