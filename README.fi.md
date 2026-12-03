@@ -112,3 +112,7 @@ Valitse tallenteet viimeisimpien tallenteiden luettelosta ja avaa **Erävienti�
 Avaa **Automaatio → Seurantasäännöt…**. Valitse paikallinen lähdekansio, tiedostonimikaava ja toiminto: lisää koko tallenne leikejonoon, paketoi MP4:ksi ilman uudelleenkoodausta tai muunna esiasetuksella. Tee koeajo ennen säännön käyttöönottoa. Aloita seuranta erikseen. JVT käsittelee vain valmiita tallenteita, ohittaa vientikansiot eikä korvaa olemassa olevia tiedostoja.
 
 Voit keskeyttää uusien tallenteiden seurannan tai peruuttaa myös automaattiset viennit. Manuaalisia vientejä ei peruuteta. Seurantaloki estää toistot käynnistysten välillä, ja keskeytyneen viennin voi yrittää uudelleen erikseen.
+
+### Päivitysten tarkistus
+
+Valitse **Ohje → Tarkista päivitykset…**. Käynnistyksen automaattinen tarkistus on oletuksena pois päältä. JVT voi ladata ja tarkistaa siirrettävän ZIP-paketin erilliseen kansioon, mutta se ei pura, suorita tai asenna sitä. Sulje JVT ja pura paketti uuteen kansioon. Säilytä vanha kansio palautusta varten.

@@ -32,6 +32,7 @@ internal static class WindowsFFmpegSmoke
             Library.FFmpegDirectory = Path.Combine(dir, @"ffmpeg\playback");
             Library.LoadFFmpeg();
             TestPortableSetup(sample);
+            TestPortableUpdates();
             TestFFmpegSetupAssistant(dir);
             TestShortcutPreferences(sample);
 
@@ -3123,6 +3124,159 @@ internal static class WindowsFFmpegSmoke
         var evt = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(source), Environment.TickCount, key)
             { RoutedEvent = Keyboard.PreviewKeyDownEvent };
         source.RaiseEvent(evt);
+    }
+
+    private static void TestPortableUpdates()
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        const BindingFlags methods = BindingFlags.Static | BindingFlags.NonPublic;
+        const string installed = "1111111111111111111111111111111111111111";
+        const string newer = "2222222222222222222222222222222222222222";
+        var assembly = typeof(MainWindow).Assembly;
+        var updates = assembly.GetType("JVTWpf.PortableUpdates", true);
+        var parse = updates.GetMethod("Parse", methods);
+        var validate = updates.GetMethod("ValidateArchive", methods);
+        var stage = updates.GetMethod("StageFilesAsync", methods);
+
+        const string oldRelease = "{\"tag_name\":\"v1.3.0\",\"target_commitish\":\"" + installed + "\"}";
+        const string previews = ",{\"tag_name\":\"v2.0.0-rc.1\",\"prerelease\":true},{\"tag_name\":\"v9.0.0\",\"draft\":true}";
+        var old = parse.Invoke(null, new object[] { System.Text.Encoding.UTF8.GetBytes("[" + oldRelease + previews + "]"), installed });
+        var resultType = old.GetType();
+        var isNewer = resultType.GetProperty("Newer", fields);
+        if ((bool)isNewer.GetValue(old, null)) throw new Exception("Draft/prerelease was offered as a stable update.");
+        var zip = UpdateFixtureZip(assembly, newer, null);
+        byte[] sums = System.Text.Encoding.ASCII.GetBytes(UpdateDigest(zip).Substring(7) + "  JVT-Windows-Portable.zip\n");
+        string assets = UpdateFixtureAsset("JVT-Windows-Portable.zip", zip) + "," + UpdateFixtureAsset("SHA256SUMS.txt", sums);
+        string latest = "{\"tag_name\":\"v1.10.0\",\"target_commitish\":\"" + newer
+            + "\",\"body\":\"A new portable JVT release with editor improvements.\",\"assets\":[" + assets + "]}";
+        var info = parse.Invoke(null, new object[]
+        { System.Text.Encoding.UTF8.GetBytes("[" + oldRelease + previews + "," + latest + "]"), installed });
+        if (!(bool)isNewer.GetValue(info, null)) throw new Exception("A newer numeric version was not detected.");
+        object release = resultType.GetField("Latest", fields).GetValue(info);
+        validate.Invoke(null, new object[] { new MemoryStream(zip), newer });
+
+        foreach (string forbidden in new[] { "../JVTWpf.exe", "..\\escape.dll", "C:/bad", "licenses/CON.txt", "JVTWPF.EXE" })
+        {
+            try
+            {
+                validate.Invoke(null, new object[] { new MemoryStream(UpdateFixtureZip(assembly, newer, forbidden)), newer });
+                throw new Exception("Unsafe archive entry was accepted: " + forbidden);
+            }
+            catch (TargetInvocationException ex) { if (!(ex.InnerException is InvalidDataException)) throw; }
+        }
+        try
+        {
+            validate.Invoke(null, new object[] { new MemoryStream(UpdateFixtureZip(assembly, installed, null)), newer });
+            throw new Exception("A ZIP for a different build was accepted.");
+        }
+        catch (TargetInvocationException ex) { if (!(ex.InnerException is InvalidDataException)) throw; }
+
+        string root = Path.Combine(Path.GetTempPath(), "JVT-update-smoke-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var guard = Path.Combine(root, "unchanged-settings.txt");
+            File.WriteAllText(guard, "settings stay here");
+            Func<string, long, Stream, System.Threading.CancellationToken, Task> complete = (url, size, sink, token) =>
+            {
+                byte[] bytes = url.EndsWith(".txt", StringComparison.Ordinal) ? sums : zip;
+                return sink.WriteAsync(bytes, 0, bytes.Length, token);
+            };
+            Func<string, long, Stream, System.Threading.CancellationToken, Task> interrupted = (url, size, sink, token) =>
+            {
+                if (url.EndsWith(".txt", StringComparison.Ordinal)) return complete(url, size, sink, token);
+                sink.WriteByte(80);
+                throw new OperationCanceledException();
+            };
+            Func<string, long, Stream, System.Threading.CancellationToken, Task> wrongDigest = (url, size, sink, token) =>
+            {
+                if (url.EndsWith(".txt", StringComparison.Ordinal)) return complete(url, size, sink, token);
+                var other = (byte[])zip.Clone();
+                other[0] ^= 0x40;
+                return sink.WriteAsync(other, 0, other.Length, token);
+            };
+
+            try
+            {
+                InvokeStage(stage, release, root, interrupted);
+                throw new Exception("An interrupted update was staged.");
+            }
+            catch (OperationCanceledException) { }
+            try
+            {
+                InvokeStage(stage, release, root, wrongDigest);
+                throw new Exception("An invalid SHA-256 update was staged.");
+            }
+            catch (InvalidDataException) { }
+            if (Directory.GetFiles(root).Length != 1)
+                throw new Exception("Update failure left a partial file or changed existing settings.");
+            string staged = InvokeStage(stage, release, root, complete);
+            if (!System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(staged), zip) || File.ReadAllText(guard) != "settings stay here")
+                throw new Exception("Staging modified verified bytes or existing files.");
+            try
+            {
+                InvokeStage(stage, release, root, wrongDigest);
+                throw new Exception("Duplicate staging replaced an existing update.");
+            }
+            catch (IOException) { }
+        }
+        finally { Directory.Delete(root, true); }
+
+        var dialogType = assembly.GetType("JVTWpf.PortableUpdateWindow", true);
+        var window = (Window)Activator.CreateInstance(dialogType, fields, null, new object[] { new Func<bool>(() => false), info }, null);
+        window.Show();
+        try { CapturePresetWindow(window, "jvt-issue-64.png"); }
+        finally { window.Close(); }
+        Console.WriteLine("Portable update checks verified: stable versions, path validation, archive identity, checksums, interrupted cleanup and inert staging.");
+    }
+
+    private static string InvokeStage(MethodInfo method, object release, string root,
+        Func<string, long, Stream, System.Threading.CancellationToken, Task> download)
+    {
+        var task = (Task<string>)method.Invoke(null, new object[] { release, root, System.Threading.CancellationToken.None, download });
+        return task.GetAwaiter().GetResult();
+    }
+
+    private static string UpdateDigest(byte[] bytes)
+    {
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+            return "sha256:" + BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+    }
+
+    private static string UpdateFixtureAsset(string name, byte[] bytes)
+    {
+        return "{\"name\":\"" + name + "\",\"size\":" + bytes.Length + ",\"digest\":\"" + UpdateDigest(bytes)
+            + "\",\"browser_download_url\":\"https://github.com/Janicxz/JVT/releases/download/v1.10.0/" + name + "\"}";
+    }
+
+    private static byte[] UpdateFixtureZip(Assembly assembly, string commit, string extra)
+    {
+        // The workflow deliberately compiles the smoke executable without a Compression reference.
+        var dependency = System.Linq.Enumerable.Single(assembly.GetReferencedAssemblies(), name => name.Name == "System.IO.Compression");
+        var compression = Assembly.Load(dependency);
+        var archiveType = compression.GetType("System.IO.Compression.ZipArchive", true);
+        var mode = Enum.ToObject(compression.GetType("System.IO.Compression.ZipArchiveMode", true), 1);
+        using (var bytes = new MemoryStream())
+        {
+            using (var archive = (IDisposable)Activator.CreateInstance(archiveType, new object[] { bytes, mode, true }))
+            {
+                AddUpdateEntry(archiveType, archive, "JVTWpf.exe", "fixture executable payload, never launched");
+                AddUpdateEntry(archiveType, archive, "JVT.portable", "portable marker");
+                AddUpdateEntry(archiveType, archive, "JVT-BUILD.txt", commit);
+                if (extra != null) AddUpdateEntry(archiveType, archive, extra, "fixture");
+            }
+            return bytes.ToArray();
+        }
+    }
+
+    private static void AddUpdateEntry(Type archiveType, object archive, string name, string content)
+    {
+        var entry = archiveType.GetMethod("CreateEntry", new[] { typeof(string) }).Invoke(archive, new object[] { name });
+        using (var stream = (Stream)entry.GetType().GetMethod("Open").Invoke(entry, new object[0]))
+        {
+            var data = System.Text.Encoding.UTF8.GetBytes(content);
+            stream.Write(data, 0, data.Length);
+        }
     }
 
     private static MainWindow LayoutWindow(string path)

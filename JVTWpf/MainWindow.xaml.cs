@@ -89,6 +89,7 @@ namespace JVTWpf
             ShortcutMap.Changed += RefreshShortcutLabels;
             Closed += (sender, args) => ShortcutMap.Changed -= RefreshShortcutLabels;
             RefreshShortcutLabels();
+            InitializeUpdateChecks();
         }
 
         internal string InitialRecording { get; set; }
@@ -313,6 +314,7 @@ namespace JVTWpf
         internal void SaveSessionTo(string path)
         {
             SnapshotSession().Save(path);
+            updateChangesUnsaved = false;
             currentSessionPath = path;
             sessionStatus.Text = UiText.Format("Saved {0}", Path.GetFileName(path));
         }
@@ -363,6 +365,7 @@ namespace JVTWpf
                 if (ffmePlayer.IsOpen) ffmePlayer.Close();
             }
             if (workspaceLayout.Unified) EnsureWorkspaceManager();
+            updateChangesUnsaved = currentSessionPath == null;
             ShowSessionSummary(currentSessionPath == null ? UiText.Get("Recovered session") : UiText.Format("Opened {0}", Path.GetFileName(path)));
         }
 
