@@ -4,6 +4,7 @@
         xmlns:local="clr-namespace:JVTWpf"
         xmlns:dd="urn:gong-wpf-dragdrop"
         Title="{local:UiTextExtension 'Sequence preview'}" Width="980" Height="625" MinWidth="780" MinHeight="480"
+        Icon="pack://application:,,,/JVTWpf;component/Assets/JVT.ico"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource UiCanvas}"
         Foreground="{DynamicResource UiText}">
     <Grid Margin="14">

@@ -6,6 +6,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
+        Icon="pack://application:,,,/JVTWpf;component/Assets/JVT.ico"
         Title="{local:UiTextExtension 'Clip Manager'}" Height="510" Width="880" MinWidth="740" MinHeight="395"
         Foreground="{DynamicResource UiText}" Background="{DynamicResource UiCanvas}">
     <Window.Resources>
