@@ -168,16 +168,22 @@ jobs:
           if (!(Test-Path (Join-Path $portable 'JVT.portable')) -or !(Test-Path (Join-Path $portable 'THIRD-PARTY-NOTICES.md'))) {
             throw 'Portable package is missing its marker or notices.'
           }
-          New-Item -ItemType Directory -Force (Join-Path $portable 'ffmpeg/playback-flyleaf-x64') | Out-Null
-          ./tests/WindowsPlaybackSetupSmoke.ps1 -Portable $portable
+          $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
+          Copy-Item $sample $spaced
+          # Let the first-run restart write settings in its own clean extraction.
+          # Reuse the two verified dependency payloads, not its settings, for normal startup checks.
+          $setupPortable = Join-Path $env:RUNNER_TEMP 'JVT Setup Restart Smoke'
+          Expand-Archive -Path JVT-Windows-Portable.zip -DestinationPath $setupPortable -Force
+          ./tests/WindowsPlaybackSetupSmoke.ps1 -Portable $setupPortable -Sample $spaced
+          foreach ($folder in @('playback-flyleaf-x64', 'encoder')) {
+            Copy-Item -Path (Join-Path $setupPortable "ffmpeg/$folder/*") -Destination (Join-Path $portable "ffmpeg/$folder") -Force
+          }
           Remove-Item (Join-Path $portable 'ffmpeg/encoder/ffprobe.exe')
           $missingProbe = Invoke-JvtDependencyCheck $portableApp 'reject a missing ffprobe.exe'
           if ($missingProbe -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }
           Copy-Item (Join-Path $encode 'ffprobe.exe') (Join-Path $portable 'ffmpeg/encoder')
           $startup = Invoke-JvtDependencyCheck $portableApp 'start the extracted portable runtime'
           if ($startup -ne 0) { throw "Extracted portable dependency check failed: $startup" }
-          $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
-          Copy-Item $sample $spaced
           Write-Host 'Launching extracted app with normal playback settings on a spaced media path'
           Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
           $launchTimer = [System.Diagnostics.Stopwatch]::StartNew()

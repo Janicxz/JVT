@@ -261,6 +261,12 @@ namespace JVTWpf
             target["Existing watched recording folder"] = "Aiemmin seurattu tallennuskansio";
             target["Skip optional setup"] = "Ohita valinnaiset vaiheet";
             target["Apply setup"] = "Ota asetukset käyttöön";
+            target["Playback libraries installed. Finish setup and JVT will restart to load them."] = "Toistokirjastot asennettiin. Viimeistele käyttöönotto, niin JVT käynnistyy uudelleen ja lataa ne.";
+            target["Apply and restart"] = "Ota käyttöön ja käynnistä uudelleen";
+            target["Skip optional setup and restart"] = "Ohita valinnaiset vaiheet ja käynnistä uudelleen";
+            target["Previous playback files were kept in {0}."] = "Aiemmat toistotiedostot säilytettiin kansiossa {0}.";
+            target["Setup was saved, but JVT could not restart. Close this message and reopen JVTWpf.exe from the same folder."] = "Asetukset tallennettiin, mutta JVT ei käynnistynyt uudelleen. Sulje tämä viesti ja avaa JVTWpf.exe samasta kansiosta.";
+            target["Then open your recording again."] = "Avaa sitten tallenne uudelleen.";
             target["No recording folders selected."] = "Tallennuskansioita ei ole valittu.";
             target["Manually selected folder"] = "Itse valittu kansio";
             target["Choose a local drive to search."] = "Valitse paikallinen levy hakua varten.";

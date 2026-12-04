@@ -21,6 +21,7 @@ namespace JVTWpf
         private readonly StackPanel reviewList = new StackPanel();
         private readonly TextBlock searchStatus = Note("");
         private readonly TextBlock reviewStatus = Note("");
+        private readonly TextBlock restartStatus = Note("Playback libraries installed. Finish setup and JVT will restart to load them.");
         private readonly CheckBox recent = new CheckBox();
         private readonly CheckBox library = new CheckBox();
         private readonly CheckBox watch = new CheckBox();
@@ -33,11 +34,12 @@ namespace JVTWpf
         private int highestVisited;
         private int page;
         internal bool Applied { get; private set; }
+        internal bool RestartAfterSetup { get; private set; }
 
-        internal RecordingSetupWizard(string startupError = null) : this(FFmpegRuntime.InstallationRoot,
-            RecordingSetupPreferences.DefaultPath, RecordingFolders.DefaultPath, MediaLibrary.DefaultPath, startupError) { }
+        internal RecordingSetupWizard(string startupError = null, bool restartAfterPlaybackSetup = false) : this(FFmpegRuntime.InstallationRoot,
+            RecordingSetupPreferences.DefaultPath, RecordingFolders.DefaultPath, MediaLibrary.DefaultPath, startupError, restartAfterPlaybackSetup) { }
 
-        internal RecordingSetupWizard(string runtime, string preference, string recentPath, string libraryPath, string startupError)
+        internal RecordingSetupWizard(string runtime, string preference, string recentPath, string libraryPath, string startupError, bool restartAfterPlaybackSetup = false)
         {
             preferenceFile = preference;
             recentFile = recentPath;
@@ -56,6 +58,12 @@ namespace JVTWpf
             var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 7, 0, 0) };
             DockPanel.SetDock(footer, Dock.Bottom);
             root.Children.Add(footer);
+            restartStatus.Visibility = Visibility.Collapsed;
+            restartStatus.FontWeight = FontWeights.SemiBold;
+            restartStatus.SetResourceReference(TextBlock.ForegroundProperty, "UiText");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(restartStatus, "recordingSetupRestartNotice");
+            DockPanel.SetDock(restartStatus, Dock.Bottom);
+            root.Children.Add(restartStatus);
             footer.Children.Add(Button("Cancel", Close, "cancelRecordingSetup"));
             back = Button("Back", () => OpenStep(page - 1), "backRecordingSetup");
             next = Button("Next", () => { if (page == 3) Finish(false); else OpenStep(page + 1); }, "nextRecordingSetup");
@@ -65,7 +73,7 @@ namespace JVTWpf
             footer.Children.Add(next);
             root.Children.Add(steps);
 
-            repair = new FFmpegSetupWindow(runtime, startupError, true);
+            repair = new FFmpegSetupWindow(runtime, startupError, true, restartAfterPlaybackSetup);
             repair.DependenciesChecked += ready => { dependenciesReady = ready; if (!ready) highestVisited = 0; UpdateButtons(); };
             var dependencyPanel = new DockPanel();
             if (!string.IsNullOrWhiteSpace(startupError))
@@ -214,7 +222,10 @@ namespace JVTWpf
             }
             back.IsEnabled = page > 0 && scanning == null;
             next.IsEnabled = dependenciesReady && scanning == null;
-            next.Content = UiText.Get(page == 3 ? "Apply setup" : "Next");
+            bool willRestart = repair.PlaybackInstalledForRestart;
+            restartStatus.Visibility = willRestart ? Visibility.Visible : Visibility.Collapsed;
+            next.Content = UiText.Get(page == 3 ? (willRestart ? "Apply and restart" : "Apply setup") : "Next");
+            skip.Content = UiText.Get(willRestart ? "Skip optional setup and restart" : "Skip optional setup");
             skip.IsEnabled = dependenciesReady && scanning == null;
             search.IsEnabled = scanning == null;
             cancelSearch.IsEnabled = scanning != null;
@@ -320,6 +331,7 @@ namespace JVTWpf
                 writes.Add(new KeyValuePair<string, Action<string>>(preferenceFile, preferences.Save));
                 RecordingSetupPreferences.Commit(writes);
                 Applied = true;
+                RestartAfterSetup = repair.PlaybackInstalledForRestart;
                 DialogResult = true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Runtime.Serialization.SerializationException)

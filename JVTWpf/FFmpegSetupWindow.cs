@@ -25,7 +25,9 @@ namespace JVTWpf
         private bool encoderNeeded, playbackNeeded;
         private CancellationTokenSource checks;
         private bool closing;
-        private readonly bool embedded;
+        private readonly bool embedded, restartAfterPlaybackSetup;
+        private bool playbackInstalledForRestart, latestInstallInterrupted;
+        internal bool PlaybackInstalledForRestart { get { return playbackInstalledForRestart && !latestInstallInterrupted; } }
         internal event Action<bool> DependenciesChecked = delegate { };
 
         internal FrameworkElement TakeContentForWizard()
@@ -38,10 +40,11 @@ namespace JVTWpf
 
         internal FFmpegSetupWindow(string runtimeRoot, string startupError = null) : this(runtimeRoot, startupError, false) { }
 
-        internal FFmpegSetupWindow(string runtimeRoot, string startupError, bool embedded)
+        internal FFmpegSetupWindow(string runtimeRoot, string startupError, bool embedded, bool restartAfterPlaybackSetup = false)
         {
             this.runtimeRoot = runtimeRoot;
             this.embedded = embedded;
+            this.restartAfterPlaybackSetup = restartAfterPlaybackSetup;
             Title = UiText.Get("FFmpeg setup");
             Width = 720;
             SizeToContent = SizeToContent.Height;
@@ -180,14 +183,27 @@ namespace JVTWpf
                 });
                 string backup = playback ? await FlyleafDependencyInstaller.InstallAsync(runtimeRoot, changes, own.Token) :
                     await FfmpegDependencyInstaller.InstallAsync(runtimeRoot, changes, own.Token);
-                message = playback ? (backup == null ? UiText.Get("Playback libraries are ready. Restart JVT to load them.") :
+                // The verified installer can return after activation even if cancellation was
+                // requested just before it completed. Only a non-cancelled success may restart.
+                latestInstallInterrupted = own.IsCancellationRequested;
+                if (playback && restartAfterPlaybackSetup && !latestInstallInterrupted)
+                {
+                    playbackInstalledForRestart = true;
+                    message = backup == null ? "" : UiText.Format("Previous playback files were kept in {0}.", backup);
+                }
+                else message = playback ? (backup == null ? UiText.Get("Playback libraries are ready. Restart JVT to load them.") :
                     UiText.Format("Playback libraries installed. Restart JVT. Previous files kept in {0}", backup)) :
                     (backup == null ? UiText.Get("Standalone encoder tools are ready. Playback setup is separate.") :
                     UiText.Format("Encoder tools installed. Previous files kept in {0}", backup));
             }
-            catch (OperationCanceledException) { message = UiText.Get(playback ? "Playback setup cancelled. Existing files were kept." : "Encoder setup cancelled. Existing files were kept."); }
+            catch (OperationCanceledException)
+            {
+                latestInstallInterrupted = true;
+                message = UiText.Get(playback ? "Playback setup cancelled. Existing files were kept." : "Encoder setup cancelled. Existing files were kept.");
+            }
             catch (Exception ex) when (FfmpegDependencyInstaller.IsInstallError(ex))
             {
+                latestInstallInterrupted = true;
                 message = UiText.Get(playback ? "Automatic playback setup failed. Retry or use manual setup." : "Automatic encoder setup failed. Retry or use manual setup.") + Environment.NewLine + ex.Message;
                 Console.Error.WriteLine(message);
             }
