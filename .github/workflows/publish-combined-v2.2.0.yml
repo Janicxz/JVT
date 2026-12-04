@@ -415,7 +415,7 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]
-          test "$GITHUB_REF" = "refs/heads/release/verified-v$VERSION"
+          test "$GITHUB_REF" = "refs/heads/release/retry-v$VERSION"
           # Both artifacts are generated and validated by the required jobs
           # of this workflow. The exact master commit is checked below.
           cp portable/JVT-Windows-Portable.zip JVT-Windows-Portable.zip
