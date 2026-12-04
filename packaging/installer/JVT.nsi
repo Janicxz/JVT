@@ -40,6 +40,7 @@ ${UnStrStr}
 !include "payload.nsh"
 
 Var TargetPath
+Var JvtStage
 Var ValidationError
 Var WasUpgrade
 Var FolderOwner
@@ -81,7 +82,38 @@ Var SetupMutex
 !macroend
 
 !macro JvtCommonFunctions PREFIX
+; Trace only when the GitHub Actions smoke harness explicitly opts in. Keep
+; the filename fixed under the runner's temp directory, never a caller path.
+Function ${PREFIX}JvtTraceFailure
+  ReadEnvStr $0 "GITHUB_ACTIONS"
+  StrCmp $0 "true" 0 done_trace
+  ReadEnvStr $0 "JVT_INSTALLER_SMOKE_TRACE"
+  StrCmp $0 "1" 0 done_trace
+  ReadEnvStr $0 "RUNNER_TEMP"
+  StrCpy $1 $0 2 1
+  StrCmp $1 ":\" 0 done_trace
+  StrCpy $1 "$0\jvt-nsis-lifecycle.log"
+  Push $ValidationError
+  Push $TargetPath
+  Push $1
+  StrCpy $TargetPath $1
+  Call ${PREFIX}JvtCheckLinks
+  Pop $1
+  StrCpy $2 $ValidationError
+  Pop $TargetPath
+  Pop $ValidationError
+  StrCmp $2 "" 0 done_trace
+  ClearErrors
+  FileOpen $0 "$1" a
+  IfErrors done_trace
+  FileWrite $0 "$ValidationError$\r$\n"
+  FileWrite $0 "Stage: $JvtStage; target: $INSTDIR$\r$\n"
+  FileClose $0
+  done_trace:
+FunctionEnd
+
 Function ${PREFIX}JvtFail
+  Call ${PREFIX}JvtTraceFailure
   DetailPrint "$ValidationError"
   MessageBox MB_OK|MB_ICONSTOP "$ValidationError" /SD IDOK
   SetErrorLevel 2
@@ -116,7 +148,15 @@ Function ${PREFIX}JvtCheckLinks
     ${EndIf}
     StrLen $1 $0
     IntCmp $1 3 done done +1
-    GetFullPathName $1 "$0\.."
+    ; NSIS's built-in GetFullPathName rejects a nonexistent leaf. Use the
+    ; lexical Win32 call so a missing parent does not stop the ancestor walk.
+    StrCpy $2 "$0\.."
+    System::Call 'kernel32::GetFullPathNameW(w r2, i ${NSIS_MAX_STRLEN}, w .r1, p 0) i .r3'
+    ${If} $3 == 0
+    ${OrIf} $3 >= ${NSIS_MAX_STRLEN}
+      StrCpy $ValidationError "Setup could not resolve an ancestor of $0."
+      Return
+    ${EndIf}
     StrCmp $1 $0 done
     StrCpy $0 $1
     Goto check
@@ -133,7 +173,14 @@ Function ${PREFIX}JvtValidateTarget
   ${AndIf} $1 != 3
     Goto unsafe
   ${EndIf}
-  GetFullPathName $INSTDIR "$INSTDIR"
+  ; The setup destination need not already exist. Win32 normalizes the
+  ; path lexically; existence and reparse points are checked below.
+  System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR", i ${NSIS_MAX_STRLEN}, w .r1, p 0) i .r2'
+  ${If} $2 == 0
+  ${OrIf} $2 >= ${NSIS_MAX_STRLEN}
+    Goto unsafe
+  ${EndIf}
+  StrCpy $INSTDIR $1
   StrLen $1 $INSTDIR
   IntCmp $1 3 unsafe unsafe +1
   IntOp $1 $1 + ${JVT_MAX_PAYLOAD_PATH}
@@ -269,10 +316,12 @@ FunctionEnd
 
 Section "JVT (required)" CoreSection
   SectionIn RO
+  StrCpy $JvtStage "Validate install folder"
   Call JvtCheckChosenDirectory
   ${If} $ValidationError != ""
     Call JvtFail
   ${EndIf}
+  StrCpy $JvtStage "Check running instances"
   Call JvtRequireClosed
   StrCpy $FolderOwner 0
   ${If} $WasUpgrade == 1
@@ -283,12 +332,14 @@ Section "JVT (required)" CoreSection
       StrCpy $FolderOwner 1
     ${EndIf}
   ${EndIf}
+  StrCpy $JvtStage "Check install payload"
   !insertmacro JvtInspectPayload ""
   StrCpy $TargetPath "$INSTDIR\JVT.install"
   Call JvtProbeFile
   StrCpy $TargetPath "$INSTDIR\Uninstall.exe"
   Call JvtProbeFile
 
+  StrCpy $JvtStage "Install files and registry entries"
   ClearErrors
   !insertmacro JvtInstallPayload
   ClearErrors
@@ -393,6 +444,7 @@ Section -Finish
 SectionEnd
 
 Function .onInit
+  StrCpy $JvtStage "Check native processor architecture"
   SetShellVarContext current
   SetRegView 64
   ; The setup bootstrap is x86, but its actual application payload is AMD64.
@@ -406,6 +458,7 @@ Function .onInit
     StrCpy $ValidationError "This JVT package requires x64 Windows."
     Call JvtFail
   ${EndIf}
+  StrCpy $JvtStage "Lock install operation"
   Call JvtSingleOperation
   ReadRegDWORD $0 HKCU "${JVT_KEY}" "DesktopShortcut"
   ${If} $0 == 1
@@ -416,7 +469,9 @@ FunctionEnd
 Function un.onInit
   SetShellVarContext current
   SetRegView 64
+  StrCpy $JvtStage "Lock uninstall operation"
   Call un.JvtSingleOperation
+  StrCpy $JvtStage "Validate uninstall folder"
   Call un.JvtValidateTarget
   ${If} $ValidationError != ""
     Call un.JvtFail
@@ -434,13 +489,16 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
+  StrCpy $JvtStage "Check running instances"
   Call un.JvtRequireClosed
+  StrCpy $JvtStage "Check uninstall payload"
   !insertmacro JvtInspectPayload "un."
   StrCpy $TargetPath "$INSTDIR\JVT.install"
   Call un.JvtProbeFile
   StrCpy $TargetPath "$INSTDIR\Uninstall.exe"
   Call un.JvtProbeFile
 
+  StrCpy $JvtStage "Remove files and registry entries"
   SetOutPath "$TEMP"
   !insertmacro JvtUninstallPayload
 

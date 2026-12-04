@@ -35,6 +35,9 @@ $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'JVT
 $keyName = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\Janicxz.JVT'
 $reg = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryView]::Registry64)
 $app = $null
+$nsisTrace = Join-Path $env:RUNNER_TEMP 'jvt-nsis-lifecycle.log'
+$script:installerFailure = ''
+$oldTrace = $env:JVT_INSTALLER_SMOKE_TRACE
 $sentinels = [ordered]@{}
 $createdUserDirs = [System.Collections.Generic.List[string]]::new()
 
@@ -42,17 +45,40 @@ function Assert-Equal($actual, $expected, [string]$context) {
     if ($actual -cne $expected) { throw "$context - expected '$expected', got '$actual'." }
 }
 
+function Read-InstallerTrace([string]$Label) {
+    $script:installerFailure = ''
+    if (Test-Path -LiteralPath $nsisTrace -PathType Leaf) {
+        $script:installerFailure = Get-Content -LiteralPath $nsisTrace -Raw
+        if ($script:installerFailure) {
+            foreach ($line in ($script:installerFailure.TrimEnd() -split '\r?\n')) {
+                Write-Host "NSIS trace ($Label): $line"
+            }
+        }
+    }
+}
+
 function Invoke-CheckedProcess([string]$File, [string]$Arguments, [string]$Label, [int]$Seconds = 55) {
+    $script:installerFailure = ''
+    Remove-Item -LiteralPath $nsisTrace -Force -ErrorAction SilentlyContinue
     $proc = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru -WorkingDirectory $scratch
     try {
         if (!$proc.WaitForExit($Seconds * 1000)) {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Read-InstallerTrace $Label
             throw "$Label timed out."
         }
         $proc.Refresh()
         Write-Host "$Label exited $($proc.ExitCode)."
+        if ($proc.ExitCode -ne 0) { Read-InstallerTrace $Label }
         return $proc.ExitCode
     } finally { $proc.Dispose() }
+}
+
+function Assert-InstallerRefuses([string]$Arguments, [string]$Label, [string]$Reason, [int]$Seconds = 55) {
+    Assert-Equal (Invoke-CheckedProcess $installerPath $Arguments $Label $Seconds) 2 $Label
+    if ($script:installerFailure -notmatch [regex]::Escape($Reason)) {
+        throw "$Label must fail for this reason: $Reason. Actual trace: $script:installerFailure"
+    }
 }
 
 function Assert-AppRegistration([string]$Root, [string]$ExpectedVersion, [bool]$ExpectDesktop) {
@@ -152,6 +178,7 @@ function Wait-Uninstalled([string]$Root) {
             !(Test-Path -LiteralPath $startLink) -and !(Test-Path -LiteralPath $desktopLink)) { return }
         Start-Sleep -Milliseconds 200
     } while ($timer.Elapsed.TotalSeconds -lt 25)
+    Read-InstallerTrace 'Uninstall completion'
     throw 'The uninstaller did not remove the application and its integrations.'
 }
 
@@ -175,6 +202,8 @@ function Assert-Preserved {
 }
 
 try {
+    if ($env:GITHUB_ACTIONS -cne 'true') { throw 'The lifecycle smoke test requires an isolated GitHub Actions Windows runner.' }
+    $env:JVT_INSTALLER_SMOKE_TRACE = '1'
     $existing = $reg.OpenSubKey($keyName)
     if ($existing) {
         $existing.Dispose()
@@ -186,9 +215,7 @@ try {
     New-Item -ItemType Directory -Path $scratch,$conflictPath | Out-Null
     Add-PreservationFixture (Join-Path $conflictPath 'JVT.portable')
     Add-PreservationFixture (Join-Path $conflictPath 'JVTWpf.exe')
-    if ((Invoke-CheckedProcess $installerPath "/S /D=$conflictPath" 'Reject occupied portable folder') -eq 0) {
-        throw 'Installer incorrectly accepted an existing portable directory.'
-    }
+    Assert-InstallerRefuses "/S /D=$conflictPath" 'Reject occupied portable folder' 'This is a portable JVT folder.'
     Assert-Preserved
     $conflictRegistration = $reg.OpenSubKey($keyName)
     if ($conflictRegistration) { $conflictRegistration.Dispose(); throw 'Rejected install registered an application.' }
@@ -218,9 +245,7 @@ try {
     Add-PreservationFixture (Join-Path $customPath 'ffmpeg\playback-flyleaf-x64\avcodec-63.dll')
 
     Start-WizardAndCheck $customPath
-    if ((Invoke-CheckedProcess $installerPath '/S' 'Refuse update while registered JVT is running' 25) -eq 0) {
-        throw 'Upgrade unexpectedly succeeded while JVT was running.'
-    }
+    Assert-InstallerRefuses '/S' 'Refuse update while registered JVT is running' 'Close all JVT windows before installing or uninstalling.' 25
     $app.Refresh()
     if ($app.HasExited) { throw 'Upgrade killed the running copy instead of refusing safely.' }
     Assert-Installed $customPath '2.1.0' ('0'*40)
@@ -229,9 +254,7 @@ try {
 
     $lock = [IO.File]::Open((Join-Path $customPath 'JVTWpf.dll'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
     try {
-        if ((Invoke-CheckedProcess $installerPath '/S' 'Refuse update while a managed payload file is locked' 25) -eq 0) {
-            throw 'Upgrade unexpectedly succeeded while a managed file was locked.'
-        }
+        Assert-InstallerRefuses '/S' 'Refuse update while a managed payload file is locked' 'The installer cannot replace or remove this file.' 25
     } finally { $lock.Dispose() }
     Assert-Installed $customPath '2.1.0' ('0'*40)
     Assert-Preserved
@@ -281,5 +304,6 @@ try {
         }
         Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
     }
+    $env:JVT_INSTALLER_SMOKE_TRACE = $oldTrace
     $reg.Dispose()
 }
