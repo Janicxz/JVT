@@ -7,6 +7,8 @@ namespace JVTWpf
         static partial void AddDialogTranslations(Dictionary<string, string> target)
         {
             target["Restore Discord defaults"] = "Palauta Discord-oletukset";
+            target["WebM may not play inline in Discord or other chat apps and does not use this preset’s size cap."] = "WebM ei välttämättä toistu suoraan Discordissa tai muissa viestisovelluksissa eikä käytä tämän esiasetuksen tiedostokokorajaa.";
+            target["Use Discord MP4 defaults"] = "Käytä Discordin MP4-oletuksia";
             target["Discord defaults restored for this export. Save the preset to keep them."] = "Discord-oletukset palautettu tätä vientiä varten. Tallenna esiasetus, jos haluat säilyttää ne.";
             target["{0} MP4 may not play inline in Discord or other chat apps."] = "{0}-koodekilla tehty MP4 ei välttämättä toistu suoraan Discordissa tai muissa viestisovelluksissa.";
             target["Fast copy keeps the source format and may not play inline."] = "Pikakopiointi säilyttää lähdemuodon, joka ei välttämättä toistu suoraan viestisovelluksessa.";
@@ -47,6 +49,34 @@ namespace JVTWpf
             target["_Help"] = "_Ohje";
             target["Checking…"] = "Tarkistetaan…";
             target["FFmpeg setup and repair…"] = "FFmpegin asennus ja korjaus…";
+            target["FFmpeg installation progress"] = "FFmpeg-asennuksen edistyminen";
+            target["SHA-256 mismatch. No files were installed."] = "SHA-256-tarkistussumma ei täsmää. Tiedostoja ei asennettu.";
+            target["Automatic setup timed out. Try again or use manual setup."] = "Automaattinen asennus aikakatkaistiin. Yritä uudelleen tai asenna tiedostot itse.";
+            target["Install FFmpeg…"] = "Asenna FFmpeg…";
+            target["Cancel installation"] = "Peruuta asennus";
+            target["Advanced and offline setup"] = "Lisäasetukset ja offline-asennus";
+            target["Download and install the required FFmpeg components? Working components will be kept. Incomplete files are backed up before replacement."] = "Ladataanko ja asennetaanko tarvittavat FFmpeg-osat? Toimivat osat säilytetään. Puutteelliset tiedostot varmuuskopioidaan ennen korvaamista.";
+            target["Playback: Flyleaf FFmpeg {0} from GitHub · x64 · 39 MB · LGPL\nDestination: {1}"] = "Toisto: Flyleaf FFmpeg {0} GitHubista · x64 · 39 Mt · LGPL\nKohde: {1}";
+            target["Export: Gyan.dev FFmpeg {0} Essentials · x64 · 119 MB · GPL\nDestination: {1}"] = "Vienti: Gyan.dev FFmpeg {0} Essentials · x64 · 119 Mt · GPL\nKohde: {1}";
+            target["Starting download…"] = "Aloitetaan lataus…";
+            target["Component ready."] = "Osa on valmis.";
+            target["Checking playback and export tools…"] = "Tarkistetaan toisto- ja vientityökalut…";
+            target["Encoder tools"] = "Vientityökalut";
+            target["Both FFmpeg components are verified. Finish setup and JVT will restart to load playback."] = "Molemmat FFmpeg-osat on tarkistettu. Viimeistele käyttöönotto, niin JVT käynnistyy uudelleen ja lataa toistokirjastot.";
+            target["Both FFmpeg components are verified. Finish setup or close this window, then reopen JVT to load playback."] = "Molemmat FFmpeg-osat on tarkistettu. Viimeistele käyttöönotto tai sulje tämä ikkuna. Avaa sitten JVT uudelleen, jotta toisto toimii.";
+            target["Both FFmpeg components are verified. You can continue in JVT."] = "Molemmat FFmpeg-osat on tarkistettu. Voit jatkaa JVT:n käyttöä.";
+            target["FFmpeg setup is incomplete. Retry to install only the components that still need attention."] = "FFmpegin asennus jäi kesken. Uusi yritys asentaa vain vielä puuttuvat tai toimimattomat osat.";
+            target["{0} is ready and will be kept on retry."] = "{0}: valmis. Tätä osaa ei asenneta uudelleen.";
+            target["{0}: installation cancelled."] = "{0}: asennus peruutettiin.";
+            target["{0}: installation failed."] = "{0}: asennus epäonnistui.";
+            target["Previous files kept in {0}"] = "Aiemmat tiedostot säilytettiin kansiossa {0}";
+            target["Verified playback libraries"] = "Toistokirjastot tarkistettu";
+            target["Playback libraries could not be loaded."] = "Toistokirjastoja ei voitu ladata.";
+            target["Video output format"] = "Videon tiedostomuoto";
+            target["WebM · VP9 + Opus · software encoding · no size cap or Fast mode."] = "WebM · VP9 + Opus · ohjelmistokoodaus · ei kokorajaa eikä pikakopiointia.";
+            target["WebM uses the selected preset’s dimensions and rate, without its size cap or Fast mode."] = "WebM käyttää valitun esiasetuksen tarkkuutta ja nopeusasetuksia, mutta ei kokorajaa eikä pikakopiointia.";
+            target["WebM uses software encoding without a file-size cap or Fast mode."] = "WebM käyttää ohjelmistokoodausta ilman kokorajaa tai pikakopiointia.";
+            target[WebMExport.Unavailable] = "WebM-vienti vaatii FFmpeg-version, joka sisältää WebM-paketoinnin sekä libvpx-vp9- ja libopus-koodaimet. Vaihda koodain FFmpeg-asetuksissa tai valitse MP4.";
             target["FFmpeg setup assistant"] = "FFmpegin asennusavustaja";
             target["Check the tools JVT uses for preview, export, and media details."] = "Tarkista JVT:n esikatselussa, viennissä ja mediatiedoissa tarvittavat työkalut.";
             target["Playback runtime"] = "Esikatselun ajonaikaiset kirjastot";
@@ -268,6 +298,12 @@ namespace JVTWpf
             target["Existing watched recording folder"] = "Aiemmin seurattu tallennuskansio";
             target["Skip optional setup"] = "Ohita valinnaiset vaiheet";
             target["Apply setup"] = "Ota asetukset käyttöön";
+            target["Playback libraries installed. Finish setup and JVT will restart to load them."] = "Toistokirjastot asennettiin. Viimeistele käyttöönotto, niin JVT käynnistyy uudelleen ja lataa ne.";
+            target["Apply and restart"] = "Ota käyttöön ja käynnistä uudelleen";
+            target["Skip optional setup and restart"] = "Ohita valinnaiset vaiheet ja käynnistä uudelleen";
+            target["Previous playback files were kept in {0}."] = "Aiemmat toistotiedostot säilytettiin kansiossa {0}.";
+            target["Setup was saved, but JVT could not restart. Close this message and reopen JVTWpf.exe from the same folder."] = "Asetukset tallennettiin, mutta JVT ei käynnistynyt uudelleen. Sulje tämä viesti ja avaa JVTWpf.exe samasta kansiosta.";
+            target["Then open your recording again."] = "Avaa sitten tallenne uudelleen.";
             target["No recording folders selected."] = "Tallennuskansioita ei ole valittu.";
             target["Manually selected folder"] = "Itse valittu kansio";
             target["Choose a local drive to search."] = "Valitse paikallinen levy hakua varten.";

@@ -188,6 +188,7 @@ namespace JVTWpf
             {
                 var defaults = ExportPresets.Defaults().Items.SingleOrDefault(item => item.Name == presets.Active && item.IsDiscord);
                 if (defaults == null) return;
+                videoFormatPicker.SelectedIndex = 0;
                 ShowPresetValues(defaults);
                 presetStatus.Text = UiText.Get("Discord defaults restored for this export. Save the preset to keep them.");
             };
@@ -199,6 +200,7 @@ namespace JVTWpf
             qualityMode.Checked += (sender, args) => RefreshEffectiveSettings();
             qualityMode.Unchecked += (sender, args) => RefreshEffectiveSettings();
             qualityValue.TextChanged += (sender, args) => RefreshEffectiveSettings();
+            videoFormatPicker.SelectionChanged += (sender, args) => RefreshEffectiveSettings();
             RefreshEffectiveSettings();
             codecPicker.SelectionChanged += (sender, args) =>
             {
@@ -645,15 +647,28 @@ namespace JVTWpf
         private string encoderProblem;
         private string SelectedCodec() { return codecPicker.SelectedIndex == 2 ? "AV1" : codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264"; }
 
+        private bool ExportWebM => videoFormatPicker.SelectedIndex == 1;
+
         private void RefreshEffectiveSettings()
         {
             if (applyingPreset) return;
-            discordCompatibilityPanel.Visibility = Visibility.Collapsed;
             qualityValue.IsEnabled = qualityMode.IsChecked == true;
+            codecPicker.IsEnabled = comboBoxFileSizeMax.IsEnabled = !ExportWebM;
+            mp4SizeOptions.Visibility = mp4CodecOptions.Visibility = mp4FastOptions.Visibility = mp4EncoderOptions.Visibility =
+                ExportWebM ? Visibility.Collapsed : Visibility.Visible;
             try
             {
+                if (ExportWebM)
+                {
+                    h264EncoderPicker.IsEnabled = retryH264OnCpu.IsEnabled = checkBoxFastExport.IsEnabled = false;
+                    qualityScale.Text = "CRF (1–51)";
+                    qualityStatus.Text = "";
+                    effectiveSettings.Text = UiText.Get("WebM · VP9 + Opus · software encoding · no size cap or Fast mode.");
+                    RefreshDiscordCompatibility(presets.Items.Single(item => item.Name == presets.Active), true);
+                    return;
+                }
                 var preset = ReadCurrentPreset();
-                RefreshDiscordCompatibility(preset);
+                RefreshDiscordCompatibility(preset, false);
                 bool h264 = preset.Codec == "H.264";
                 string cpu = H264EncoderProbe.Software(preset.Codec);
                 h264EncoderPicker.IsEnabled = !probing;
@@ -677,10 +692,14 @@ namespace JVTWpf
                 effectiveSettings.Text = UiText.Get(presets.Active) + "  |  " + preset.Describe(label) + " · MP4" + (!h264
                     ? " · " + UiText.Get("Older players and the JVT preview may not decode this codec.") : "");
             }
-            catch (InvalidDataException ex) { effectiveSettings.Text = ex.Message; }
+            catch (InvalidDataException ex)
+            {
+                discordCompatibilityPanel.Visibility = Visibility.Collapsed;
+                effectiveSettings.Text = ex.Message;
+            }
         }
 
-        private void RefreshDiscordCompatibility(ExportPreset preset)
+        private void RefreshDiscordCompatibility(ExportPreset preset, bool webm)
         {
             bool separate = preset.IsDiscord && videoClips.Any(clip =>
             {
@@ -688,10 +707,10 @@ namespace JVTWpf
                 var active = clip.CustomAudio.Tracks.Where(track => track != null && !track.Muted).ToArray();
                 return (active.Any(track => track.Solo) ? active.Count(track => track.Solo) : active.Length) > 1;
             });
-            string warning = preset.DiscordCompatibilityWarning(separate);
+            string warning = preset.DiscordCompatibilityWarning(separate, webm);
             discordCompatibilityWarning.Text = warning;
             discordCompatibilityPanel.Visibility = warning.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            restoreDiscordDefaults.Visibility = preset.HasDiscordCompatibilityWarning ? Visibility.Visible : Visibility.Collapsed;
+            restoreDiscordDefaults.Visibility = preset.IsDiscord && (webm || preset.HasDiscordCompatibilityWarning) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void SaveRetryPreference()
@@ -1033,16 +1052,17 @@ namespace JVTWpf
         private async Task<List<ExportResult>> ExportClipsAsync(bool quick, IEnumerable<VideoClip> clips)
         {
             var preset = ReadCurrentPreset();
+            bool webm = ExportWebM;
             var exportClips = new ObservableCollection<VideoClip>(clips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
             if (enabled.Count == 0) throw new InvalidDataException(UiText.Get("Add a clip and select it for export or merge."));
             var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));
             if (missing != null)
                 throw new InvalidDataException(UiText.Format("Source is missing: {0}. Relink it in the main window.", missing.filePath));
-            string notice;
-            string hardwareCodec = ResolveEncoder(preset, out notice);
+            string notice = null;
+            string hardwareCodec = webm ? null : ResolveEncoder(preset, out notice);
             var snapshot = new ExportSnapshot(exportClips, preset, presets.Naming, hardwareCodec,
-                cpuReady && retryH264OnCpu.IsChecked == true, notice);
+                !webm && cpuReady && retryH264OnCpu.IsChecked == true, notice, webm);
             var queue = ExportQueue.Shared;
             var plan = snapshot.Plan(queue.Reservations, false);
             var existing = snapshot.AutomaticNames ? new List<string>() : plan.Paths.Where(File.Exists).ToList();

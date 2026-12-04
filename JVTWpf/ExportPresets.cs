@@ -28,10 +28,22 @@ namespace JVTWpf
         internal bool HasDiscordCompatibilityWarning => IsDiscord &&
             (Codec != "H.264" || LimitMiB == 0 || LimitMiB > DiscordDefaultLimit);
 
-        internal string DiscordCompatibilityWarning(bool separateTracks)
+        internal string DiscordCompatibilityWarning(bool separateTracks, bool webm = false)
         {
             if (!IsDiscord) return "";
             var warnings = new List<string>();
+            if (webm) warnings.Add(UiText.Get("WebM may not play inline in Discord or other chat apps and does not use this preset’s size cap."));
+            else
+            {
+                AddDiscordMp4Warnings(warnings);
+            }
+            if (separateTracks)
+                warnings.Add(UiText.Get("Chat apps may play only one audio track. Select Mix in Audio mixer if all tracks should be heard."));
+            return string.Join(" ", warnings);
+        }
+
+        private void AddDiscordMp4Warnings(List<string> warnings)
+        {
             if (Codec != "H.264")
                 warnings.Add(UiText.Format("{0} MP4 may not play inline in Discord or other chat apps.", Codec));
             if (Fast && LimitMiB == 0)
@@ -40,9 +52,6 @@ namespace JVTWpf
                 warnings.Add(UiText.Get("No size cap is set for this Discord preset."));
             else if (LimitMiB > DiscordDefaultLimit)
                 warnings.Add(UiText.Get("This size cap is higher than the Discord preset default."));
-            if (separateTracks)
-                warnings.Add(UiText.Get("Chat apps may play only one audio track. Select Mix in Audio mixer if all tracks should be heard."));
-            return string.Join(" ", warnings);
         }
 
         internal ExportPreset Snapshot() { return (ExportPreset)MemberwiseClone(); }
