@@ -18,6 +18,11 @@ namespace JVTWpf
         private readonly TextBlock report;
         private readonly Button recheck;
         private readonly Button inspect;
+        private readonly StackPanel automatic;
+        private readonly Button installButton, cancelInstall;
+        private readonly ProgressBar installProgress = new ProgressBar { Height = 6, Minimum = 0, Maximum = 100, Visibility = Visibility.Collapsed };
+        private CancellationTokenSource install;
+        private bool encoderNeeded;
         private CancellationTokenSource checks;
         private bool closing;
         private readonly bool embedded;
@@ -55,15 +60,36 @@ namespace JVTWpf
             card.SetResourceReference(Border.BackgroundProperty, "UiSurface");
             card.SetResourceReference(Border.BorderBrushProperty, "UiBorder");
             var list = new StackPanel();
-            playbackStatus = AddComponent(list, "Playback runtime", AppPaths.IsX64Evaluation ? "64-bit FFmpeg 4.1 shared DLLs" : "32-bit FFmpeg 4.1 shared DLLs");
+            playbackStatus = AddComponent(list, "Playback runtime", FFmpegSetupCheck.PlaybackDescription);
             encoderStatus = AddComponent(list, "Standalone FFmpeg", "Standalone Windows ffmpeg.exe");
             probeStatus = AddComponent(list, "FFprobe", "ffprobe.exe from the same package as ffmpeg.exe");
             card.Child = list;
             panel.Children.Add(card);
 
-            panel.Children.Add(Text("Manual installation · no downloads or runtime file changes by JVT"));
+            automatic = new StackPanel { Visibility = Visibility.Collapsed };
+            automatic.Children.Add(new TextBlock { Text = UiText.Get("Automatic encoder setup"),
+                FontSize = 17, FontWeight = FontWeights.SemiBold });
+            automatic.Children.Add(Text(UiText.Format("Gyan.dev FFmpeg {0} Essentials · Windows x64 · 119 MB · GPL build · ffmpeg.exe + ffprobe.exe",
+                FfmpegDependencyInstaller.Version)));
+            automatic.Children.Add(Text(UiText.Format("Install to: {0}", FfmpegDependencyInstaller.Destination(runtimeRoot))));
+            automatic.Children.Add(Text("This installs only the standalone encoder and probe. Preview playback libraries are still installed manually."));
+            var downloadActions = new WrapPanel();
+            installButton = MakeButton("Download and install encoder tools…", async () => await InstallEncoderAsync());
+            installButton.SetResourceReference(StyleProperty, "UiPrimaryButton");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(installButton, "downloadFfmpegTools");
+            cancelInstall = MakeButton("Cancel download", () => install?.Cancel());
+            cancelInstall.IsEnabled = false;
+            downloadActions.Children.Add(installButton);
+            downloadActions.Children.Add(cancelInstall);
+            downloadActions.Children.Add(MakeButton("Upstream source and build", () => OpenDirectory(FfmpegDependencyInstaller.SourceUrl)));
+            downloadActions.Children.Add(MakeButton("License information", () => OpenDirectory(FfmpegDependencyInstaller.LicenseUrl)));
+            automatic.Children.Add(downloadActions);
+            automatic.Children.Add(installProgress);
+            panel.Children.Add(automatic);
+            panel.Children.Add(Text("Manual and offline installation"));
             panel.Children.Add(Text("Get the original compatible playback DLL set or keep a known working copy. Get a standalone Windows encoder package from a distributor listed by FFmpeg. Review its source, license and published checksums before extracting it."));
-            panel.Children.Add(Text("Back up any existing runtime before copying. Put the complete playback DLL set in ffmpeg/playback and copy ffmpeg.exe and ffprobe.exe together to ffmpeg/encoder. Restart JVT after changing the playback DLLs. If a repair fails, close JVT and restore the backup."));
+            panel.Children.Add(Text(UiText.Format("Put the complete playback DLL set in {0}. Put ffmpeg.exe and ffprobe.exe together in ffmpeg/encoder. Back up existing files before copying and restart JVT after changing playback DLLs.",
+                "ffmpeg/" + FFmpegSetupCheck.PlaybackFolderName)));
             var destination = new TextBox { Text = runtimeRoot, IsReadOnly = true, Margin = new Thickness(0, 6, 0, 4) };
             System.Windows.Automation.AutomationProperties.SetName(destination, UiText.Get("FFmpeg installation location"));
             panel.Children.Add(destination);
@@ -83,11 +109,67 @@ namespace JVTWpf
             panel.Children.Add(report);
             Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel };
             Loaded += async (s, e) => await RecheckAsync(startupError);
+            Closing += (s, e) => { if (CancelInstallForClose()) e.Cancel = true; };
             Closed += (s, e) =>
             {
                 closing = true;
                 checks?.Cancel();
             };
+        }
+
+        internal bool CancelInstallForClose()
+        {
+            if (install == null) return false;
+            install.Cancel();
+            return true;
+        }
+
+        private async Task InstallEncoderAsync()
+        {
+            if (install != null || checks != null || closing || !encoderNeeded || !FfmpegDependencyInstaller.Supported) return;
+            if (ExportQueue.Shared.HasWork)
+            {
+                report.Text = UiText.Get("Wait for active exports before repairing the encoder.");
+                return;
+            }
+            var owner = Window.GetWindow(automatic);
+            var prompt = UiText.Format("Download Gyan.dev FFmpeg {0} Essentials (Windows x64, 119 MB, GPL build) directly from its provider? A working encoder pair is kept. An incomplete pair is backed up before replacement. Destination: {1}",
+                FfmpegDependencyInstaller.Version, FfmpegDependencyInstaller.Destination(runtimeRoot));
+            var answer = owner != null ? MessageBox.Show(owner, prompt, Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+                : MessageBox.Show(prompt, Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+            var own = new CancellationTokenSource();
+            install = own;
+            recheck.IsEnabled = inspect.IsEnabled = installButton.IsEnabled = false;
+            cancelInstall.IsEnabled = true;
+            installProgress.Visibility = Visibility.Visible;
+            installProgress.IsIndeterminate = true;
+            if (embedded) DependenciesChecked(false);
+            string message;
+            try
+            {
+                var changes = new Progress<Tuple<string, int>>(value =>
+                {
+                    if (install != own || closing) return;
+                    installProgress.IsIndeterminate = value.Item2 < 0;
+                    if (value.Item2 >= 0) installProgress.Value = value.Item2;
+                    report.Text = value.Item2 >= 0 ? UiText.Format(value.Item1, value.Item2) : UiText.Get(value.Item1);
+                });
+                string backup = await FfmpegDependencyInstaller.InstallAsync(runtimeRoot, changes, own.Token);
+                message = backup == null ? UiText.Get("Standalone encoder tools are ready. Playback setup is separate.") :
+                    UiText.Format("Encoder tools installed. Previous files kept in {0}", backup);
+            }
+            catch (OperationCanceledException) { message = UiText.Get("Encoder setup cancelled. Existing files were kept."); }
+            catch (Exception ex) when (FfmpegDependencyInstaller.IsInstallError(ex))
+            { message = UiText.Get("Automatic encoder setup failed. Retry or use manual setup.") + Environment.NewLine + ex.Message; }
+            finally
+            {
+                install = null;
+                own.Dispose();
+                cancelInstall.IsEnabled = false;
+                installProgress.Visibility = Visibility.Collapsed;
+            }
+            if (!closing) await RecheckAsync(message);
         }
 
         internal static bool TakeEncoderSetupHint()
@@ -163,16 +245,17 @@ namespace JVTWpf
 
         internal async Task RecheckAsync(string startupError = null)
         {
-            if (checks != null || closing) return;
-            recheck.IsEnabled = inspect.IsEnabled = false;
+            if (checks != null || install != null || closing) return;
+            recheck.IsEnabled = inspect.IsEnabled = installButton.IsEnabled = false;
             if (embedded) DependenciesChecked(false);
             playbackStatus.Text = encoderStatus.Text = probeStatus.Text = UiText.Get("Checking…");
             var current = new CancellationTokenSource();
             checks = current;
             string[] results = null;
-            bool ready = false;
-            try { results = await Task.Run(() => FFmpegSetupCheck.InspectWithReady(runtimeRoot, true, current.Token, out ready)).ConfigureAwait(false); }
+            bool ready = false, encoderReady = false;
+            try { results = await Task.Run(() => FFmpegSetupCheck.InspectDetailed(runtimeRoot, true, current.Token, out ready, out encoderReady)).ConfigureAwait(false); }
             catch (OperationCanceledException) { }
+            catch (Exception ex) when (FfmpegDependencyInstaller.IsInstallError(ex)) { startupError = ex.Message; }
             finally
             {
                 await Dispatcher.InvokeAsync(() =>
@@ -186,6 +269,10 @@ namespace JVTWpf
                             probeStatus.Text = results[2];
                             report.Text = startupError ?? "";
                         }
+                        if (results == null && startupError != null) report.Text = startupError;
+                        encoderNeeded = !encoderReady;
+                        automatic.Visibility = encoderNeeded && FfmpegDependencyInstaller.Supported ? Visibility.Visible : Visibility.Collapsed;
+                        installButton.IsEnabled = encoderNeeded && FfmpegDependencyInstaller.Supported;
                         recheck.IsEnabled = inspect.IsEnabled = true;
                         if (embedded) DependenciesChecked(ready);
                     }
@@ -206,9 +293,27 @@ namespace JVTWpf
 
         internal static string[] InspectWithReady(string root, bool installed, CancellationToken token, out bool ready)
         {
+            bool encoderReady;
+            return InspectDetailed(root, installed, token, out ready, out encoderReady);
+        }
+
+        internal static string PlaybackFolderName =>
+#if JVT_FLYLEAF_EVALUATION
+            "playback-flyleaf-x64";
+#else
+            AppPaths.IsX64Evaluation ? "playback-x64-evaluation" : "playback";
+#endif
+        internal static string PlaybackDescription =>
+#if JVT_FLYLEAF_EVALUATION
+            "64-bit Flyleaf FFmpeg 9 shared DLLs";
+#else
+            AppPaths.IsX64Evaluation ? "64-bit FFmpeg 4.1 shared DLLs" : "32-bit FFmpeg 4.1 shared DLLs";
+#endif
+        internal static string[] InspectDetailed(string root, bool installed, CancellationToken token, out bool ready, out bool encoderReady)
+        {
             bool playbackReady = true;
             bool x64 = AppPaths.IsX64Evaluation;
-            string playback = x64 && installed ? Path.Combine(root, "playback-x64-evaluation") : FFmpegRuntime.PlaybackPath(root);
+            string playback = x64 && installed ? Path.Combine(root, PlaybackFolderName) : FFmpegRuntime.PlaybackPath(root);
             string encoder = FFmpegRuntime.EncoderPath(root);
             if (!installed && !File.Exists(encoder))
             {
@@ -218,7 +323,11 @@ namespace JVTWpf
             string probe = Path.Combine(Path.GetDirectoryName(encoder), "ffprobe.exe");
             var results = new string[3];
             results[0] = UiText.Get("Files found · startup verifies loading");
+#if JVT_FLYLEAF_EVALUATION
+            foreach (var dll in FlyleafEvaluationRuntime.NativeLibraries)
+#else
             foreach (var dll in FFmpegRuntime.PlaybackDlls)
+#endif
             {
                 token.ThrowIfCancellationRequested();
                 string path = Path.Combine(playback, dll);
@@ -236,8 +345,9 @@ namespace JVTWpf
             if (encoderVersion != null && probeVersion != null &&
                 !string.Equals(encoderVersion, probeVersion, StringComparison.OrdinalIgnoreCase))
                 results[2] = UiText.Format("Version {0} differs from FFmpeg. Use the same package.", probeVersion);
-            ready = installed && playbackReady && encoderVersion != null && probeVersion != null &&
+            encoderReady = installed && encoderVersion != null && probeVersion != null &&
                 string.Equals(encoderVersion, probeVersion, StringComparison.OrdinalIgnoreCase);
+            ready = playbackReady && encoderReady;
             return results;
         }
 
@@ -258,7 +368,7 @@ namespace JVTWpf
             }
         }
 
-        private static bool IsNativeFile(string path, bool x86Only, bool dll)
+        internal static bool IsNativeFile(string path, bool x86Only, bool dll)
         {
             try
             {

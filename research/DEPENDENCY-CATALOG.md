@@ -1,0 +1,13 @@
+# FFmpeg dependency catalog v1
+
+The reviewed entry is a **standalone Windows x64 encoder/probe only**, not a shared library. JVT asks before downloading, invokes the tools out of process, and does not host or put their binaries in a release. This is a technical distribution record, not legal clearance to bundle or link a build.
+
+| Component | Reviewed source and integrity | Status |
+| --- | --- | --- |
+| FFmpeg 9.1 Essentials and FFprobe, Windows x64 | [Gyan.dev 9.1 ZIP](https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip), 119467219 bytes, SHA-256 `b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd` ([publisher's checksum](https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip.sha256), [matching release asset](https://github.com/GyanD/codexffmpeg/releases/tag/9.1)). Provider README records static GPL v3, [FFmpeg source revision](https://github.com/FFmpeg/FFmpeg/commit/74e4393595) and build configuration. | Opt-in download for a missing/incomplete encoder pair. Extract only both executables and their original LICENSE/README. Preserve the license, source pointer and package digest beside the tools. |
+| FFME x86 FFmpeg 4.1 shared DLLs | Existing manual/runtime compatibility checks, no newly qualified pinned archive. | Manual only. |
+| Flyleaf x64 FFmpeg 9 shared DLLs | The checksum-pinned #109 package is a research input, not a promoted in-process playback dependency. | Manual only. Revisit exact binaries, source and license before enabling any automatic playback entry. |
+
+The archive is bounded by exact download size, fixed expanded-size/entry limits, and explicit approved output paths. The original host is reached over HTTPS; redirects fail closed. Changes to package paths, redirects, version output, size, hash, and ZIP layout require catalog review. Do not select an arbitrary latest build. No path supplied by ZIP entries is used as a destination. Only a complete staged pair, checked for x64 PE architecture, exact version, and a real H.264 encode and probe, is moved into place. A previous incomplete pair stays in the reported `encoder.backup-*` directory. Active exports should be stopped first. Unrelated or redirected contents are left to manual repair.
+
+For a new entry: compare independent provider checksum metadata and archive SHA; inspect build configuration, exact source and license notices, and required runtime linkage/replacement obligations; record that review; add exact archive layout and executable validation; run clean Windows setup, failure fixtures, and a physical Windows machine before shipping. Keep the existing manual path when any acceptance gate cannot be met.

@@ -271,7 +271,7 @@ Building from source? See the [developer guide](DEVELOPMENT.md).
 
 If JVT cannot load its playback DLLs, the setup assistant opens with the startup error. You can also use **Help → FFmpeg setup and repair…** while JVT is open. The checklist distinguishes the playback DLL set, the standalone encoder and its accompanying probe. **Inspect extracted folder…** checks an extracted local folder without running any of its programs. **Recheck installed tools** checks the expected locations and runs the installed encoder and probe to read their versions.
 
-JVT does not download, extract, replace, or delete FFmpeg files. Review the distribution source, license and checksums, and back up any working runtime before copying files. Restart JVT after changing the playback DLLs. To roll back a repair, close JVT and restore the directories from your backup.
+For a missing or incomplete **encoder pair** on Windows x64, the Dependencies tab offers **Download and install encoder tools**. After you confirm, JVT downloads the pinned Gyan.dev ZIP directly, verifies its checksum, tests both tools, then installs them together. A working pair is left alone. No downloads run in the background. Preview still needs the matching shared DLLs installed manually; restart after changing those. Manual/offline setup remains available. To roll back an encoder repair, close JVT and restore the reported backup folder. See the [dependency catalog and notices](research/DEPENDENCY-CATALOG.md).
 
 
 ### Apply attributes to multiple clips

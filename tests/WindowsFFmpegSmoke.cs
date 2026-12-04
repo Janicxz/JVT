@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Threading;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
@@ -34,6 +36,7 @@ internal static class WindowsFFmpegSmoke
             TestPortableSetup(sample);
             TestPortableUpdates();
             TestFFmpegSetupAssistant(dir);
+            TestVerifiedDependencyInstall(dir);
             TestRecordingSetupWizard(dir, sample);
             TestShortcutPreferences(sample);
             TestPlaybackArchitecture(dir);
@@ -3484,6 +3487,143 @@ internal static class WindowsFFmpegSmoke
         }
         finally { Directory.Delete(scratch, true); }
         Console.WriteLine("FFmpeg setup verified: missing/corrupt dependencies, local file-only inspection, cancellation, real installed tool checks and WPF checklist.");
+    }
+
+    private static void TestVerifiedDependencyInstall(string bin)
+    {
+        const BindingFlags hidden = BindingFlags.Static | BindingFlags.NonPublic;
+        var assembly = typeof(MainWindow).Assembly;
+        var type = assembly.GetType("JVTWpf.FfmpegDependencyInstaller", true);
+        var extract = type.GetMethod("ExtractExact", hidden);
+        var copy = type.GetMethod("CopyDownloadAsync", hidden);
+        var activate = type.GetMethod("Activate", hidden);
+        var token = CancellationToken.None;
+        const string prefix = "ffmpeg-9.1-essentials_build/";
+        string root = Path.Combine(Path.GetTempPath(), "JVT catalog test " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string zip = Path.Combine(root, "fixture.zip"), payload = Path.Combine(root, "payload");
+            Directory.CreateDirectory(payload);
+            Action<string, int, bool> archive = (extra, flags, omitProbe) =>
+            {
+                if (File.Exists(zip)) File.Delete(zip);
+                using (var stream = File.Create(zip))
+                using (var z = new ZipArchive(stream, ZipArchiveMode.Create))
+                {
+                    foreach (var name in new[] { "bin/ffmpeg.exe", "bin/ffprobe.exe", "LICENSE", "README.txt" })
+                    {
+                        if (omitProbe && name.EndsWith("ffprobe.exe")) continue;
+                        using (var entry = z.CreateEntry(prefix + name).Open()) entry.WriteByte(42);
+                    }
+                    if (extra != null)
+                    {
+                        var e = z.CreateEntry(extra);
+                        e.ExternalAttributes = flags;
+                        using (var entry = e.Open()) entry.WriteByte(3);
+                    }
+                }
+            };
+            foreach (var bad in new[] { prefix + "../escape.exe", prefix + "bin/FFMPEG.EXE", prefix + "bin/not-approved.exe",
+                "C:/escape.exe", prefix + "doc/link.html" })
+            {
+                archive(bad, bad.EndsWith("link.html") ? unchecked((int)0xa0000000) : 0, false);
+                ExpectInstallFailure(() => extract.Invoke(null, new object[] { zip, payload, token }), typeof(InvalidDataException));
+                if (Directory.GetFiles(payload).Length != 0) throw new Exception("Unsafe ZIP wrote a file before validation.");
+            }
+            archive(null, 0, true);
+            ExpectInstallFailure(() => extract.Invoke(null, new object[] { zip, payload, token }), typeof(InvalidDataException));
+            archive(null, 0, false);
+            var digest = type.GetMethod("VerifyDigest", hidden);
+            ExpectInstallFailure(() => digest.Invoke(null, new object[] { zip, new string('0', 64), token }), typeof(InvalidDataException));
+            extract.Invoke(null, new object[] { zip, payload, token });
+            if (Directory.GetFiles(payload).Length != 4) throw new Exception("Approved extraction did not retain both source notices.");
+            var validate = type.GetMethod("ValidatePair", hidden);
+            ExpectInstallFailure(() => validate.Invoke(null, new object[] { payload, root, token }), typeof(InvalidDataException));
+            File.Copy(Path.Combine(bin, "ffmpeg", "playback", "avcodec-58.dll"), Path.Combine(payload, "ffmpeg.exe"), true);
+            ExpectInstallFailure(() => validate.Invoke(null, new object[] { payload, root, token }), typeof(InvalidDataException));
+
+            var old = Path.Combine(root, "encoder");
+            Directory.CreateDirectory(old);
+            string preserved = Path.Combine(old, "ffmpeg.exe");
+            File.WriteAllText(preserved, "prior");
+            ExpectInstallFailure(() => activate.Invoke(null, new object[] { payload, old,
+                new Action<string>(_ => { throw new IOException("Simulated activation failure."); }) }), typeof(IOException));
+            if (File.ReadAllText(preserved) != "prior" || !Directory.Exists(payload))
+                throw new Exception("Activation rollback failed to return the old encoder and staged directory.");
+            var unrelated = Path.Combine(old, "keep-me.dat");
+            File.WriteAllText(unrelated, "unrelated");
+            ExpectInstallFailure(() => activate.Invoke(null, new object[] { payload, old, new Action<string>(_ => { }) }), typeof(IOException));
+            if (File.ReadAllText(unrelated) != "unrelated") throw new Exception("Activation touched unrelated contents.");
+            string blocked = Path.Combine(root, "blocked-target");
+            File.WriteAllText(blocked, "not a directory");
+            ExpectInstallFailure(() => activate.Invoke(null, new object[] { payload, blocked, new Action<string>(_ => { }) }), typeof(IOException));
+
+            using (var cancelled = new CancellationTokenSource())
+            {
+                Action<int, long, CancellationToken> copyBytes = (size, expected, cancellation) =>
+                {
+                    using (var from = new MemoryStream(new byte[size]))
+                    using (var to = new MemoryStream())
+                        ((Task)copy.Invoke(null, new object[] { from, to, expected, null, cancellation })).GetAwaiter().GetResult();
+                };
+                ExpectInstallFailure(() => copyBytes(4, 5L, token), typeof(InvalidDataException));
+                ExpectInstallFailure(() => copyBytes(6, 5L, token), typeof(InvalidDataException));
+                cancelled.Cancel();
+                ExpectInstallFailure(() => copyBytes(5, 5L, cancelled.Token), typeof(OperationCanceledException));
+                copyBytes(5, 5L, token);
+            }
+
+            var uiType = assembly.GetType("JVTWpf.FFmpegSetupWindow", true);
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+            string viewRoot = Path.Combine(root, "missing");
+            var view = (Window)Activator.CreateInstance(uiType, members, null, new object[] { viewRoot, null }, null);
+            view.Show();
+            try
+            {
+                var button = (Button)uiType.GetField("installButton", members).GetValue(view);
+                WaitForDispatcher(() => button.IsVisible && button.IsEnabled, "automatic encoder installer with missing tools");
+                if (Directory.Exists(viewRoot)) throw new Exception("Opening setup modified the filesystem without approval.");
+                CapturePresetWindow(view, "jvt-issue-110-install.png");
+            }
+            finally { view.Close(); }
+
+            if (Environment.GetEnvironmentVariable("JVT_INSTALLER_ONLINE") == "1")
+            {
+                File.Delete(unrelated);
+                var install = type.GetMethod("InstallAsync", hidden);
+                using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4)))
+                {
+                    var first = (Task<string>)install.Invoke(null, new object[] { root, null, timeout.Token });
+                    string backup = first.GetAwaiter().GetResult();
+                    if (backup == null || File.ReadAllText(Path.Combine(backup, "ffmpeg.exe")) != "prior" ||
+                        !File.Exists(Path.Combine(old, "ffprobe.exe")) || !File.Exists(Path.Combine(old, "UPSTREAM-LICENSE.txt")) ||
+                        !File.Exists(Path.Combine(old, "JVT-ENCODER-SOURCE.txt")))
+                        throw new Exception("The verified real package failed to install or retain the old setup and source notices.");
+                    var stamp = File.GetLastWriteTimeUtc(preserved);
+                    var keep = (Task<string>)install.Invoke(null, new object[] { root, null, timeout.Token });
+                    if (keep.GetAwaiter().GetResult() != null || File.GetLastWriteTimeUtc(preserved) != stamp)
+                        throw new Exception("Setup attempted to replace a working pair.");
+                    if (Directory.GetDirectories(root, ".encoder-stage-*").Length != 0)
+                        throw new Exception("Temporary installer files were left after installation.");
+                }
+                Console.WriteLine("Approved Gyan.dev encoder downloaded, digest verified, x64 FFmpeg and FFprobe tested, staged and installed; backup and working-pair preservation verified.");
+            }
+        }
+        finally { Directory.Delete(root, true); }
+        Console.WriteLine("Dependency installer verified: staged allowlist, path traversal and link rejection, wrong architecture, checksum, incomplete and oversized downloads, cancellation, rollback, protected files, paths with spaces, and opt-in setup UI.");
+    }
+
+    private static void ExpectInstallFailure(Action action, Type type)
+    {
+        try { action(); }
+        catch (Exception ex)
+        {
+            var failure = ex is TargetInvocationException ? ex.InnerException : ex;
+            if (type.IsInstanceOfType(failure)) return;
+            throw;
+        }
+        throw new Exception("Expected installer failure: " + type.Name);
     }
 
     private static void TestLoudness(string dir)
