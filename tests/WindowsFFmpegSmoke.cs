@@ -4605,8 +4605,10 @@ internal static class WindowsFFmpegSmoke
         var manager = OpenPresetManager(clips, Path.Combine(Environment.CurrentDirectory, "sequence-config", "export-presets.json"));
         manager.Show();
         ClickHistoryButton(manager, "sequencePreviewButton");
-        var preview = System.Linq.Enumerable.Single(
-            System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Sequence preview");
+        // A Flyleaf native video window can share its editor window's title.
+        var preview = (SequencePreviewWindow)typeof(ClipsManager)
+            .GetField("sequenceWindow", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(manager);
+        if (preview == null || !preview.IsVisible) throw new Exception("Sequence preview window did not open.");
         var rows = (ListBox)preview.FindName("sequenceRows");
         var seek = (Slider)preview.FindName("sequenceSeek");
         var player = PlaybackOf(preview, "playback");
