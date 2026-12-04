@@ -1,8 +1,8 @@
 # JVT:n pikaopas
 
-[English guide](README.md)
+[English guide](README.md) · [JVT:n sivusto](https://janicxz.github.io/JVT/fi/)
 
-JVT on Windows-sovellus pitkien tallenteiden leikkaamiseen ja lyhyiden klippien vientiin. Sillä voi esimerkiksi koota pelitallenteen parhaat hetket yhdeksi MP4-videoksi.
+Kaveri käveli rotkoon. Se on klipin paikka, ei elokuvakoulun pääsykoe. JVT:llä voit poimia yhden hyvän hetken tai järjestää useiden pelitallenteiden klipit yhdeksi MP4-koosteeksi. Kaikki muokkaus ja vienti tapahtuvat omalla koneella. Discordiin on omat esiasetukset, jos tiedostokoko tulee vastaan.
 
 Valitse ensimmäisellä käynnistyksellä **Yksinkertainen** nopeaan leikkaamiseen tai **Edistynyt**, jos haluat enemmän muokkaustyökaluja. Voit vaihtaa tilaa yläpalkista menettämättä muokkauksia tai toistokohtaa. Erillisten ikkunoiden asetus ei muutu tilaa vaihdettaessa. Pudota valmiit tallenteet editoriin: ensimmäinen tuettu tallenne avautuu ja muut lisätään lähteiksi, ei vientijonoon. Edistyneessä tilassa voit vaihtaa tallennetta projektin lähdevalitsimesta.
 

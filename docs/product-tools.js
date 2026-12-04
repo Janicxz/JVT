@@ -2,7 +2,6 @@
   'use strict';
   const fi = document.documentElement.lang.toLowerCase().startsWith('fi');
   const locale = fi ? 'fi-FI' : 'en-US';
-  const integers = new Intl.NumberFormat(locale);
   const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const units = 1024 * 1024;
   const repo = 'https://github.com/Janicxz/JVT';
@@ -12,56 +11,6 @@
     basic: { mib: 47, requestedVideo: 8500 },
     nitro: { mib: 953, requestedVideo: 16000 }
   };
-
-  function initCalculator(section) {
-    const fieldset = section.querySelector('#budget-fields');
-    const plan = section.querySelector('#budget-plan');
-    const duration = section.querySelector('#budget-duration');
-    const custom = section.querySelector('#budget-custom');
-    const output = section.querySelector('#budget-result');
-    const breakdown = section.querySelector('#budget-breakdown');
-    const target = section.querySelector('#budget-target');
-    const kbps = (rate) => integers.format(rate) + ' kb/s';
-    function update() {
-      const preset = presets[plan.value];
-      const invalid = [duration, custom].find((item) => !item.validity.valid);
-      for (const item of [duration, custom]) {
-        if (item.validity.valid) item.removeAttribute('aria-invalid');
-        else item.setAttribute('aria-invalid', 'true');
-      }
-      if (!preset || invalid) {
-        output.value = '—';
-        breakdown.textContent = invalid === custom
-          ? (fi ? 'Anna kokonaislukuna 1–102 400 MiB tai jätä tyhjäksi.' : 'Enter a whole number from 1 to 102,400 MiB, or leave it blank.')
-          : (fi ? 'Anna pituudeksi 0,1–86 400 sekuntia.' : 'Enter a duration from 0.1 to 86,400 seconds.');
-        target.textContent = '';
-        return;
-      }
-
-      const mib = custom.value === '' ? preset.mib : custom.valueAsNumber;
-      const total = mib * units * 8 * 0.94 / (1000 * duration.valueAsNumber);
-      const audio = Math.trunc(Math.max(32, Math.min(128, total / 3)));
-      const headroom = Math.floor(total - audio);
-      breakdown.textContent = fi
-        ? 'Kokoraja ' + decimal.format(mib) + ' MiB · ääni ' + kbps(audio) + ' · varaus 6 %'
-        : decimal.format(mib) + ' MiB cap · ' + kbps(audio) + ' audio · 6% reserved';
-      if (headroom < 32) {
-        output.value = '—';
-        target.textContent = fi
-          ? 'Tällä rajalla videolle ei jää käytännössä tilaa. Lyhennä klippiä tai nosta kokorajaa.'
-          : 'No practical video budget. Shorten the clip or raise the cap.';
-        return;
-      }
-      output.value = kbps(headroom);
-      const initial = kbps(Math.min(headroom, preset.requestedVideo));
-      target.textContent = fi ? 'JVT:n lähtötavoite tällä esiasetuksella: ' + initial + '.'
-        : 'Initial JVT video target for this preset: ' + initial + '.';
-    }
-    fieldset.disabled = false;
-    section.addEventListener('input', update);
-    section.addEventListener('change', update);
-    update();
-  }
 
   async function initRelease(card) {
     const controller = new AbortController();
@@ -127,8 +76,6 @@
     }
   }
 
-  const calculator = document.querySelector('[data-budget-tool]');
-  if (calculator) initCalculator(calculator);
   const release = document.querySelector('[data-release-card]');
   if (release) initRelease(release);
 })();
