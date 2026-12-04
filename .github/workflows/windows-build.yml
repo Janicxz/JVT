@@ -170,6 +170,12 @@ jobs:
           }
           New-Item -ItemType Directory -Force (Join-Path $portable 'ffmpeg/playback-flyleaf-x64') | Out-Null
           ./tests/WindowsPlaybackSetupSmoke.ps1 -Portable $portable
+          $installedEncoder = Join-Path $portable 'ffmpeg/encoder'
+          $oneClickExport = Join-Path $env:RUNNER_TEMP 'jvt-one-click-test-export.mp4'
+          & (Join-Path $installedEncoder 'ffmpeg.exe') -hide_banner -loglevel error -i $sample -t 1 -c:v libx264 -c:a aac -y $oneClickExport
+          if ($LASTEXITCODE -or !(Test-Path $oneClickExport)) { throw 'The encoder installed by the combined action failed to export.' }
+          $video = & (Join-Path $installedEncoder 'ffprobe.exe') -v error -select_streams v:0 -show_entries stream=codec_name -of 'csv=p=0' $oneClickExport
+          if ($LASTEXITCODE -or $video -ne 'h264') { throw 'The installed probe could not verify the real H.264 export.' }
           Remove-Item (Join-Path $portable 'ffmpeg/encoder/ffprobe.exe')
           $missingProbe = Invoke-JvtDependencyCheck $portableApp 'reject a missing ffprobe.exe'
           if ($missingProbe -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }

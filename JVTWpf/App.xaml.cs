@@ -19,6 +19,16 @@ namespace JVTWpf
                 catch (Exception ex) { Console.Error.WriteLine(ex.Message); Shutdown(2); }
                 return;
             }
+            if (e.Args.Length == 1 && e.Args[0] == FlyleafDependencyInstaller.InstalledProbeArgument)
+            {
+                try
+                {
+                    FlyleafRuntime.Initialize(FFmpegRuntime.InstallationRoot);
+                    Shutdown(0);
+                }
+                catch (Exception ex) { Console.Error.WriteLine(ex.Message); Shutdown(2); }
+                return;
+            }
             bool checkOnly = e.Args.Length == 1 && e.Args[0] == "--check-ffmpeg";
             bool flyleafSmoke = FlyleafRuntime.SoftwareTest && e.Args.Length == 3 && e.Args[0] == "--smoke-flyleaf";
             var recordingArgs = flyleafSmoke ? new[] { e.Args[1] } : e.Args;
