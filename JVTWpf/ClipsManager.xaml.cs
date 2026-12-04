@@ -635,6 +635,8 @@ namespace JVTWpf
             if (applyingPreset) return;
             qualityValue.IsEnabled = qualityMode.IsChecked == true;
             codecPicker.IsEnabled = comboBoxFileSizeMax.IsEnabled = !ExportWebM;
+            mp4SizeOptions.Visibility = mp4CodecOptions.Visibility = mp4FastOptions.Visibility = mp4EncoderOptions.Visibility =
+                ExportWebM ? Visibility.Collapsed : Visibility.Visible;
             try
             {
                 var preset = ReadCurrentPreset();
