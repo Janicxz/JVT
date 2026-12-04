@@ -28,7 +28,7 @@ $defaultPath = Join-Path $env:LOCALAPPDATA 'Programs\JVT'
 $settingsRoot = Join-Path $env:LOCALAPPDATA 'JVT'
 $testId = [Guid]::NewGuid().ToString('N')
 $scratch = Join-Path $env:RUNNER_TEMP "JVT Installer Smoke $testId"
-$customPath = Join-Path $scratch 'Custom JVT'
+$customPath = Join-Path $scratch 'Absent Parent\Custom JVT'
 $conflictPath = Join-Path $scratch 'Existing Portable Folder'
 $startLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'JVT\JVT.lnk'
 $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'JVT.lnk'
@@ -169,13 +169,21 @@ function Stop-SmokeApp {
     }
 }
 
+function Test-InstallerStopped {
+    try { $mutex = [Threading.Mutex]::OpenExisting('Local\Janicxz.JVT.Setup') }
+    catch [Threading.WaitHandleCannotBeOpenedException] { return $true }
+    $mutex.Dispose()
+    return $false
+}
+
 function Wait-Uninstalled([string]$Root) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
         $key = $reg.OpenSubKey($keyName)
         if ($key) { $key.Dispose() }
         if (!$key -and !(Test-Path -LiteralPath (Join-Path $Root 'JVTWpf.exe')) -and
-            !(Test-Path -LiteralPath $startLink) -and !(Test-Path -LiteralPath $desktopLink)) { return }
+            !(Test-Path -LiteralPath $startLink) -and !(Test-Path -LiteralPath $desktopLink) -and
+            (Test-InstallerStopped)) { return }
         Start-Sleep -Milliseconds 200
     } while ($timer.Elapsed.TotalSeconds -lt 25)
     Read-InstallerTrace 'Uninstall completion'
@@ -219,6 +227,20 @@ try {
     Assert-Preserved
     $conflictRegistration = $reg.OpenSubKey($keyName)
     if ($conflictRegistration) { $conflictRegistration.Dispose(); throw 'Rejected install registered an application.' }
+
+    $realJunctionTarget = Join-Path $scratch 'Unrelated Files'
+    $junction = Join-Path $scratch 'Redirected Folder'
+    New-Item -ItemType Directory -Path $realJunctionTarget | Out-Null
+    Add-PreservationFixture (Join-Path $realJunctionTarget 'Personal notes.txt')
+    New-Item -ItemType Junction -Path $junction -Value $realJunctionTarget | Out-Null
+    try {
+        $redirectedPath = Join-Path $junction 'Missing Parent\JVT'
+        Assert-InstallerRefuses "/S /D=$redirectedPath" 'Reject install through a directory junction' 'symbolic link or junction'
+        if (Test-Path -LiteralPath (Join-Path $realJunctionTarget 'Missing Parent')) {
+            throw 'Rejected install created files through a junction.'
+        }
+        Assert-Preserved
+    } finally { Remove-Item -LiteralPath $junction -Force -ErrorAction SilentlyContinue }
 
     Assert-Equal (Invoke-CheckedProcess $installerPath '/S' 'Fresh default per-user install') 0 'Silent install'
     Assert-Installed $defaultPath $Version $Commit
