@@ -43,6 +43,7 @@ internal static class WindowsFFmpegSmoke
             TestPortableUpdates();
             TestFFmpegSetupAssistant(dir);
             TestVerifiedDependencyInstall(dir);
+            TestCombinedFfmpegSetup();
             TestPlaybackDependencyArchive();
             TestRecordingSetupWizard(dir, sample);
             TestShortcutPreferences(sample);
@@ -117,6 +118,7 @@ internal static class WindowsFFmpegSmoke
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
             TestBatchExport(dir, sample);
+            TestWebMExport(dir, sample);
             TestModernCodecExport(dir, sample);
             TestQualityRateControl(dir, sample);
             TestBulkAttributes(sample);
@@ -592,6 +594,7 @@ internal static class WindowsFFmpegSmoke
         var mp4 = typeof(ClipsManager).GetMethod("SessionPreset", hidden).Invoke(manager, null);
         var choice = Activator.CreateInstance(choiceType, true);
         choiceType.GetField("Mp4", hidden).SetValue(choice, mp4);
+        choiceType.GetField("WebM", hidden).SetValue(choice, mp4);
         var gif = Activator.CreateInstance(animation, true);
         animation.GetField("LimitMiB", hidden).SetValue(gif, 1);
         choiceType.GetField("Gif", hidden).SetValue(choice, gif);
@@ -600,12 +603,13 @@ internal static class WindowsFFmpegSmoke
         animation.GetField("LimitMiB", hidden).SetValue(webp, 1);
         choiceType.GetField("WebP", hidden).SetValue(choice, webp);
         var presets = typeof(ClipsManager).GetField("presets", hidden).GetValue(manager);
-        var dialog = (Window)Activator.CreateInstance(windowType, hidden, null, new object[] { new[] { first, second }, presets, true }, null);
+        var dialog = (Window)Activator.CreateInstance(windowType, hidden, null, new object[] { new[] { first, second }, presets, true, true }, null);
         dialog.Owner = manager;
         dialog.Show();
         var panel = (StackPanel)((ScrollViewer)dialog.Content).Content;
         foreach (var box in panel.Children.OfType<CheckBox>()) box.IsChecked = true;
         CapturePresetWindow(dialog, "jvt-issue-57.png");
+        CapturePresetWindow(dialog, "jvt-issue-126.png");
         dialog.Close();
         var enqueue = typeof(ClipsManager).GetMethod("QueueBatch", hidden);
         animation.GetField("Width", hidden).SetValue(gif, 13);
@@ -620,7 +624,7 @@ internal static class WindowsFFmpegSmoke
         }
         animation.GetField("Width", hidden).SetValue(gif, 480);
         var jobs = (IList)enqueue.Invoke(manager, new object[] { new[] { first, second }, choice });
-        if (jobs.Count != 6) throw new Exception("Batch job count did not match selected formats and ranges.");
+        if (jobs.Count != 8) throw new Exception("Batch job count did not match selected formats and ranges.");
         mp4.GetType().GetProperty("Width").SetValue(mp4, 3, null);
         animation.GetField("Width", hidden).SetValue(gif, 13);
         second.End = TimeSpan.Zero;
@@ -630,7 +634,7 @@ internal static class WindowsFFmpegSmoke
             object source = job.GetType().GetField("Completion", hidden).GetValue(job);
             tasks.Add((Task)source.GetType().GetProperty("Task").GetValue(source, null));
         }
-        WaitForDispatcher(() => tasks.All(task => task.IsCompleted), "batch MP4/GIF/WebP encode");
+        WaitForDispatcher(() => tasks.All(task => task.IsCompleted), "batch MP4/WebM/GIF/WebP encode");
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var task in tasks)
         {
@@ -638,13 +642,119 @@ internal static class WindowsFFmpegSmoke
             var results = (IList)task.GetType().GetProperty("Result").GetValue(task, null);
             if (results.Count != 1) throw new Exception("Each batch job should publish one output.");
             var file = (string)results[0].GetType().GetProperty("Path").GetValue(results[0], null);
-            if (!names.Add(file) || !File.Exists(file) || new FileInfo(file).Length > 1048576L)
+            bool isWebM = file.EndsWith(".webm", StringComparison.OrdinalIgnoreCase);
+            if (!names.Add(file) || !File.Exists(file) || (!isWebM && new FileInfo(file).Length > 1048576L))
                 throw new Exception("Batch output collided, was missing, or violated its independent cap.");
+            if (isWebM) CheckWebM(Path.Combine(dir, @"ffmpeg\encoder\ffprobe.exe"), file, true, .85);
         }
-        if (File.ReadAllText(output) != "previous output" || clips.Count != 2 || first.OutputName != name)
+        if (names.Count(path => path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase)) != 2 ||
+            File.ReadAllText(output) != "previous output" || clips.Count != 2 || first.OutputName != name)
             throw new Exception("The batch modified a pre-existing output or editor queue.");
         manager.Close();
-        Console.WriteLine("Batch export: six independent MP4/GIF/WebP outputs, caps, frozen selections and collision protection verified.");
+        Console.WriteLine("Batch export: eight independent MP4/WebM/GIF/WebP outputs, caps, frozen selections and collision protection verified.");
+    }
+
+    private static void TestWebMExport(string dir, string sample)
+    {
+        const string codecs = " V..... libvpx-vp9 decoder or encoder details\n A..... libopus Opus";
+        if (!WebMExport.HasCapabilities(codecs, "  E  webm WebM") ||
+            WebMExport.HasCapabilities(codecs.Replace("libopus", "opus"), "  E  webm WebM") ||
+            WebMExport.HasCapabilities(codecs, "  E  matroska Matroska") ||
+            WebMExport.HasCapabilities(codecs.Replace("libvpx-vp9", "libvpx-vp9-other"), "  E  webm WebM"))
+            throw new Exception("WebM output capability matching was not exact.");
+        if (!WebMExport.Supports(CancellationToken.None))
+            throw new Exception("The pinned Windows FFmpeg build does not support WebM, VP9, and Opus.");
+
+        string ffmpeg = Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe");
+        string ffprobe = Path.Combine(dir, @"ffmpeg\encoder\ffprobe.exe");
+        string root = Path.Combine(Path.GetTempPath(), "JVT WebM smoke " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string existing = Path.Combine(root, "match.webm");
+            File.WriteAllText(existing, "preserve");
+            var a = FastClip(sample, "match.mp4", .25, 1.20, true);
+            a.Volume = 65;
+            var clips = new ObservableCollection<VideoClip> { a };
+            var encoder = new FFmpegEncoder(clips) { WebM = true, OutputFolderOverride = root };
+            var outputs = encoder.Encode(160, 96, 450, 24, false, 0, false);
+            if (outputs.Count != 2 || outputs[0].Path == existing || File.ReadAllText(existing) != "preserve")
+                throw new Exception("WebM unexpectedly overwrote a file or failed to publish clip and merge outputs.");
+            foreach (var output in outputs) CheckWebM(ffprobe, output.Path, true, .95);
+            RunFfmpeg(ffmpeg, "-i \""+outputs[1].Path+"\" -map 0:v:0 -map 0:a:0 -f null NUL");
+
+            string silentSource = Path.Combine(root, "silent input.webm");
+            RunFfmpeg(ffmpeg, "-i \""+outputs[0].Path+"\" -an -c:v copy \""+silentSource+"\"");
+            var silent = FastClip(silentSource, "silent output.mp4", 0, .68, true);
+            silent.HasAudio = false;
+            var silence = new FFmpegEncoder(new ObservableCollection<VideoClip> { silent }) { WebM = true, OutputFolderOverride = root, Quality = 31 };
+            foreach (var output in silence.Encode(160, 96, 450, 24, false, 0, false))
+                CheckWebM(ffprobe, output.Path, false, .68);
+            using (var stop = new CancellationTokenSource())
+            {
+                stop.Cancel();
+                encoder.Cancellation = stop.Token;
+                ExpectInstallFailure(() => encoder.Encode(160, 96, 450, 24, false, 0, false), typeof(OperationCanceledException));
+            }
+            if (Directory.EnumerateFiles(root, ".jvt-*").Any())
+                throw new Exception("Cancelled WebM left staging output.");
+
+            var uiClip = FastClip(sample, "webm-format-picker-" + Guid.NewGuid().ToString("N") + ".mp4", .3, 1.15, false);
+            var view = OpenPresetManager(new ObservableCollection<VideoClip> { uiClip }, Path.Combine(root, "preset.json"));
+            view.Show();
+            try
+            {
+                var format = (ComboBox)view.FindName("videoFormatPicker");
+                if (format.SelectedIndex != 0) throw new Exception("MP4 is not the default output.");
+                ((ComboBox)view.FindName("presetPicker")).SelectedItem = "Discord Free";
+                ((ComboBox)view.FindName("comboBoxResolution")).Text = "160x96";
+                ((ComboBox)view.FindName("comboBoxFPS")).Text = "24";
+                ((ComboBox)view.FindName("comboBoxBitrate")).Text = "450";
+                var size = (ComboBox)view.FindName("comboBoxFileSizeMax");
+                var fast = (CheckBox)view.FindName("checkBoxFastExport");
+                format.SelectedIndex = 1;
+                if (size.IsEnabled || fast.IsEnabled || size.Text != "19")
+                    throw new Exception("WebM must disable cap and Fast without changing the saved preset.");
+                var job = view.ExportCurrentAsync(true);
+                WaitForDispatcher(() => job.IsCompleted, "WebM chosen in the editor");
+                var file = job.GetAwaiter().GetResult().Single().Path;
+                try { CheckWebM(ffprobe, file, true, .85); }
+                finally { File.Delete(file); }
+                format.SelectedIndex = 0;
+                if (!size.IsEnabled || !fast.IsEnabled || size.Text != "19")
+                    throw new Exception("Returning to MP4 did not restore the preset controls.");
+                format.SelectedIndex = 1;
+                CapturePresetWindow(view, "jvt-issue-126-editor.png");
+            }
+            finally { view.Close(); }
+        }
+        finally { Directory.Delete(root, true); }
+        Console.WriteLine("WebM: real VP9/Opus trimmed clip and reel, silent WebM input/output, capabilities, cancellation, and collision checks.");
+    }
+
+    private static void CheckWebM(string probe, string path, bool audio, double seconds)
+    {
+        var data = RecentRecordings.Run(probe,
+            "-v error -show_entries format=format_name,duration:stream=codec_name,codec_type -of json \"" + path + "\"",
+            16384, CancellationToken.None);
+        using (var json = System.Text.Json.JsonDocument.Parse(data))
+        {
+            var root = json.RootElement;
+            var format = root.GetProperty("format");
+            double duration = double.Parse(format.GetProperty("duration").GetString(), System.Globalization.CultureInfo.InvariantCulture);
+            var streams = root.GetProperty("streams").EnumerateArray().ToArray();
+            if (!path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) ||
+                !format.GetProperty("format_name").GetString().Split(',').Contains("webm") ||
+                Math.Abs(duration - seconds) > .16 ||
+                streams.Count(s => s.GetProperty("codec_type").GetString() == "audio") != (audio ? 1 : 0) ||
+                !streams.Any(s => s.GetProperty("codec_name").GetString() == "vp9") ||
+                (audio && !streams.Any(s => s.GetProperty("codec_name").GetString() == "opus")))
+                throw new Exception("Unexpected WebM tracks, duration, or container: " + json.RootElement);
+        }
+        byte[] header = new byte[128];
+        using (var f = File.OpenRead(path)) f.ReadExactly(header);
+        if (!System.Text.Encoding.ASCII.GetString(header).Contains("webm"))
+            throw new Exception("The actual EBML header does not identify WebM.");
     }
 
     private static void TestPresetUi(string dir, string sample)
@@ -3534,6 +3644,54 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Recording setup verified: startup and upgrade gates, cancel, two apps, approved stores, no implicit scan, and protected traversal.");
     }
 
+    private static void TestCombinedFfmpegSetup()
+    {
+        var playback = FfmpegSetupSequence.Component.Playback;
+        var encoder = FfmpegSetupSequence.Component.Encoder;
+        var invoked = new List<FfmpegSetupSequence.Component>();
+        var totals = new List<int>();
+        var healthy = new HashSet<FfmpegSetupSequence.Component>();
+        var attempts = 0;
+        var result = FfmpegSetupSequence.RunAsync(true, true, (component, progress, token) =>
+        {
+            invoked.Add(component);
+            progress.Report(Tuple.Create("Downloading… {0}%", 50));
+            progress.Report(Tuple.Create("Verifying the archive checksum…", -1));
+            if (component == encoder && attempts++ == 0) throw new InvalidDataException("SHA-256 mismatch");
+            healthy.Add(component);
+            return Task.FromResult((string)null);
+        }, (_, _, _, overall) => totals.Add(overall), CancellationToken.None).GetAwaiter().GetResult();
+        if (!invoked.SequenceEqual(new[] { playback, encoder }) || !result.Completed.SequenceEqual(new[] { playback }) ||
+            result.StoppedAt != encoder || !(result.Error is InvalidDataException) || !totals.SequenceEqual(totals.OrderBy(n => n)) || totals.Max() >= 100)
+            throw new Exception("Combined setup did not retain playback after encoder checksum failure or completed before validation.");
+        invoked.Clear();
+        result = FfmpegSetupSequence.RunAsync(!healthy.Contains(playback), !healthy.Contains(encoder),
+            (component, _, _) => { invoked.Add(component); healthy.Add(component); return Task.FromResult((string)null); },
+            (_, _, _, _) => { }, CancellationToken.None).GetAwaiter().GetResult();
+        if (!invoked.SequenceEqual(new[] { encoder }) || !result.Completed.SequenceEqual(invoked) || healthy.Count != 2)
+            throw new Exception("Retry attempted to replace working playback, or did not finish the encoder.");
+        invoked.Clear();
+        using (var cancellation = new CancellationTokenSource())
+        {
+            result = FfmpegSetupSequence.RunAsync(true, true, (component, _, token) =>
+            {
+                invoked.Add(component);
+                cancellation.Cancel();
+                token.ThrowIfCancellationRequested();
+                return Task.FromResult((string)null);
+            }, (_, _, _, _) => { }, cancellation.Token).GetAwaiter().GetResult();
+        }
+        if (!invoked.SequenceEqual(new[] { playback }) || !result.Cancelled || result.StoppedAt != playback || result.Completed.Count != 0)
+            throw new Exception("Cancellation started another download or claimed to install an unfinished component.");
+        invoked.Clear();
+        result = FfmpegSetupSequence.RunAsync(true, false,
+            (component, _, _) => { invoked.Add(component); throw new System.Net.Http.HttpRequestException("offline"); },
+            (_, _, _, _) => { }, CancellationToken.None).GetAwaiter().GetResult();
+        if (!invoked.SequenceEqual(new[] { playback }) || !(result.Error is System.Net.Http.HttpRequestException) || result.Completed.Count != 0)
+            throw new Exception("Combined setup did not isolate a playback network failure with an already healthy encoder.");
+        Console.WriteLine("Combined FFmpeg setup: partial success, only-missing retry, checksum and network failures, cancellation, and monotonic progress.");
+    }
+
     private static void TestFFmpegSetupAssistant(string bin)
     {
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -3585,6 +3743,20 @@ internal static class WindowsFFmpegSmoke
                 throw new Exception("Expected compatible playback, encoder, and ffprobe: " + string.Join(" / ", runtime));
 
             var type = assembly.GetType("JVTWpf.FFmpegSetupWindow", true);
+            string empty = Path.Combine(scratch, "fresh");
+            Directory.CreateDirectory(empty);
+            var fresh = new FFmpegSetupWindow(empty);
+            fresh.Show();
+            try
+            {
+                var primary = (Button)type.GetField("installRequired", members).GetValue(fresh);
+                var separate = (Button)type.GetField("playbackInstallButton", members).GetValue(fresh);
+                WaitForDispatcher(() => primary.IsVisible && primary.IsEnabled, "combined install button");
+                if (separate.IsVisible) throw new Exception("Individual install button escaped the collapsed advanced controls.");
+                CapturePresetWindow(fresh, "jvt-issue-127.png");
+            }
+            finally { fresh.Close(); }
+
             var modal = (Window)Activator.CreateInstance(type, members, null, new object[] { root, null }, null);
             modal.Show();
             try
@@ -3745,8 +3917,13 @@ internal static class WindowsFFmpegSmoke
             view.Show();
             try
             {
+                var primary = (Button)uiType.GetField("installRequired", members).GetValue(view);
                 var button = (Button)uiType.GetField("installButton", members).GetValue(view);
-                WaitForDispatcher(() => button.IsVisible && button.IsEnabled, "automatic encoder installer with missing tools");
+                WaitForDispatcher(() => primary.IsVisible && primary.IsEnabled, "combined setup with missing tools");
+                if (button.IsVisible) throw new Exception("Separate encoder repair should be hidden initially.");
+                var advanced = ((StackPanel)((ScrollViewer)view.Content).Content).Children.OfType<Expander>().Single();
+                advanced.IsExpanded = true;
+                WaitForDispatcher(() => button.IsVisible && button.IsEnabled, "advanced encoder repair with missing tools");
                 if (Directory.Exists(viewRoot)) throw new Exception("Opening setup modified the filesystem without approval.");
                 CapturePresetWindow(view, "jvt-issue-110-install.png");
             }
