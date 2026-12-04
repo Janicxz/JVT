@@ -65,3 +65,6 @@ code{font: .84em var(--mono);color:var(--ink)}
 @media(max-width:850px){.hero{grid-template-columns:1fr;min-height:0;padding-block:54px}.intro{max-width:50ch}.demo{max-width:680px}.cards{gap:9px}.card{padding:16px}}
 @media(max-width:590px){.wrap{width:calc(100% - 34px)}.masthead{min-height:63px}.masthead nav{gap:13px}.masthead nav a{font-size:.8rem}.brand img{width:30px;height:30px}.hero{padding-block:44px 45px;gap:25px}h1{font-size:clamp(3.2rem,15vw,5rem)}.intro{margin:19px 0}.features,.setup{padding-block:38px}.cards,.setup{grid-template-columns:1fr}.card{padding:17px}.demo-controls{padding:8px 10px;min-height:50px}.demo-head{padding-inline:10px}.footer{align-items:flex-start}.footer nav{flex-wrap:wrap;justify-content:flex-end;gap:7px 15px}.footer .brand img{width:26px;height:26px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
+
+.masthead .brand span{color:var(--muted);font:600 .61rem/1.2 var(--mono);letter-spacing:.095em;white-space:nowrap;margin-left:4px}
+@media(max-width:590px){.masthead .brand span{display:none}}
