@@ -927,12 +927,28 @@ internal static class WindowsFFmpegSmoke
                 Game(encoded, 0, .62) < 500 || Game(encoded, 0, 1.53) < 500)
                 throw new Exception("Decoded separate-track export leaked target audio or modified the unaffected track.");
 
-            fragment.CustomAudio.Separate = false;
             fragment.Effects = new VideoEffects { Speed = 1.25 };
             var next = FastClip(source, "redaction-following.mp4", 2.5, 3.4, true);
-            fragment.Merge = true; fragment.Encode = false;
-            var merged = new FFmpegEncoder(new ObservableCollection<VideoClip> { fragment, next })
-                { OutputFolderOverride = scratch }.Encode(320, 240, 1200, 24, false, 0, true).Last().Path;
+            fragment.Merge = next.Merge = true;
+            fragment.Encode = next.Encode = false;
+            var pair = new ObservableCollection<VideoClip> { fragment, next };
+            var reelFolder = Path.Combine(scratch, "reel");
+            // Refuse to silently drop the separate redacted stream for a reel.
+            ExpectInstallFailure(() => new FFmpegEncoder(pair) { OutputFolderOverride = reelFolder }
+                .Encode(320, 240, 1200, 24, false, 0, true), typeof(InvalidDataException));
+            if (Directory.EnumerateFiles(reelFolder).Any())
+                throw new Exception("A rejected separate-track merge still published a reel.");
+
+            // This reel explicitly mixes both tracks on every source clip.
+            // Otherwise a fast copy of an untouched source may keep two tracks,
+            // which the accurate single-track merge correctly refuses to drop.
+            fragment.CustomAudio.Separate = false;
+            next.CustomAudio = new AudioMix
+            {
+                Tracks = streams.Select(s => new AudioTrackMix { Stream = s.Index }).ToList()
+            };
+            var merged = new FFmpegEncoder(pair) { OutputFolderOverride = reelFolder }
+                .Encode(320, 240, 1200, 24, false, 0, true).Single().Path;
             // Original 0.9–1.5 mute moves to 0.08–0.56; use its interior after re-encoding.
             if (Voice(merged, 0, .18) > 55 || Game(merged, 0, .18) < 400 ||
                 Voice(merged, 0, .94) > 60 || Bleep(merged, 0, .94) < 400)
