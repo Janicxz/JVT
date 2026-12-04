@@ -4465,7 +4465,14 @@ internal static class WindowsFFmpegSmoke
         var begin = typeof(MainWindow).GetMethod("BeginSourceScrub", members);
         var move = typeof(MainWindow).GetMethod("MoveSourceScrub", members);
         var session = typeof(MainWindow).GetField("sourceScrub", members);
+        var toggle = (System.Windows.Controls.Primitives.ToggleButton)main.FindName("visualTimelineToggle");
+        // Advanced now defaults to Timeline. Switch to the actual seek bar
+        // before sending keyboard events to its controls; test Timeline below.
+        toggle.IsChecked = false;
+        main.UpdateLayout();
         var sliderHost = (UserControl)main.FindName("playerTimeSliderCustom");
+        WaitForDispatcher(() => sliderHost.IsVisible && PresentationSource.FromVisual(sliderHost) != null,
+            "the standard seek bar to attach before routing shortcuts");
         var slider = (Slider)sliderHost.FindName("CurrentSlider");
         var start = (Slider)sliderHost.FindName("StartSlider");
         var end = (Slider)sliderHost.FindName("EndSlider");
@@ -4512,7 +4519,6 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Rapid scrubbing lost the newest target, pause state, or clip markers.");
         if (unified) CapturePresetWindow(main, "jvt-issue-72.png");
 
-        var toggle = (System.Windows.Controls.Primitives.ToggleButton)main.FindName("visualTimelineToggle");
         var surface = (TimelineSurface)main.FindName("timelineSurface");
         var timelinePanel = (FrameworkElement)main.FindName("visualTimelinePanel");
         toggle.IsChecked = true;
