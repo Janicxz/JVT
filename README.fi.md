@@ -158,6 +158,8 @@ H.264 säilyy oletusvalintana jakamista varten. HEVC- ja AV1-viennissä voi käy
 
 ## Erävienti
 
+Valitse vientiesiasetuksen vierestä **WebM (.webm)**, jos haluat viedä yksittäisen leikkeen, koko tallenteen tai koosteen WebM-tiedostoksi. WebM on valittavissa myös eräviennissä. Vienti käyttää ohjelmistokoodausta (VP9 ja Opus) ja vaatii FFmpeg-versiolta WebM-paketoinnin sekä `libvpx-vp9`- ja `libopus`-koodaimet. WebM-viennissä ei voi käyttää kokorajaa tai pikakopiointia. Valitse MP4, jos tarvitset Discordin kokorajan.
+
 Valitse tallenteet viimeisimpien tallenteiden luettelosta ja avaa **Erävienti…**. Leikejonosta voit viedä valitun leikkeen useassa muodossa valitsemalla **Useita tiedostomuotoja…**. MP4 käyttää valittua vientiesiasetusta, ja GIF- ja WebP-animaatioilla on omat asetuksensa. Tiedostot nimetään yksilöllisesti, eikä aiempia vientejä korvata.
 
 ## Tallennekansioiden seuranta

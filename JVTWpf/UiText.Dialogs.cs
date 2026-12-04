@@ -63,6 +63,11 @@ namespace JVTWpf
             target["Previous files kept in {0}"] = "Aiemmat tiedostot säilytettiin kansiossa {0}";
             target["Verified playback libraries"] = "Toistokirjastot tarkistettu";
             target["Playback libraries could not be loaded."] = "Toistokirjastoja ei voitu ladata.";
+            target["Video output format"] = "Videon tiedostomuoto";
+            target["WebM · VP9 + Opus · software encoding · no size cap or Fast mode."] = "WebM · VP9 + Opus · ohjelmistokoodaus · ei kokorajaa eikä pikakopiointia.";
+            target["WebM uses the selected preset’s dimensions and rate, without its size cap or Fast mode."] = "WebM käyttää valitun esiasetuksen tarkkuutta ja nopeusasetuksia, mutta ei kokorajaa eikä pikakopiointia.";
+            target["WebM uses software encoding without a file-size cap or Fast mode."] = "WebM käyttää ohjelmistokoodausta ilman kokorajaa tai pikakopiointia.";
+            target[WebMExport.Unavailable] = "WebM-vienti vaatii FFmpeg-version, joka sisältää WebM-paketoinnin sekä libvpx-vp9- ja libopus-koodaimet. Vaihda koodain FFmpeg-asetuksissa tai valitse MP4.";
             target["FFmpeg setup assistant"] = "FFmpegin asennusavustaja";
             target["Check the tools JVT uses for preview, export, and media details."] = "Tarkista JVT:n esikatselussa, viennissä ja mediatiedoissa tarvittavat työkalut.";
             target["Playback runtime"] = "Esikatselun ajonaikaiset kirjastot";

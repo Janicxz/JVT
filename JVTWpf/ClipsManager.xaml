@@ -155,6 +155,11 @@
                             <DataTemplate><TextBlock Text="{Binding Converter={StaticResource TranslateText}}"/></DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
+                    <ComboBox x:Name="videoFormatPicker" Width="115" Margin="0,0,8,2" SelectedIndex="0"
+                              AutomationProperties.Name="{local:UiTextExtension 'Video output format'}">
+                        <ComboBoxItem Content="MP4"/>
+                        <ComboBoxItem Content="WebM (.webm)"/>
+                    </ComboBox>
                     <Button x:Name="savePresetButton" Content="{local:UiTextExtension 'Save preset'}" Padding="10,3" Margin="0,0,12,0"/>
                     <ToggleButton x:Name="exportSettingsToggle" Content="{local:UiTextExtension 'Settings…'}" Visibility="Collapsed" Padding="10,3" Margin="0,0,8,0"/>
                     <WrapPanel x:Name="clipTools">
