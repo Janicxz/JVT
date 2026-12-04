@@ -48,7 +48,7 @@ Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shi
 
 Uudessa työtilassa video vie suurimman osan ikkunasta. Toistokohta ja toistopainikkeet ovat videon alla, ja pikavienti on edelleen näkyvissä alareunassa. Avaa leikkeet **Jono**-painikkeella, leikkeen asetukset **Näytä**-valikosta ja kohokohta-, istunto- ja rajaustoiminnot **Muokkaustyökalut**-painikkeella. Näytä-valikosta voit palauttaa oletusasettelun tai vaihtaa erillisiin ikkunoihin. JVT muistaa aiemmin tallennetun työtilan ja paneelikoot.
 
-Valitse **Näytä → Irrota lähde-esikatselu…**, jos haluat siirtää videon toiselle näytölle. Erillinen ikkuna käyttää samaa toistoa, ääntä ja toistokohtaa kuin pääikkuna. **Palauta pääikkunaan**, Esc tai ikkunan sulkeminen palauttaa esikatselun. Koosteen esikatseluun vaihtaminen palauttaa lähde-esikatselun pääikkunaan.
+Valitse **Näytä → Irrota lähde-esikatselu…**, jos haluat siirtää videon toiselle näytölle. Erillinen ikkuna näyttää saman videon. Käytä pääikkunan säätimiä tai erillisen ikkunan pikanäppäimiä. **Palauta lähde-esikatselu**, Esc tai ikkunan sulkeminen palauttaa esikatselun. Koosteen esikatseluun vaihtaminen palauttaa lähde-esikatselun pääikkunaan.
 
 ## Toistoväli ja avainruudut
 

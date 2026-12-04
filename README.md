@@ -79,7 +79,7 @@ A fresh layout gives most of the window to the video. The playhead and transport
 
 Drag the dividers to resize the queue and inspector. **View** can hide either panel, reveal the detailed queue columns, or reset to the video-first layout. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
 
-Choose **View → Undock source preview…** to move the active source preview to another display while editing in the main window. The separate window shares the editor's playback, audio and playhead. **Dock source preview**, Escape, or closing the window returns it to the editor. Switching to Sequence preview docks the source again. Rendered Preview continues to open its own window.
+Choose **View → Undock source preview…** to move the active source preview to another display while editing in the main window. The separate window displays the same video and audio. Keep using the controls in the main editor, or use playback keyboard shortcuts in the detached window. **Dock source preview**, Escape, or closing the window returns it to the editor. Switching to Sequence preview docks the source again. Rendered Preview continues to open its own window.
 
 ## Split, remove a range, or duplicate a clip
 

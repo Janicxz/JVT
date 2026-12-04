@@ -16,6 +16,7 @@ namespace JVTWpf
 {
     internal static class FlyleafRuntime
     {
+        internal const string ReleasePage = "https://github.com/SuRGeoNix/Flyleaf/releases/tag/v3.11.3";
         internal const string FolderName = "playback-flyleaf-x64";
         internal static readonly string[] NativeLibraries =
         {
@@ -27,14 +28,13 @@ namespace JVTWpf
         internal static void Initialize()
         {
             if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
-                throw new InvalidDataException("Flyleaf requires 64-bit Windows on x64.");
+                throw new InvalidDataException(UiText.Get("Flyleaf playback requires Windows x64."));
             var folder = Path.Combine(FFmpegRuntime.InstallationRoot, FolderName);
             foreach (var name in NativeLibraries)
             {
                 string path = Path.Combine(folder, name);
                 if (!File.Exists(path) || !FFmpegRuntime.PlaybackMachineMatches(path, true))
-                    throw new InvalidDataException("Missing or incompatible x64 Flyleaf FFmpeg 9 library: " + name +
-                        ". Use the matched shared DLL set in ffmpeg/playback-flyleaf-x64.");
+                    throw new InvalidDataException(UiText.Format("Missing or incompatible x64 Flyleaf FFmpeg 9 library: {0}. Put the matched shared DLLs in {1}.", name, folder));
             }
             FlyleafLib.Engine.Start(new EngineConfig
             {
@@ -69,6 +69,10 @@ namespace JVTWpf
             config.Player.AutoPlay = false;
             config.Player.SeekAccurate = true;
             config.Player.UICurTime = UIRefreshType.PerFrame;
+            // A disabled or missing audio output must not leave the upstream player's
+            // A/V loop trying to use a null audio voice. The demuxer still reports
+            // embedded audio tracks so standalone exports can retain them.
+            config.Audio.Enabled = !FlyleafRuntime.SoftwareTest && FlyleafLib.Engine.Audio?.Failed != true;
             config.Video.VideoAcceleration = !FlyleafRuntime.SoftwareTest;
             if (FlyleafRuntime.SoftwareTest) config.Video.GPUAdapter = "WARP";
             player = new Player(config);

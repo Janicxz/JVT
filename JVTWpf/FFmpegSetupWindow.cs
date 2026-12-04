@@ -87,7 +87,7 @@ namespace JVTWpf
             automatic.Children.Add(installProgress);
             panel.Children.Add(automatic);
             panel.Children.Add(Text("Manual and offline installation"));
-            panel.Children.Add(Text("Get the original compatible playback DLL set or keep a known working copy. Get a standalone Windows encoder package from a distributor listed by FFmpeg. Review its source, license and published checksums before extracting it."));
+            panel.Children.Add(Text("Get the matching x64 FFmpeg 9 libraries from the Flyleaf 3.11.3 release. The standalone encoder and probe are separate. Check the source, license and archive checksum before extracting."));
             panel.Children.Add(Text(UiText.Format("Put the complete playback DLL set in {0}. Put ffmpeg.exe and ffprobe.exe together in ffmpeg/encoder. Back up existing files before copying and restart JVT after changing playback DLLs.",
                 "ffmpeg/" + FFmpegSetupCheck.PlaybackFolderName)));
             var destination = new TextBox { Text = runtimeRoot, IsReadOnly = true, Margin = new Thickness(0, 6, 0, 4) };
@@ -97,6 +97,7 @@ namespace JVTWpf
             var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
             var folder = MakeButton("Open JVT folder", () => OpenDirectory(Path.GetDirectoryName(runtimeRoot)));
             actions.Children.Add(folder);
+            actions.Children.Add(MakeButton("Flyleaf playback download page", () => OpenDirectory(FlyleafRuntime.ReleasePage)));
             inspect = MakeButton("Inspect extracted folder…", InspectFolder);
             actions.Children.Add(inspect);
             recheck = MakeButton("Recheck installed tools", async () => await RecheckAsync());

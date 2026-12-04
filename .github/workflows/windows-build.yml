@@ -51,7 +51,7 @@ jobs:
           "$hash  JVT-Windows-Portable.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
       - name: Check startup and exercise the real preview and software encoder
         timeout-minutes: 19
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           function Invoke-JvtDependencyCheck($executable, $label) {
@@ -72,7 +72,8 @@ jobs:
           $bad = Invoke-JvtDependencyCheck $app 'reject missing FFmpeg 9 playback libraries'
           if ($bad -ne 2) { throw "Missing DLL set should exit 2, got $bad" }
           $archive = Join-Path $env:RUNNER_TEMP 'jvt-flyleaf.7z'
-          Invoke-WebRequest 'https://github.com/SuRGeoNix/Flyleaf/releases/download/v3.11.3/Flyleaf_v3.11.3.7z' -OutFile $archive
+          & curl.exe --fail --location --silent --show-error --retry 2 --max-time 120 --output $archive 'https://github.com/SuRGeoNix/Flyleaf/releases/download/v3.11.3/Flyleaf_v3.11.3.7z'
+          if ($LASTEXITCODE) { throw 'Could not download the playback test archive.' }
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine '1280cb89c6c5bc6d7d776152274167651c92a0b83fc1507e7106c6cdee3b1d18') { throw 'Unexpected playback test archive checksum.' }
           & 7z x $archive "-o$env:RUNNER_TEMP/jvt-playback" 'FFmpeg/*.dll' -y | Out-Null
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -176,6 +177,9 @@ jobs:
           } finally {
             if (!$gui.HasExited) { Stop-Process -Id $gui.Id -Force }
           }
+          # Check real decoded frames before the wider regression suite.
+          pwsh -NoProfile -File ./tests/Test-Flyleaf.ps1 -Package $portable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./tests/WindowsRecoverySmoke.ps1 -Portable $portable -Sample $spaced
           dotnet publish tests/WindowsFFmpegSmoke.csproj -c Release -r win-x64 --self-contained false -o smoke
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -199,10 +203,6 @@ jobs:
           $bin = (Resolve-Path package).Path
           python research/hybrid_render.py --ffmpeg (Join-Path $bin 'ffmpeg/encoder/ffmpeg.exe') --ffprobe (Join-Path $bin 'ffmpeg/encoder/ffprobe.exe') | Tee-Object -FilePath hybrid-render-results.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Verify decoded frame identity and native Flyleaf playback
-        timeout-minutes: 4
-        shell: pwsh
-        run: ./tests/Test-Flyleaf.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
