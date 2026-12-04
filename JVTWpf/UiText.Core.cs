@@ -383,10 +383,10 @@ namespace JVTWpf
             target["Install to: {0}"] = "Asenna kansioon: {0}";
             target["This installs only the standalone encoder and probe. Preview playback libraries are still installed manually."] = "Tämä asentaa vain erillisen koodaimen ja FFproben. Esikatselukirjastot asennetaan edelleen käsin.";
             target["Automatic playback setup"] = "Automaattinen toiston määritys";
-            target["FFmpeg-Builds FFmpeg {0} · Windows x64 · 83 MB · LGPL shared libraries"] = "FFmpeg-Builds FFmpeg {0} · Windows x64 · 83 Mt · jaetut LGPL-kirjastot";
+            target["Flyleaf FFmpeg {0} · Windows x64 · 39 MB · LGPL shared libraries"] = "Flyleaf FFmpeg {0} · Windows x64 · 39 Mt · jaetut LGPL-kirjastot";
             target["Download and install playback libraries…"] = "Lataa ja asenna toistokirjastot…";
             target["The encoder and probe are separate from playback libraries."] = "Koodaus- ja analyysityökalut asennetaan erikseen toistokirjastoista.";
-            target["Download FFmpeg-Builds FFmpeg {0} playback libraries (Windows x64, 83 MB, LGPL) directly from GitHub? A working set is kept. An incomplete set is backed up. Destination: {1}"] = "Ladataanko FFmpeg-Builds FFmpeg {0} -toistokirjastot (Windows x64, 83 Mt, LGPL) suoraan GitHubista? Toimivat kirjastot säilytetään ja puutteelliset varmuuskopioidaan. Kohde: {1}";
+            target["Download Flyleaf FFmpeg {0} playback libraries (Windows x64, 39 MB, LGPL) directly from GitHub? A working set is kept. An incomplete set is backed up. Destination: {1}"] = "Ladataanko Flyleaf FFmpeg {0} -toistokirjastot (Windows x64, 39 Mt, LGPL) suoraan GitHubista? Toimivat kirjastot säilytetään ja puutteelliset varmuuskopioidaan. Kohde: {1}";
             target["Playback libraries are ready. Restart JVT to load them."] = "Toistokirjastot ovat valmiina. Lataa ne käynnistämällä JVT uudelleen.";
             target["Playback libraries installed. Restart JVT. Previous files kept in {0}"] = "Toistokirjastot asennettiin. Käynnistä JVT uudelleen. Aiemmat tiedostot säilytettiin kansiossa {0}";
             target["Playback setup cancelled. Existing files were kept."] = "Toiston määritys peruttiin. Aiemmat tiedostot säilytettiin.";

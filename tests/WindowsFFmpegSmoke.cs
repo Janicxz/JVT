@@ -3507,7 +3507,6 @@ internal static class WindowsFFmpegSmoke
 
     private static void TestPlaybackDependencyArchive()
     {
-        const string prefix = "ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1/";
         const BindingFlags hidden = BindingFlags.Static | BindingFlags.NonPublic;
         var assembly = typeof(MainWindow).Assembly;
         var extract = assembly.GetType("JVTWpf.FlyleafDependencyInstaller", true).GetMethod("ExtractExact", hidden);
@@ -3528,9 +3527,8 @@ internal static class WindowsFFmpegSmoke
             using (var stream = File.Create(archive))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
             {
-                foreach (var name in FlyleafRuntime.NativeLibraries.Skip(omitLibrary ? 1 : 0).Select(n => "bin/" + n)
-                    .Concat(new[] { "LICENSE.txt", "bin/ffmpeg.exe" }))
-                    using (var entry = zip.CreateEntry(prefix + name).Open()) entry.WriteByte(42);
+                foreach (var name in FlyleafRuntime.NativeLibraries.Skip(omitLibrary ? 1 : 0).Concat(new[] { "LICENSE.txt" }))
+                    using (var entry = zip.CreateEntry(name).Open()) entry.WriteByte(42);
                 if (extra != null)
                 {
                     var item = zip.CreateEntry(extra);
@@ -3541,9 +3539,9 @@ internal static class WindowsFFmpegSmoke
         };
         try
         {
-            foreach (var bad in new[] { "../outside.dll", prefix + "bin/AVCODEC-63.DLL", prefix + "bin/unrelated.dll", prefix + "doc/link" })
+            foreach (var bad in new[] { "../outside.dll", "avcodec-63.dll", "unrelated.dll", "LICENSE.txt" })
             {
-                make(bad, bad.EndsWith("/link") ? unchecked((int)0xa0000000) : 0, false);
+                make(bad, bad == "LICENSE.txt" ? unchecked((int)0xa0000000) : 0, false);
                 ExpectInstallFailure(() => extract.Invoke(null, new object[] { archive, payload, CancellationToken.None }), typeof(InvalidDataException));
                 if (Directory.GetFiles(payload).Length != 0) throw new Exception("Rejected playback ZIP wrote files.");
             }

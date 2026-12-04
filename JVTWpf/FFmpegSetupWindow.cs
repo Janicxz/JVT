@@ -70,7 +70,7 @@ namespace JVTWpf
             automaticPlayback = new StackPanel { Visibility = Visibility.Collapsed };
             automaticPlayback.Children.Add(new TextBlock { Text = UiText.Get("Automatic playback setup"),
                 FontSize = 17, FontWeight = FontWeights.SemiBold });
-            automaticPlayback.Children.Add(Text(UiText.Format("FFmpeg-Builds FFmpeg {0} · Windows x64 · 83 MB · LGPL shared libraries",
+            automaticPlayback.Children.Add(Text(UiText.Format("Flyleaf FFmpeg {0} · Windows x64 · 39 MB · LGPL shared libraries",
                 FlyleafDependencyInstaller.Version)));
             automaticPlayback.Children.Add(Text(UiText.Format("Install to: {0}", FlyleafDependencyInstaller.Destination(runtimeRoot))));
             var playbackActions = new WrapPanel();
@@ -153,7 +153,7 @@ namespace JVTWpf
                 return;
             }
             var owner = Window.GetWindow(automatic);
-            var prompt = playback ? UiText.Format("Download FFmpeg-Builds FFmpeg {0} playback libraries (Windows x64, 83 MB, LGPL) directly from GitHub? A working set is kept. An incomplete set is backed up. Destination: {1}",
+            var prompt = playback ? UiText.Format("Download Flyleaf FFmpeg {0} playback libraries (Windows x64, 39 MB, LGPL) directly from GitHub? A working set is kept. An incomplete set is backed up. Destination: {1}",
                 FlyleafDependencyInstaller.Version, FlyleafDependencyInstaller.Destination(runtimeRoot)) :
                 UiText.Format("Download Gyan.dev FFmpeg {0} Essentials (Windows x64, 119 MB, GPL build) directly from its provider? A working encoder pair is kept. An incomplete pair is backed up before replacement. Destination: {1}",
                 FfmpegDependencyInstaller.Version, FfmpegDependencyInstaller.Destination(runtimeRoot));

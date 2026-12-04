@@ -86,7 +86,7 @@ Välitystiedosto vaikuttaa vain lähteen esikatseluun. JVT tarkistaa aikaleimat,
 
 ## FFmpeg
 
-Windows x64: **Lataa ja asenna koodaustyökalut** hakee puuttuvat erilliset FFmpeg- ja FFprobe-työkalut suoraan Gyan.deviltä vasta vahvistuksen jälkeen. JVT tarkistaa paketin ja testaa työkalut ennen asennusta. Toimiva paketti säilyy ennallaan. **Lataa ja asenna toistokirjastot** hakee tarvittaessa tarkistetut FFmpeg-Builds 9.1 -toistokirjastot (Windows x64, LGPL). JVT testaa kirjastot erillisessä prosessissa ennen asennusta. Käynnistä JVT asennuksen jälkeen uudelleen. Asennus käsin ja ilman verkkoyhteyttä on edelleen mahdollinen.
+Windows x64: **Lataa ja asenna koodaustyökalut** hakee puuttuvat erilliset FFmpeg- ja FFprobe-työkalut suoraan Gyan.deviltä vasta vahvistuksen jälkeen. JVT tarkistaa paketin ja testaa työkalut ennen asennusta. Toimiva paketti säilyy ennallaan. **Lataa ja asenna toistokirjastot** hakee tarvittaessa tarkistetut Flyleafin FFmpeg-toistokirjastot (Windows x64, LGPL). JVT testaa kirjastot erillisessä prosessissa ennen asennusta. Käynnistä JVT asennuksen jälkeen uudelleen. Asennus käsin ja ilman verkkoyhteyttä on edelleen mahdollinen.
 
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:

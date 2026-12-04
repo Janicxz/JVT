@@ -11,34 +11,34 @@ namespace JVTWpf
 {
     internal static class FlyleafDependencyInstaller
     {
-        internal const string Version = "9.1-7-gb19b76de55";
-        internal const string Release = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45";
-        internal const string Source = "https://github.com/FFmpeg/FFmpeg/commit/b19b76de55";
-        private const string Package = "ffmpeg-n" + Version + "-win64-lgpl-shared-9.1";
-        internal const string Archive = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/" + Package + ".zip";
-        internal const string Digest = "6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7";
-        internal const long DownloadBytes = 82792900;
+        internal const string Version = "53b08558ea";
+        internal const string Release = "https://github.com/SuRGeoNix/FFmpeg/releases/tag/flyleaf-20261122";
+        internal const string Source = "https://github.com/SuRGeoNix/FFmpeg/commit/53b08558ea";
+        private const string Package = "ffmpeg-flyleaf-" + Version + "-win64-lgpl-shared";
+        internal const string Archive = "https://github.com/SuRGeoNix/FFmpeg/releases/download/flyleaf-20261122/" + Package + ".zip";
+        internal const string Digest = "1ae79cbe67c969cb0bc8547de2df22de023bc7727a67a176ba1d65b851cde826";
+        internal const long DownloadBytes = 39179065;
         internal const string ProbeArgument = "--validate-staged-playback";
         private const string Notice = "UPSTREAM-LICENSE.txt";
         private const string SourceRecord = "JVT-PLAYBACK-SOURCE.txt";
         private const long ExpandedLimit = 350L * 1024 * 1024;
         private static readonly Dictionary<string, string> Approved = FlyleafRuntime.NativeLibraries.ToDictionary(
-            name => Package + "/bin/" + name, StringComparer.Ordinal);
+            name => name, StringComparer.Ordinal);
 
         private static readonly Dictionary<string, string> RuntimeDigests = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "avcodec-63.dll", "5d63eaf7bf12296f446f312941913a77ca8b8d70e306a2fdeeddac1a44d9c901" },
-            { "avdevice-63.dll", "4fe17f51949dbde9fc08e3d8c695e0fa3429c260241e3aae51a16d2295ac4390" },
-            { "avfilter-12.dll", "28b43e91112e5b1ecbb158cdcefa680b29f349686dad907ff1b94ee8b870d854" },
-            { "avformat-63.dll", "f77d4dd6336ff681dc06dc59fb2614ab509b74ad7868fccd7d29f04c1fbd28c9" },
-            { "avutil-61.dll", "fba5a5e5ece08519a1b6709e91684752a42d360fcca48c0d32b232a65c7d6622" },
-            { "swresample-7.dll", "58e17294bf566bb83948688b8209432c0a6f1c6a79d11cf51c11f7b648872159" },
-            { "swscale-10.dll", "061ea3bb6bdcb01349e38f4040a9539585102bc629d76f480bf4989e8658fa27" },
+            { "avcodec-63.dll", "c762ea7a54e9a066578cde0ee90f18afe3475d1ca827b1c34d187bf588f4b341" },
+            { "avdevice-63.dll", "1650d946f9583de5465a2fed3932aa84052eba62b85b2abeed302e64411dc2bf" },
+            { "avfilter-12.dll", "c1d51e97303bc0eba46f2d9929f5ee2619552d6a2b6d25f7099821bc94ed5176" },
+            { "avformat-63.dll", "7172fbc52447bd3ff12ae76f71fdd23a848316d9130f63a3843b64401aa43c74" },
+            { "avutil-61.dll", "c5230ee2602733abba41bd7841027ec9cfa9f68bd3c69f4f1a54d77bf44dae7d" },
+            { "swresample-7.dll", "a60a13776e4ba1d9f21717491f907af81831642cb3e88391219fff0b25041877" },
+            { "swscale-10.dll", "6da807e810de3c9bcf3714d0abae3b2c4b26a365a68d65fc4b9a8a3e122f649c" },
         };
 
         static FlyleafDependencyInstaller()
         {
-            Approved.Add(Package + "/LICENSE.txt", Notice);
+            Approved.Add("LICENSE.txt", Notice);
         }
 
         internal static string Destination(string root) => Path.Combine(Path.GetFullPath(root), FlyleafRuntime.FolderName);
@@ -98,7 +98,7 @@ namespace JVTWpf
             TestPlayerInChild(stage, token);
             File.WriteAllLines(Path.Combine(payload, SourceRecord), new[]
             {
-                "FFmpeg-Builds FFmpeg " + Version + " LGPL shared Windows x64", "Archive: " + Archive,
+                "Flyleaf-patched FFmpeg " + Version + " LGPL shared Windows x64", "Archive: " + Archive,
                 "SHA-256: " + Digest, "FFmpeg source revision: " + Source, "Build provider: " + Release,
                 "License: LGPL v3 or later (see UPSTREAM-LICENSE.txt)."
             });
@@ -164,23 +164,12 @@ namespace JVTWpf
                 FfmpegDependencyInstaller.VerifyDigest(Path.Combine(payload, file.Key), file.Value, CancellationToken.None);
         }
 
-        private static bool CatalogEntry(string path, string[] segments, bool directory)
-        {
-            if (segments.Length == 1) return directory;
-            string section = segments[1];
-            if (section == "bin")
-                return (segments.Length == 2 && directory) || (!directory && segments.Length == 3 &&
-                    (Approved.ContainsKey(path) || segments[2] == "ffmpeg.exe" || segments[2] == "ffprobe.exe" || segments[2] == "ffplay.exe"));
-            return Approved.ContainsKey(path) && !directory || section == "doc" || section == "include" ||
-                section == "lib" || section == "presets";
-        }
-
         internal static void ExtractExact(string file, string payload, CancellationToken token)
         {
             using (var input = File.OpenRead(file))
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read, false))
             {
-                if (zip.Entries.Count > 256) throw new InvalidDataException("The archive contains too many entries.");
+                if (zip.Entries.Count > 12) throw new InvalidDataException("The archive contains too many entries.");
                 var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var mapped = new List<ZipArchiveEntry>();
                 long expanded = 0;
@@ -188,25 +177,16 @@ namespace JVTWpf
                 {
                     token.ThrowIfCancellationRequested();
                     string path = entry.FullName;
-                    bool directory = path.EndsWith("/", StringComparison.Ordinal);
-                    var segments = path.TrimEnd('/').Split('/');
                     int kind = (int)((uint)entry.ExternalAttributes >> 16) & 0xF000;
-                    if (path.Length > 256 || path.IndexOfAny(new[] { '\\', ':', '\0' }) >= 0 ||
-                        segments[0] != Package || segments.Any(x => x.Length == 0 || x == "." || x == ".." ||
-                            x.EndsWith(" ", StringComparison.Ordinal) || x.EndsWith(".", StringComparison.Ordinal) ||
-                            x.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) || !names.Add(path.TrimEnd('/')) ||
-                        (entry.ExternalAttributes & 0x400) != 0 || (kind != 0 && kind != (directory ? 0x4000 : 0x8000)) ||
-                        (directory && entry.Length != 0) || !CatalogEntry(path, segments, directory))
+                    if (!Approved.ContainsKey(path) || !names.Add(path) ||
+                        (entry.ExternalAttributes & 0x400) != 0 || (kind != 0 && kind != 0x8000))
                         throw new InvalidDataException("The archive contains an unsafe, unexpected, or duplicate entry.");
                     if (entry.Length < 0 || entry.Length > ExpandedLimit - expanded)
                         throw new InvalidDataException("The expanded archive exceeds the safety limit.");
                     expanded += entry.Length;
-                    if (!directory && Approved.ContainsKey(path))
-                    {
-                        if (entry.Length <= 0 || entry.Length > (path.EndsWith(".dll", StringComparison.Ordinal) ? 128L * 1024 * 1024 : 256 * 1024))
-                            throw new InvalidDataException("An approved file has an invalid size.");
-                        mapped.Add(entry);
-                    }
+                    if (entry.Length <= 0 || entry.Length > (path.EndsWith(".dll", StringComparison.Ordinal) ? 128L * 1024 * 1024 : 256 * 1024))
+                        throw new InvalidDataException("An approved file has an invalid size.");
+                    mapped.Add(entry);
                 }
                 if (mapped.Count != Approved.Count) throw new InvalidDataException("The archive is missing approved files.");
                 foreach (var entry in mapped)
