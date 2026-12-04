@@ -43,6 +43,7 @@ internal static class WindowsFFmpegSmoke
             TestPortableUpdates();
             TestFFmpegSetupAssistant(dir);
             TestVerifiedDependencyInstall(dir);
+            TestPlaybackDependencyArchive();
             TestRecordingSetupWizard(dir, sample);
             TestShortcutPreferences(sample);
             TestPlaybackArchitecture(dir);
@@ -3502,6 +3503,59 @@ internal static class WindowsFFmpegSmoke
         }
         finally { Directory.Delete(scratch, true); }
         Console.WriteLine("FFmpeg setup verified: missing/corrupt dependencies, local file-only inspection, cancellation, real installed tool checks and WPF checklist.");
+    }
+
+    private static void TestPlaybackDependencyArchive()
+    {
+        const BindingFlags hidden = BindingFlags.Static | BindingFlags.NonPublic;
+        var assembly = typeof(MainWindow).Assembly;
+        var extract = assembly.GetType("JVTWpf.FlyleafDependencyInstaller", true).GetMethod("ExtractExact", hidden);
+        var redirect = assembly.GetType("JVTWpf.FfmpegDependencyInstaller", true).GetMethod("IsGitHubAssetRedirect", hidden);
+        foreach (var uri in new[] { "https://github.com/elsewhere", "http://release-assets.githubusercontent.com/github-production-release-asset/x",
+            "https://release-assets.githubusercontent.com:8443/github-production-release-asset/x",
+            "https://release-assets.githubusercontent.com.example.test/github-production-release-asset/x" })
+            if ((bool)redirect.Invoke(null, new object[] { new Uri(uri) })) throw new Exception("Unexpected asset redirect allowed.");
+        if (!(bool)redirect.Invoke(null, new object[] { new Uri("https://release-assets.githubusercontent.com/github-production-release-asset/x") }))
+            throw new Exception("Expected GitHub asset redirect was rejected.");
+
+        var root = Path.Combine(Path.GetTempPath(), "JVT playback archive " + Guid.NewGuid().ToString("N"));
+        var payload = Path.Combine(root, "payload");
+        Directory.CreateDirectory(payload);
+        var archive = Path.Combine(root, "fixture.zip");
+        Action<string, int, bool> make = (extra, flags, omitLibrary) =>
+        {
+            using (var stream = File.Create(archive))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+            {
+                foreach (var name in FlyleafRuntime.NativeLibraries.Skip(omitLibrary ? 1 : 0).Concat(new[] { "LICENSE.txt" }))
+                    using (var entry = zip.CreateEntry(name).Open()) entry.WriteByte(42);
+                if (extra != null)
+                {
+                    var item = zip.CreateEntry(extra);
+                    item.ExternalAttributes = flags;
+                    using (var entry = item.Open()) entry.WriteByte(42);
+                }
+            }
+        };
+        try
+        {
+            foreach (var bad in new[] { "../outside.dll", "avcodec-63.dll", "unrelated.dll", "LICENSE.txt" })
+            {
+                make(bad, bad == "LICENSE.txt" ? unchecked((int)0xa0000000) : 0, false);
+                ExpectInstallFailure(() => extract.Invoke(null, new object[] { archive, payload, CancellationToken.None }), typeof(InvalidDataException));
+                if (Directory.GetFiles(payload).Length != 0) throw new Exception("Rejected playback ZIP wrote files.");
+            }
+            make(null, 0, true);
+            ExpectInstallFailure(() => extract.Invoke(null, new object[] { archive, payload, CancellationToken.None }), typeof(InvalidDataException));
+            make(null, 0, false);
+            ExpectInstallFailure(() => extract.Invoke(null, new object[] { archive, payload, new CancellationToken(true) }), typeof(OperationCanceledException));
+            extract.Invoke(null, new object[] { archive, payload, CancellationToken.None });
+            if (Directory.GetFiles(payload).Length != 8 || File.Exists(Path.Combine(payload, "ffmpeg.exe")) ||
+                !File.Exists(Path.Combine(payload, "UPSTREAM-LICENSE.txt")))
+                throw new Exception("The playback extractor did not retain only the native library set and license.");
+        }
+        finally { Directory.Delete(root, true); }
+        Console.WriteLine("Playback ZIP checks passed: exact output mapping, missing DLL, unexpected DLL, traversal, duplicates, links, cancellation, and restricted redirects.");
     }
 
     private static void TestVerifiedDependencyInstall(string bin)

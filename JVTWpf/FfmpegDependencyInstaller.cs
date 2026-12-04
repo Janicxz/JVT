@@ -26,6 +26,7 @@ namespace JVTWpf
         internal const string LicenseUrl = "https://ffmpeg.org/legal.html";
         internal const string Digest = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd";
         internal const long DownloadBytes = 119467219;
+        internal const string SetupNote = "SETUP.txt";
         private const long ExpandedLimit = 400L * 1024 * 1024;
         private const string Prefix = "ffmpeg-9.1-essentials_build/";
         private static readonly Dictionary<string, string> Selected = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -67,7 +68,7 @@ namespace JVTWpf
                             try
                             {
                                 string zip = Path.Combine(stage, "upstream.zip");
-                                await DownloadAsync(zip, progress, limit.Token).ConfigureAwait(false);
+                                await DownloadAsync(zip, ArchiveUrl, DownloadBytes, false, progress, limit.Token).ConfigureAwait(false);
                                 return InstallArchive(zip, root, stage, progress, limit.Token);
                             }
                             finally { Clean(stage); }
@@ -79,27 +80,53 @@ namespace JVTWpf
             }
         }
 
-        private static async Task DownloadAsync(string target, IProgress<Tuple<string, int>> progress, CancellationToken token)
+        internal static async Task DownloadAsync(string target, string url, long expected, bool allowGitHubAssetRedirect,
+            IProgress<Tuple<string, int>> progress, CancellationToken token)
         {
             using (var handler = new HttpClientHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None, UseCookies = false })
             using (var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan })
-            using (var response = await client.GetAsync(new Uri(ArchiveUrl), HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
             {
-                // A changed URL or redirect is a catalog review, not a fallback.
-                if (response.StatusCode != HttpStatusCode.OK)
-                    throw new IOException("The approved provider returned HTTP " + (int)response.StatusCode + ". Retry or use manual setup.");
-                if (response.Content.Headers.ContentLength.HasValue && response.Content.Headers.ContentLength.Value != DownloadBytes)
-                    throw new InvalidDataException("The upstream archive size does not match the reviewed catalog.");
-                using (var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                using (var file = File.Open(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                using (token.Register(() => source.Dispose()))
+                Uri uri = new Uri(url);
+                int redirects = 0, retries = 0;
+                while (true)
+                using (var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
                 {
-                    try { await CopyDownloadAsync(source, file, DownloadBytes, progress, token).ConfigureAwait(false); }
-                    catch (Exception ex) when (token.IsCancellationRequested && (ex is IOException || ex is ObjectDisposedException))
-                    { throw new OperationCanceledException(token); }
+                    if (allowGitHubAssetRedirect && redirects == 0 && response.StatusCode == HttpStatusCode.Found &&
+                        uri.Host == "github.com" && IsGitHubAssetRedirect(response.Headers.Location))
+                    {
+                        uri = response.Headers.Location;
+                        redirects++;
+                        continue;
+                    }
+                    if (retries < 2 && (response.StatusCode == HttpStatusCode.BadGateway ||
+                        response.StatusCode == HttpStatusCode.ServiceUnavailable || response.StatusCode == HttpStatusCode.GatewayTimeout))
+                    {
+                        response.Dispose();
+                        await Task.Delay(TimeSpan.FromSeconds(2 * ++retries), token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (response.StatusCode != HttpStatusCode.OK)
+                        throw new IOException("The approved provider returned HTTP " + (int)response.StatusCode + ". Retry or use manual setup.");
+                    if (response.Content.Headers.ContentLength.HasValue && response.Content.Headers.ContentLength.Value != expected)
+                        throw new InvalidDataException("The upstream archive size does not match the reviewed catalog.");
+                    using (var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
+                    using (var file = File.Open(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    using (token.Register(() => source.Dispose()))
+                    {
+                        try { await CopyDownloadAsync(source, file, expected, progress, token).ConfigureAwait(false); }
+                        catch (Exception ex) when (token.IsCancellationRequested && (ex is IOException || ex is ObjectDisposedException))
+                        { throw new OperationCanceledException(token); }
+                    }
+                    return;
                 }
             }
         }
+
+        internal static bool IsGitHubAssetRedirect(Uri uri) =>
+            uri != null && uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort &&
+            uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 &&
+            uri.Host == "release-assets.githubusercontent.com" &&
+            uri.AbsolutePath.StartsWith("/github-production-release-asset/", StringComparison.Ordinal);
 
         internal static async Task CopyDownloadAsync(Stream source, Stream output, long expected,
             IProgress<Tuple<string, int>> progress, CancellationToken token)
@@ -236,10 +263,10 @@ namespace JVTWpf
                 throw new InvalidDataException("FFmpeg and FFprobe do not match the reviewed build.");
             string clip = Path.Combine(scratch, "encoder-check.mp4");
             RecentRecordings.Run(ffmpeg, "-nostdin -v error -f lavfi -i color=c=black:s=128x128:r=25 -frames:v 2 -an -c:v libx264 -f mp4 \"" + clip + "\"",
-                4096, token, payload, 15000);
+                4096, token, scratch, 15000);
             if (!File.Exists(clip)) throw new InvalidDataException("The staged encoder could not create the test clip.");
             var probe = RecentRecordings.Run(ffprobe, "-v error -select_streams v:0 -show_entries stream=codec_name,nb_frames -of default=nw=1 \"" + clip + "\"",
-                4096, token, payload, 15000);
+                4096, token, scratch, 15000);
             string output = Encoding.UTF8.GetString(probe);
             if (!output.Contains("codec_name=h264") || !output.Contains("nb_frames=2"))
                 throw new InvalidDataException("FFprobe could not verify the staged encoder's two-frame test clip.");
@@ -258,7 +285,7 @@ namespace JVTWpf
             catch (Exception ex) when (IsInstallError(ex)) { return false; }
         }
 
-        private static void EnsureOrdinaryDirectory(string path)
+        internal static void EnsureOrdinaryDirectory(string path)
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Automatic setup will not follow a redirected installation folder.");
@@ -268,7 +295,7 @@ namespace JVTWpf
         {
             if (!Directory.Exists(destination)) return;
             EnsureOrdinaryDirectory(destination);
-            var allowed = new HashSet<string>(Selected.Values, StringComparer.OrdinalIgnoreCase) { "JVT-ENCODER-SOURCE.txt" };
+            var allowed = new HashSet<string>(Selected.Values, StringComparer.OrdinalIgnoreCase) { "JVT-ENCODER-SOURCE.txt", SetupNote };
             foreach (var name in Directory.EnumerateFileSystemEntries(destination))
             {
                 if (!allowed.Contains(Path.GetFileName(name)) ||
@@ -279,36 +306,63 @@ namespace JVTWpf
 
         internal static string Activate(string payload, string destination, Action<string> afterActivation)
         {
-            VerifyDestination(destination);
+            return ActivateWithValidation(payload, destination, VerifyDestination, afterActivation);
+        }
+
+        internal static string ActivateWithValidation(string payload, string destination, Action<string> verifyDestination, Action<string> afterActivation)
+        {
+            verifyDestination(destination);
             string backup = null;
             if (Directory.Exists(destination))
             {
+                // Both portable dependency folders ship with this help file.
+                // Keep it in the active directory and in the retained backup.
+                var setupNote = Path.Combine(destination, SetupNote);
+                if (File.Exists(setupNote)) File.Copy(setupNote, Path.Combine(payload, SetupNote));
                 backup = destination + ".backup-" + Guid.NewGuid().ToString("N");
-                Directory.Move(destination, backup);
+                MoveDirectoryAfterProbe(destination, backup);
             }
             bool activated = false;
             try
             {
-                Directory.Move(payload, destination); // only the complete validated pair becomes visible
+                MoveDirectoryAfterProbe(payload, destination); // only the complete validated pair becomes visible
                 activated = true;
                 afterActivation(destination);
                 return backup;
             }
             catch
             {
-                if (activated) Directory.Move(destination, payload);
-                if (backup != null) Directory.Move(backup, destination);
+                if (activated) MoveDirectoryAfterProbe(destination, payload);
+                if (backup != null) MoveDirectoryAfterProbe(backup, destination);
                 throw;
             }
         }
 
-        private static void Clean(string stage)
+        // A scanner can briefly hold the freshly verified executables after the
+        // child has exited. Keep the same atomic move and rethrow permanent errors.
+        private static void MoveDirectoryAfterProbe(string source, string destination)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { Directory.Move(source, destination); return; }
+                catch (Exception ex) when (attempt < 5 && IsTemporaryMoveError(ex))
+                { Thread.Sleep(200 * (attempt + 1)); }
+            }
+        }
+
+        private static bool IsTemporaryMoveError(Exception ex)
+        {
+            int code = ex.HResult & 0xFFFF;
+            return (ex is IOException || ex is UnauthorizedAccessException) && (code == 5 || code == 32 || code == 33);
+        }
+
+        internal static void Clean(string stage)
         {
             try { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
         }
 
-        private static void Report(IProgress<Tuple<string, int>> progress, string key, int value = -1) =>
+        internal static void Report(IProgress<Tuple<string, int>> progress, string key, int value = -1) =>
             progress?.Report(Tuple.Create(key, value));
     }
 }

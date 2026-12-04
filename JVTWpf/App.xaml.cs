@@ -13,6 +13,12 @@ namespace JVTWpf
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            if (e.Args.Length == 2 && e.Args[0] == FlyleafDependencyInstaller.ProbeArgument)
+            {
+                try { FlyleafDependencyInstaller.ValidateProbeFiles(e.Args[1]); FlyleafRuntime.Initialize(e.Args[1]); Shutdown(0); }
+                catch (Exception ex) { Console.Error.WriteLine(ex.Message); Shutdown(2); }
+                return;
+            }
             bool checkOnly = e.Args.Length == 1 && e.Args[0] == "--check-ffmpeg";
             bool flyleafSmoke = FlyleafRuntime.SoftwareTest && e.Args.Length == 3 && e.Args[0] == "--smoke-flyleaf";
             var recordingArgs = flyleafSmoke ? new[] { e.Args[1] } : e.Args;

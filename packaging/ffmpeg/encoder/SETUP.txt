@@ -1,5 +1,6 @@
 JVT standalone encoder (not bundled)
 
-Place ffmpeg.exe and ffprobe.exe from the same standalone Windows build here.
+Use Download and install encoder tools in the Dependencies tab of the setup wizard.
+For manual setup, place ffmpeg.exe and ffprobe.exe from the same standalone Windows build here.
 Use the x64 standalone executable pair from one build.
 See the README beside JVTWpf.exe for the dependency links and setup check.
