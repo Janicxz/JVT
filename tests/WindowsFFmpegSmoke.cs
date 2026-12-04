@@ -19,6 +19,74 @@ using JVTWpf;
 
 internal static class WindowsFFmpegSmoke
 {
+    private static void TestExportCompletionNotifications()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "jvt-toast-" + Guid.NewGuid().ToString("N"));
+        string settings = Path.Combine(folder, "toast.txt");
+        var grid = new Grid();
+        var input = new TextBox { Text = "Editor input", VerticalAlignment = VerticalAlignment.Bottom };
+        grid.Children.Add(input);
+        var window = new Window { Width = 700, Height = 300, Title = "Export notification smoke", Content = grid };
+        bool foreground = true;
+        var system = new List<string>();
+        window.Show();
+        try
+        {
+            using (var service = new ExportCompletionNotifications(grid, window.Dispatcher, settings,
+                () => foreground, (title, body) => system.Add(title + "|" + body)))
+            {
+                if (!service.Enabled || !ExportCompletionNotifications.ReadPreference(settings))
+                    throw new Exception("JVT notifications aren't default-on.");
+                window.Activate();
+                input.Focus();
+                var focusBefore = Keyboard.FocusedElement;
+                var first = new ExportResult(Path.Combine(folder, "first.mp4"), 1048576, 2);
+                var second = new ExportResult(Path.Combine(folder, "second.webm"), 2097152, 1);
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested, false);
+                service.Submit(Array.Empty<ExportResult>(), ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 0)
+                    throw new Exception("Automation or empty output produced success feedback.");
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Submit(new[] { second }, ExportClipboardOutcome.Copied);
+                service.Flush();
+                if (!service.InAppVisible || service.LastHeading != "Export complete" ||
+                    !service.LastDetail.StartsWith("2 ", StringComparison.Ordinal) || system.Count != 0 ||
+                    !ReferenceEquals(Keyboard.FocusedElement, focusBefore))
+                    throw new Exception("Foreground notification coalescing, focus, or clipboard text is wrong.");
+                service.Hide();
+                service.Submit(new[] { first }, ExportClipboardOutcome.Failed);
+                service.Flush();
+                if (!service.RetryCopyVisible || !service.LastHeading.Contains("Couldn't copy") ||
+                    !service.LastDetail.Contains("first.mp4"))
+                    throw new Exception("Clipboard failure isn't accurately reported with a manual Copy action.");
+                service.Hide();
+                foreground = false;
+                service.Submit(new[] { second }, ExportClipboardOutcome.Copied);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 1 || !system.Single().Contains("Copied to clipboard"))
+                    throw new Exception("Background completion did not route exactly once to the shell adapter.");
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (system.Count != 1) throw new Exception("Background notification was not rate-limited.");
+                service.SaveEnabled(false);
+                foreground = true;
+                service.Submit(new[] { second }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 1 || ExportCompletionNotifications.ReadPreference(settings))
+                    throw new Exception("Opt-out was not persisted or suppressed pending notifications.");
+                service.SaveEnabled(true);
+                if (!ExportCompletionNotifications.ReadPreference(settings)) throw new Exception("Opt-in did not persist.");
+                service.Submit(new[] { second }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (!service.InAppVisible) throw new Exception("Re-enabled notifications did not show.");
+                WaitForDispatcher(() => !service.InAppVisible, "the completion toast to dismiss automatically");
+            }
+        }
+        finally { window.Close(); if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+        Console.WriteLine("Notification foreground focus, truthful clipboard strings, coalescing, shell routing, default/persistent state and dismissal passed.");
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -47,6 +115,7 @@ internal static class WindowsFFmpegSmoke
             TestPlaybackDependencyArchive();
             TestRecordingSetupWizard(dir, sample);
             TestShortcutPreferences(sample);
+            TestExportCompletionNotifications();
             TestPlaybackArchitecture(dir);
 
             TestFrameCaptureDecode(dir);
@@ -3239,6 +3308,21 @@ internal static class WindowsFFmpegSmoke
             string output = Path.Combine(AppPaths.Output, markedRange.OutputName);
             if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
                 throw new Exception("The marked range did not render without altering the queue: " + job.Details);
+            var notifications = (ExportCompletionNotifications)typeof(MainWindow)
+                .GetField("exportNotifications", hidden).GetValue(window);
+            window.Activate();
+            if (window.IsActive)
+            {
+                var oldFocus = Keyboard.FocusedElement;
+                // Do not enqueue synthetic feedback: this is the one toast from
+                // the real export command, including its verified output name.
+                WaitForDispatcher(() => notifications.InAppVisible, "the actual marked-range export toast");
+                if (!notifications.LastDetail.Contains(Path.GetFileName(output)) ||
+                    !ReferenceEquals(Keyboard.FocusedElement, oldFocus))
+                    throw new Exception("The single editor toast lost its output name or moved keyboard focus.");
+                CapturePresetWindow(window, "jvt-issue-144.png");
+                notifications.Hide();
+            }
             var ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg", "encoder", "ffmpeg.exe");
             RunFfmpeg(ffmpeg, "-i \"" + output + "\" -map 0:v:0 -f null NUL");
             var ffprobe = Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(ffmpeg), "ffprobe"), ".exe");
