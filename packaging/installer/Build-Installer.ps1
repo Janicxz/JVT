@@ -104,7 +104,9 @@ try {
         }
         $destination = if ($parent) { '$INSTDIR\' + $parent } else { '$INSTDIR' }
         $installFile = '$INSTDIR\' + $file
-        $extracted = 'payload/' + $file.Replace('\','/')
+        # File uses makensis's host filesystem matcher at compile time. Windows
+        # makensis needs backslash separators; POSIX makensis needs forward slashes.
+        $extracted = [IO.Path]::GetRelativePath($staging, $target)
         $extract += ('  SetOutPath "' + $destination + '"')
         $extract += '  IfErrors jvt_install_io'
         $extract += ('  !insertmacro JvtDeleteIfPresent "' + $installFile + '" jvt_install_io')
@@ -138,7 +140,7 @@ try {
     try {
         # The Windows executable uses '/', POSIX makensis uses '-'.
         $flag = if ($IsWindows) { '/' } else { '-' }
-        & $nsis "${flag}V3" "${flag}DJVT_VERSION=$Version" JVT.nsi
+        & $nsis "${flag}V3" "${flag}DJVT_VERSION=$Version" (Join-Path $staging 'JVT.nsi')
         if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath 'JVT-Windows-Setup.exe' -PathType Leaf)) {
             throw 'NSIS did not produce the installer.'
         }
