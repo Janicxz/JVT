@@ -61,3 +61,6 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# Ship the Windows launcher with native line endings.
+packaging/Start-JVT-Playback-Diagnostics.cmd text eol=crlf

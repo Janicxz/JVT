@@ -25,11 +25,20 @@ namespace JVTWpf
         };
         internal static bool SoftwareTest => Environment.GetEnvironmentVariable("JVT_FLYLEAF_SOFTWARE_TEST") == "1";
 
-        internal static void Initialize()
+        // Independent, process-scoped diagnostics. Do not write these into user preferences.
+        internal static string DiagnosticMode => Environment.GetEnvironmentVariable("JVT_FLYLEAF_DIAGNOSTIC") ?? "";
+        internal static bool ForceWarp => SoftwareTest || DiagnosticMode == "warp";
+        internal static bool UseSoftwareDecode => ForceWarp || DiagnosticMode == "software-decode";
+        internal static bool DisablePlaybackAudio => SoftwareTest || DiagnosticMode == "no-audio";
+
+
+        internal static bool IsInitialized { get; private set; }
+
+        internal static void Initialize(string stagedRoot = null)
         {
             if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
                 throw new InvalidDataException(UiText.Get("Flyleaf playback requires Windows x64."));
-            var folder = Path.Combine(FFmpegRuntime.InstallationRoot, FolderName);
+            var folder = Path.Combine(stagedRoot ?? FFmpegRuntime.InstallationRoot, FolderName);
             foreach (var name in NativeLibraries)
             {
                 string path = Path.Combine(folder, name);
@@ -40,11 +49,12 @@ namespace JVTWpf
             {
                 FFmpegPath = folder,
                 PluginsPath = Path.Combine(AppPaths.Root, "flyleaf-plugins-disabled"),
-                DisableAudio = SoftwareTest,
+                DisableAudio = DisablePlaybackAudio || stagedRoot != null,
                 LogOutput = ":console",
                 LogLevel = FlyleafLib.LogLevel.Warn,
                 KeepDisplayActive = false
             });
+            IsInitialized = true;
         }
     }
 
@@ -72,9 +82,12 @@ namespace JVTWpf
             // A disabled or missing audio output must not leave the upstream player's
             // A/V loop trying to use a null audio voice. The demuxer still reports
             // embedded audio tracks so standalone exports can retain them.
-            config.Audio.Enabled = !FlyleafRuntime.SoftwareTest && FlyleafLib.Engine.Audio?.Failed != true;
-            config.Video.VideoAcceleration = !FlyleafRuntime.SoftwareTest;
-            if (FlyleafRuntime.SoftwareTest) config.Video.GPUAdapter = "WARP";
+            config.Audio.Enabled = !FlyleafRuntime.DisablePlaybackAudio && FlyleafLib.Engine.Audio?.Failed != true;
+            config.Video.VideoAcceleration = !FlyleafRuntime.UseSoftwareDecode;
+            if (FlyleafRuntime.ForceWarp) config.Video.GPUAdapter = "WARP";
+            if (FlyleafRuntime.DiagnosticMode.Length != 0)
+                Console.WriteLine("Flyleaf playback diagnostics: hardware decode requested=" + config.Video.VideoAcceleration +
+                    ", WARP requested=" + FlyleafRuntime.ForceWarp + ", audio enabled=" + config.Audio.Enabled);
             player = new Player(config);
             host = new FlyleafHost
             {
