@@ -6,6 +6,29 @@ namespace JVTWpf
     {
         static partial void AddDialogTranslations(Dictionary<string, string> target)
         {
+            target["Timed redactions apply to processed preview and export, not live playback."] = "Ajastetut äänipeitot vaikuttavat käsiteltyyn esikatseluun ja vientiin, eivät tavalliseen toistoon.";
+            target["Resetting will remove all timed redactions from this clip. The original audio may then be exported. Reset anyway?"] = "Palautus poistaa leikkeen kaikki ajastetut äänipeitot. Alkuperäinen ääni voi sen jälkeen päätyä vientiin. Palautetaanko asetukset?";
+            target["Timed redactions…"] = "Ajastetut äänipeitot…";
+            target["Timed redactions: {0}"] = "Ajastetut äänipeitot: {0}";
+            target["Enter seconds from the start of the trimmed clip, before speed changes. Use Preview audio or Rendered preview to check the redaction. Live playback is unchanged."] = "Anna aika sekunteina rajatun leikkeen alusta ennen nopeusmuutoksia. Tarkista peitto äänen esikatselussa tai renderöidyssä esikatselussa. Tavallinen toisto ei muutu.";
+            target["Timed redaction ranges"] = "Ajastetut äänipeittoalueet";
+            target["Mute range"] = "Mykistä alue";
+            target["Replace with bleep"] = "Korvaa piippauksella";
+            target["Start (seconds)"] = "Alku (sekuntia)";
+            target["End (seconds)"] = "Loppu (sekuntia)";
+            target["Redaction"] = "Äänipeitto";
+            target["Add range"] = "Lisää alue";
+            target["Update selected range"] = "Päivitä valittu alue";
+            target["Remove selected range"] = "Poista valittu alue";
+            target["Use ranges"] = "Käytä alueita";
+            target["This range is outside the current trim and remains anchored to the source recording."] = "Alue on nykyisen rajauksen ulkopuolella ja säilyy samassa kohdassa alkuperäistä tallennetta.";
+            target["{0}–{1} s · {2}"] = "{0}–{1} s · {2}";
+            target["No timed redactions on this track."] = "Tällä raidalla ei ole ajastettuja äänipeittoja.";
+            target["Enter a start and end within the current clip, in seconds."] = "Anna alku- ja loppuaika sekunteina nykyisen leikkeen rajojen sisällä.";
+            target["Audio redaction has invalid or overlapping ranges."] = "Äänipeitossa on virheellisiä tai päällekkäisiä alueita (enintään 16 aluetta leikettä kohti).";
+            target["A redacted audio track is missing. Review the audio mixer before exporting."] = "Äänipeiton kohderaita puuttuu. Tarkista äänimikseri ennen vientiä.";
+            target["Apply the mixer to save the ranges. Preview audio plays near the selected range."] = "Tallenna alueet ottamalla äänimikserin asetukset käyttöön. Äänen esikatselu toistetaan valitun alueen tuntumasta.";
+            target["Timed redactions are specific to a recording. Edit them in Audio mixer instead."] = "Ajastetut äänipeitot ovat tallennekohtaisia. Muokkaa niitä äänimikserissä.";
             target["Copy or drag completed files to an app that accepts files."] = "Kopioi tai vedä valmis tiedosto sovellukseen, joka ottaa vastaan tiedostoja.";
             target["Copy video file"] = "Kopioi videotiedosto";
             target["Video file copied."] = "Videotiedosto kopioitu.";

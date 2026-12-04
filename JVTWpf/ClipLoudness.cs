@@ -49,6 +49,10 @@ namespace JVTWpf
                 parts.Add(mix.Separate.ToString()); parts.Add(mix.LimitPeaks.ToString());
                 foreach (var t in mix.Tracks.OrderBy(track => track.Stream))
                     parts.Add(t.Stream + ":" + t.GainDb + ":" + t.Muted + ":" + t.Solo);
+                if (mix.HasRedactions)
+                    foreach (var range in mix.Redactions.OrderBy(r => r.Stream).ThenBy(r => r.From))
+                        parts.Add(string.Format(CultureInfo.InvariantCulture, "redact:{0}:{1}:{2}:{3}",
+                            range.Stream, range.From, range.To, range.Bleep));
             }
             using (var hash = System.Security.Cryptography.SHA256.Create())
                 return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", parts))));
@@ -57,7 +61,7 @@ namespace JVTWpf
         internal static AudioGraph IntendedGraph(VideoClip clip, AudioStream[] streams)
         {
             var graph = clip.CustomAudio != null
-                ? AudioGraph.Create(clip.CustomAudio.Active(streams), clip.CustomAudio.Separate, clip.CustomAudio.LimitPeaks)
+                ? AudioGraph.Create(clip.CustomAudio.Active(streams), clip.CustomAudio.Separate, clip.CustomAudio.LimitPeaks, clip.CustomAudio.Redactions, clip.Start)
                 : AudioGraph.Legacy(streams, clip.Volume, clip.MergeAudioTracks);
             double sourceSeconds = (clip.End - clip.Start).TotalSeconds;
             string filter = clip.Effects?.AudioFilter(sourceSeconds) ?? "atrim=duration=" + VideoEffects.N(sourceSeconds) + ",asetpts=PTS-STARTPTS";

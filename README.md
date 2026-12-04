@@ -143,6 +143,18 @@ No compilation or development tools are required.
 | FFmpeg | Available through the built-in setup assistant |
 | Graphics card | Optional hardware encoding acceleration |
 
+### Mute or bleep part of a track
+
+In Advanced mode, select a queued clip, open **Audio mixer**, choose a source
+track, then select **Timed redactions**. Enter the start and end in seconds
+from the trimmed clip's start at normal speed. Choose mute or bleep and apply
+the mixer. Redactions stay on the same recorded moment if you trim, split,
+duplicate, or change speed. A redacted clip uses accurate encoding, not
+stream copy. Check **Preview audio** or **Rendered preview**; ordinary
+playback still plays the source audio. This is manual editing, not automatic
+detection or a guarantee of anonymity. Listen to the finished export before
+sharing it.
+
 ### FFmpeg setup
 
 JVT uses FFmpeg for video playback, processing and encoding.
