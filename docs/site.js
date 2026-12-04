@@ -1,36 +1,37 @@
 (() => {
-  const button = document.querySelector('#demo-toggle');
-  const media = document.querySelector('#demo-image');
-  const source = document.querySelector('#demo-source');
-  const label = document.querySelector('#demo-label');
-  const icon = button.querySelector('.play-icon');
-  const status = document.querySelector('#demo-status');
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let playing = !motion.matches;
-  function showState() {
-    label.textContent = playing ? 'Stop demo' : 'Play demo';
-    icon.textContent = playing ? '■' : '▶︎';
-  }
-  function setPlaying(next, announce = false) {
-    playing = next;
-    source.media = next ? 'all' : 'not all';
-    showState();
-    if (announce) status.textContent = next ? 'Playing the looping clip demo.' : 'Demo stopped.';
-  }
-  function recover() {
-    if (!playing) return;
-    setPlaying(false);
-    status.textContent = 'The demo could not load. Try again.';
-  }
-  media.addEventListener('error', recover);
-  button.addEventListener('click', () => setPlaying(!playing, true));
-  motion.addEventListener('change', () => setPlaying(!motion.matches));
-  showState();
-  if (playing && media.complete && media.currentSrc.endsWith('/demo.gif') && !media.naturalWidth) recover();
-  button.hidden = false;
+  const language = document.querySelector('[data-language]');
+  try {
+    const chosen = localStorage.getItem('jvt-language');
+    if (chosen === 'fi' && location.pathname === '/JVT/' && !location.hash && !location.search) {
+      location.replace('/JVT/fi/');
+      return;
+    }
+  } catch {}
+  language.addEventListener('click', () => {
+    try { localStorage.setItem('jvt-language', language.dataset.language); } catch {}
+    if (location.hash) language.hash = location.hash;
+  });
 
-  const links = Array.from(document.querySelectorAll('.sitebar nav a[href^="#"]'));
-  const sections = links.map(link => document.getElementById(link.hash.slice(1)));
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const video = document.querySelector('#demo-video');
+  const poster = document.querySelector('#demo-poster-fallback');
+  const fallback = document.querySelector('#demo-fallback');
+  video.addEventListener('error', () => {
+    video.hidden = true;
+    poster.hidden = false;
+    fallback.hidden = false;
+    document.querySelector('#expand-demo').href = '/JVT/demo.gif';
+  });
+  video.muted = true;
+  if (!motion.matches) void video.play().catch(() => {});
+  motion.addEventListener('change', () => {
+    if (motion.matches) video.pause();
+  });
+
+  const nav = document.querySelector('.chapter-nav');
+  const entries = Array.from(nav.querySelectorAll('a[href^="#"]')).map(link => ({
+    link, section: document.getElementById(link.hash.slice(1))
+  })).filter(item => item.section);
   const scene = document.querySelector('.scroll-scene');
   const progress = document.querySelector('#scroll-progress');
   const toTop = document.querySelector('#to-top');
@@ -43,14 +44,20 @@
     const amount = distance > 0 ? Math.max(0, Math.min(1, scrollY / distance)) : 0;
     const marker = Math.max(header.offsetHeight + 20, innerHeight * 0.3);
     let next = 0;
-    for (let i = 1; i < sections.length; i++) {
-      if (sections[i].getBoundingClientRect().top <= marker) next = i;
+    for (let i = 1; i < entries.length; i++) {
+      if (entries[i].section.getBoundingClientRect().top <= marker) next = i;
     }
-    if (amount >= 0.995) next = sections.length - 1;
+    if (distance > 4 && amount >= 0.995) next = entries.length - 1;
     if (next !== active) {
-      if (active >= 0) links[active].removeAttribute('aria-current');
-      links[next].setAttribute('aria-current', 'location');
-      scene.dataset.chapter = sections[next].id;
+      if (active >= 0) entries[active].link.removeAttribute('aria-current');
+      const {link, section} = entries[next];
+      link.setAttribute('aria-current', 'location');
+      scene.dataset.chapter = section.id;
+      const linkBounds = link.getBoundingClientRect();
+      const navBounds = nav.getBoundingClientRect();
+      if (linkBounds.left < navBounds.left || linkBounds.right > navBounds.right) {
+        nav.scrollLeft += linkBounds.left + linkBounds.width / 2 - navBounds.left - navBounds.width / 2;
+      }
       active = next;
     }
     progress.style.transform = 'scaleX(' + amount + ')';
@@ -62,7 +69,12 @@
     queued = true;
     requestAnimationFrame(draw);
   }
-  toTop.addEventListener('click', () => sections[0].focus({preventScroll:true}));
+  toTop.addEventListener('click', (event) => {
+    event.preventDefault();
+    history.replaceState(null, '', location.pathname + location.search);
+    entries[0].section.focus({preventScroll:true});
+    scrollTo({top:0, behavior:motion.matches ? 'instant' : 'smooth'});
+  });
   addEventListener('scroll', requestDraw, {passive:true});
   addEventListener('resize', requestDraw, {passive:true});
   addEventListener('pageshow', requestDraw);
