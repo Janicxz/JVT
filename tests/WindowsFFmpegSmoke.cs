@@ -202,6 +202,7 @@ internal static class WindowsFFmpegSmoke
             TestAnimatedExports(dir, sample);
             TestSequencePreview(dir, sample);
             TestAudioMixer(dir);
+            TestAudioRedaction(dir);
             TestHardwareEncoders(dir, sample);
             TestRecentRecordings(dir, sample);
             TestWatchRules(dir, sample);
@@ -1093,13 +1094,120 @@ internal static class WindowsFFmpegSmoke
         return preview;
     }
 
-    private static double AudioStrength(string ffmpeg, string source, int stream, double frequency)
+    private static void TestAudioRedaction(string dir)
+    {
+        string ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+        string scratch = Path.Combine(Environment.CurrentDirectory, "redaction-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scratch);
+        try
+        {
+            string source = Path.Combine(scratch, "Audio privacy test.mkv");
+            RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=320x240:r=24 -f lavfi -i sine=f=250:r=48000 " +
+                "-f lavfi -i sine=f=580:r=48000 -map 0:v:0 -map 1:a:0 -map 2:a:0 -t 4 -c:v libx264 -c:a pcm_s16le " +
+                "-metadata:s:a:0 title=Game -metadata:s:a:1 title=Voice " + "\"" + source + "\"");
+            byte[] original = File.ReadAllBytes(source);
+            var clip = FastClip(source, "audited-redaction.mp4", .4, 3.4, false);
+            var streams = AudioMixer.Probe(source, CancellationToken.None);
+            long Ticks(double s) => TimeSpan.FromSeconds(s).Ticks;
+            var ranges = new List<AudioRedaction>
+            {
+                new AudioRedaction { Stream = streams[1].Index, From = Ticks(.9), To = Ticks(1.5) },
+                new AudioRedaction { Stream = streams[1].Index, From = Ticks(1.8), To = Ticks(2.4), Bleep = true }
+            };
+            var edit = new AudioRedactionWindow(clip, streams[1].Index, "Voice", ranges);
+            edit.Show();
+            CapturePresetWindow(edit, "jvt-issue-133.png");
+            edit.Close();
+            clip.CustomAudio = new AudioMix { Separate = true, LimitPeaks = false, Redactions = ranges,
+                Tracks = streams.Select(s => new AudioTrackMix { Stream = s.Index }).ToList() };
+            var preset = ExportPresets.Defaults().Items.First();
+            var session = EditingSession.Capture(new[] { clip }, null, TimeSpan.Zero, preset);
+            string sessionFile = Path.Combine(scratch, "private-edit.jvt.json");
+            session.Save(sessionFile);
+            var loaded = EditingSession.Load(sessionFile).Clips.Single().ToClip();
+            if (session.Version != 2 || loaded.CustomAudio.Redactions.Count != 2 ||
+                !loaded.CustomAudio.Redactions[1].Bleep || loaded.CustomAudio.Redactions[0].From != Ticks(.9))
+                throw new Exception("Timed redaction did not survive the session round trip.");
+            var names = new HashSet<string>();
+            var split = ClipRangeEditing.Split(loaded, TimeSpan.FromSeconds(.8), names);
+            var fragment = split.Last();
+            if (fragment.CustomAudio.Redactions == loaded.CustomAudio.Redactions ||
+                fragment.CustomAudio.Redactions[0].From != Ticks(.9) ||
+                string.IsNullOrEmpty(FastStreamCopy.EncodingReason(fragment, 0)))
+                throw new Exception("Splitting moved protected source audio, shared range state, or allowed stream-copy.");
+
+            var results = new FFmpegEncoder(new ObservableCollection<VideoClip> { clip })
+                { OutputFolderOverride = scratch }.Encode(320, 240, 1200, 24, false, 0, true);
+            string encoded = results.Single().Path;
+            double Voice(string path, int track, double start) => AudioStrength(ffmpeg, path, track, 580, start, .20);
+            double Game(string path, int track, double start) => AudioStrength(ffmpeg, path, track, 250, start, .20);
+            double Bleep(string path, int track, double start) => AudioStrength(ffmpeg, path, track, 1000, start, .20);
+            if (Voice(encoded, 1, .12) < 500 || Voice(encoded, 1, .62) > 40 ||
+                Voice(encoded, 1, 1.53) > 40 || Bleep(encoded, 1, 1.53) < 500 ||
+                Game(encoded, 0, .62) < 500 || Game(encoded, 0, 1.53) < 500)
+                throw new Exception("Decoded separate-track export leaked target audio or modified the unaffected track.");
+
+            clip.CustomAudio.Separate = false;
+            var webm = new FFmpegEncoder(new ObservableCollection<VideoClip> { clip })
+                { OutputFolderOverride = scratch, WebM = true }.Encode(320, 240, 1200, 24, false, 0, false).Single().Path;
+            CheckWebM(Path.Combine(dir, @"ffmpeg\encoder\ffprobe.exe"), webm, true, 3.0);
+            if (Voice(webm, 0, .12) < 450 || Voice(webm, 0, .62) > 65 ||
+                Voice(webm, 0, 1.53) > 65 || Bleep(webm, 0, 1.53) < 450 ||
+                Game(webm, 0, .62) < 450 || Game(webm, 0, 1.53) < 450)
+                throw new Exception("WebM output leaked the redacted source track or removed unaffected audio.");
+
+            fragment.Effects = new VideoEffects { Speed = 1.25 };
+            var next = FastClip(source, "redaction-following.mp4", 2.5, 3.4, true);
+            fragment.Merge = next.Merge = true;
+            fragment.Encode = next.Encode = false;
+            var pair = new ObservableCollection<VideoClip> { fragment, next };
+            var reelFolder = Path.Combine(scratch, "reel");
+            // Refuse to silently drop the separate redacted stream for a reel.
+            ExpectInstallFailure(() => new FFmpegEncoder(pair) { OutputFolderOverride = reelFolder }
+                .Encode(320, 240, 1200, 24, false, 0, true), typeof(InvalidDataException));
+            if (Directory.EnumerateFiles(reelFolder).Any())
+                throw new Exception("A rejected separate-track merge still published a reel.");
+
+            // This reel explicitly mixes both tracks on every source clip.
+            // Otherwise a fast copy of an untouched source may keep two tracks,
+            // which the accurate single-track merge correctly refuses to drop.
+            fragment.CustomAudio.Separate = false;
+            next.CustomAudio = new AudioMix
+            {
+                Tracks = streams.Select(s => new AudioTrackMix { Stream = s.Index }).ToList()
+            };
+            var merged = new FFmpegEncoder(pair) { OutputFolderOverride = reelFolder }
+                .Encode(320, 240, 1200, 24, false, 0, true).Single().Path;
+            // Original 0.9–1.5 mute moves to 0.08–0.56; use its interior after re-encoding.
+            if (Voice(merged, 0, .18) > 55 || Game(merged, 0, .18) < 400 ||
+                Voice(merged, 0, .94) > 60 || Bleep(merged, 0, .94) < 400)
+                throw new Exception("The mixed-speed merge did not honor source-anchored redaction.");
+
+            var preview = new RenderedPreview(new[] { clip }, preset, null, false, null, .58, .50, false);
+            string rendered = preview.Run(Path.Combine(scratch, "preview"), CancellationToken.None, _ => { });
+            if (Voice(rendered, 0, .10) > 45 || Game(rendered, 0, .10) < 500)
+                throw new Exception("Rendered preview differs from the redacted export graph.");
+
+            int badStream = streams.Last().Index + 50;
+            clip.CustomAudio.Tracks.Add(new AudioTrackMix { Stream = badStream, Muted = true });
+            clip.CustomAudio.Redactions.Add(new AudioRedaction { Stream = badStream, From = Ticks(.9), To = Ticks(1.5) });
+            clip.OutputName = "redaction-missing-track.mp4";
+            ExpectInstallFailure(() => new FFmpegEncoder(new ObservableCollection<VideoClip> { clip })
+                { OutputFolderOverride = scratch }.Encode(320, 240, 1200, 24, false, 0, true), typeof(InvalidDataException));
+            if (File.Exists(Path.Combine(scratch, clip.OutputName)) || !original.SequenceEqual(File.ReadAllBytes(source)))
+                throw new Exception("Invalid audio redaction published a file or changed the source.");
+        }
+        finally { Directory.Delete(scratch, true); }
+        Console.WriteLine("Timed audio redaction verified from real decoded MP4 and WebM exports: mute, replacing bleep, unaffected track, trim/speed/merge, processed preview, session, and no publication for a missing track.");
+    }
+
+    private static double AudioStrength(string ffmpeg, string source, int stream, double frequency, double start = 0.1, double length = 0.5)
     {
         string raw = Path.Combine(Environment.CurrentDirectory, "mixer-analysis.raw");
         RunFfmpeg(ffmpeg, "-y -i \"" + source + "\" -map 0:a:" + stream +
-            " -ss 0.1 -t 0.5 -ar 48000 -ac 1 -c:a pcm_s16le -f s16le \"" + raw + "\"");
+            " -ss " + VideoEffects.N(start) + " -t " + VideoEffects.N(length) + " -ar 48000 -ac 1 -c:a pcm_s16le -f s16le \"" + raw + "\"");
         var samples = File.ReadAllBytes(raw);
-        if (samples.Length != 48000) throw new Exception("The audio signal was too short to analyze.");
+        if (samples.Length != (int)Math.Round(96000 * length)) throw new Exception("The audio signal was too short to analyze.");
         double sin = 0, cos = 0;
         for (int i = 0; i < samples.Length / 2; i++)
         {
