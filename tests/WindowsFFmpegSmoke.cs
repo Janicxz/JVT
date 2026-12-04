@@ -68,6 +68,7 @@ internal static class WindowsFFmpegSmoke
             TestEditingSessions(window, player, sample);
             TestClipEditingHistory(window, player, sample);
             CloseFixtureSource(window);
+            TestWaveformTracks(dir);
 
             var clips = new ObservableCollection<VideoClip>();
             for (int i = 1; i <= 2; i++)
@@ -2605,6 +2606,89 @@ internal static class WindowsFFmpegSmoke
             catch (TargetInvocationException ex) { if (!(ex.InnerException is OperationCanceledException)) throw; }
         }
         Console.WriteLine("Visual timeline verified: real thumbnails and waveform, zoom and seek, trim markers, silent audio, cache invalidation, and cancellation.");
+    }
+
+    private static void TestWaveformTracks(string dir)
+    {
+        const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
+        var folder = Path.Combine(Path.GetTempPath(), "JVT waveforms " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        MainWindow window = null;
+        try
+        {
+            var ffmpeg = Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe");
+            var source = Path.Combine(folder, "two tracks.mp4");
+            var noAudio = Path.Combine(folder, "no audio.mp4");
+            RunFfmpeg(ffmpeg, "-y -f lavfi -i color=navy:s=160x96:r=24:d=4 " +
+                "-f lavfi -i \"aevalsrc=0.1*sin(2*PI*440*t)*lt(t\\,1):s=8000:d=4\" " +
+                "-itsoffset 2 -f lavfi -i \"aevalsrc=0.8*sin(2*PI*660*t):s=8000:d=2\" " +
+                "-map 0:v -map 1:a -map 2:a -metadata:s:a:0 handler_name=Game -metadata:s:a:1 handler_name=Mic " +
+                "-c:v libx264 -c:a aac \"" + source + "\"");
+            RunFfmpeg(ffmpeg, "-y -i \"" + source + "\" -an -c:v copy \"" + noAudio + "\"");
+            var streams = AudioMixer.Probe(source, CancellationToken.None);
+            if (!streams.Select(track => track.Index).SequenceEqual(new[] { 1, 2 }))
+                throw new Exception("Waveform test fixture does not have the expected global stream indices.");
+
+            window = LegacyMainWindow();
+            typeof(MainWindow).GetProperty("InitialRecording", nonpublic).SetValue(window, source);
+            var player = ShowFixtureSource(window, "separate waveform tracks");
+            var pause = player.PauseAsync();
+            WaitForDispatcher(() => pause.IsCompleted && player.IsPaused, "pause before changing waveform");
+            pause.GetAwaiter().GetResult();
+
+            var toggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle");
+            var surface = (TimelineSurface)window.FindName("timelineSurface");
+            var selector = (ComboBox)window.FindName("timelineWaveformTrack");
+            var current = (VideoClip)typeof(MainWindow).GetField("currentClip", nonpublic).GetValue(window);
+            var customMix = current.CustomAudio;
+            var markIn = current.Start;
+            var markOut = current.End;
+            var playhead = player.Position;
+            toggle.IsChecked = true;
+            WaitForDispatcher(() => selector.IsVisible && selector.Items.Count == 2 && surface.Preview != null,
+                "discovered two named source audio tracks");
+            if (selector.SelectedIndex != 0 ||
+                selector.Items[0].GetType().GetProperty("Label")?.GetValue(selector.Items[0])?.ToString() != "#1 · Game" ||
+                selector.Items[1].GetType().GetProperty("Label")?.GetValue(selector.Items[1])?.ToString() != "#2 · Mic")
+                throw new Exception("Waveform track labels or the first-stream default were wrong.");
+
+            var first = surface.Preview;
+            if (first.Peaks.Take(48).Max() < .05f || first.Peaks.Skip(160).Max() > .02f)
+                throw new Exception("First waveform did not show the short game audio at the start.");
+            long start = surface.ViewStart, end = surface.ViewEnd;
+            window.Activate();
+            selector.Focus();
+            var down = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(selector),
+                Environment.TickCount, Key.Down) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            selector.RaiseEvent(down);
+            if (down.Handled) throw new Exception("The editor stole an arrow key from the waveform track picker.");
+            selector.SelectedIndex = 1;
+            selector.SelectedIndex = 0;
+            selector.SelectedIndex = 1;
+            WaitForDispatcher(() => surface.Preview != null && !ReferenceEquals(surface.Preview, first), "last requested track wins");
+            var second = surface.Preview;
+            if (second.Peaks.Take(96).Any(p => p < 0 || p > .02f) || second.Peaks.Skip(160).Max() < .3f ||
+                !ReferenceEquals(first.Frames, second.Frames))
+                throw new Exception("The microphone waveform was misaligned, sampled the wrong stream, or redecoded thumbnails.");
+            if (start != surface.ViewStart || end != surface.ViewEnd || current.Start != markIn || current.End != markOut ||
+                current.CustomAudio != customMix || !player.IsPaused || Math.Abs((player.Position - playhead).TotalMilliseconds) > 40)
+                throw new Exception("Waveform selection changed the viewport, edit, export mix, or playback.");
+            CapturePresetWindow(window, "jvt-issue-132.png");
+            selector.SelectedIndex = 0;
+            WaitForDispatcher(() => ReferenceEquals(surface.Preview, first), "first audio waveform reused from track-aware cache");
+            selector.SelectedIndex = 1;
+            typeof(MainWindow).GetMethod("OpenVideo", nonpublic).Invoke(window, new object[] { noAudio, true });
+            WaitForDispatcher(() => !selector.IsVisible && selector.Items.Count == 0 && surface.Preview != null &&
+                surface.Preview.Peaks.All(p => p < 0), "switch to a silent source without retaining stale waveform tracks");
+            if (ReferenceEquals(surface.Preview, second) || ReferenceEquals(surface.Preview, first))
+                throw new Exception("Switching sources reused a previous track's waveform.");
+            Console.WriteLine("Waveform track selector: metadata, default, delayed-signal alignment, rapid selection, visualization only, cache and source invalidation passed.");
+        }
+        finally
+        {
+            if (window != null) CloseFixtureSource(window);
+            Directory.Delete(folder, true);
+        }
     }
 
     private static object LoadTimelineFixture(MethodInfo load, object[] args)
