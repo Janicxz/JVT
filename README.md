@@ -3,13 +3,13 @@
 
   <img src="JVTWpf/Assets/JVT.svg" alt="JVT Logo" width="100">
 
-  <h1>JVT</h1>
+  <h1>JVT: A Windows video editor for PC gamers</h1>
 
-  <h3>Clip it. Ship it. Back to gaming.</h3>
+  <p><strong>Clip it. Ship it. Back to gaming.</strong></p>
 
   <p>
-    A Windows editor for quick gameplay clips and highlight reels.
-    It runs locally, and it won't make you create an account.
+    Trim gameplay recordings and turn multiple clips into a highlight reel.
+    Discord export presets help you stay under upload limits. It all runs on your PC.
   </p>
 
   [![Download JVT](https://img.shields.io/badge/Download-JVT_for_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip)
@@ -277,3 +277,5 @@ and [third-party license notices](licenses/) for more information.
   <a href="https://github.com/Janicxz/JVT">GitHub</a>
 
 </div>
+
+<sub>JVT is an independent project and is not affiliated with or endorsed by Discord Inc. References to Discord and Discord Nitro are for descriptive and compatibility purposes only.</sub>

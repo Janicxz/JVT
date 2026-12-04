@@ -1,8 +1,12 @@
-# JVT:n pikaopas
+# JVT: Pelivideoeditori Windowsille
 
 [English guide](README.md) · [JVT:n sivusto](https://janicxz.github.io/JVT/fi/)
 
-Kaveri käveli rotkoon. Se on klipin paikka, ei elokuvakoulun pääsykoe. JVT:llä voit poimia yhden hyvän hetken tai järjestää useiden pelitallenteiden klipit yhdeksi MP4-koosteeksi. Kaikki muokkaus ja vienti tapahtuvat omalla koneella. Discordiin on omat esiasetukset, jos tiedostokoko tulee vastaan.
+**Klipit jakoon. Takaisin peliin.**
+
+Leikkaa pelitallenteista klippejä ja yhdistä eri tallenteiden parhaat palat yhdeksi koosteeksi. Discordin vientiesiasetukset auttavat pysymään kokorajoissa. Kaikki omalla koneella.
+
+Kaveri käveli rotkoon. Se on klipin paikka, ei elokuvakoulun pääsykoe.
 
 Valitse ensimmäisellä käynnistyksellä **Yksinkertainen** nopeaan leikkaamiseen tai **Edistynyt**, jos haluat enemmän muokkaustyökaluja. Voit vaihtaa tilaa yläpalkista menettämättä muokkauksia tai toistokohtaa. Erillisten ikkunoiden asetus ei muutu tilaa vaihdettaessa. Pudota valmiit tallenteet editoriin: ensimmäinen tuettu tallenne avautuu ja muut lisätään lähteiksi, ei vientijonoon. Edistyneessä tilassa voit vaihtaa tallennetta projektin lähdevalitsimesta.
 
@@ -165,3 +169,5 @@ Voit keskeyttää uusien tallenteiden seurannan tai peruuttaa myös automaattise
 ### Päivitysten tarkistus
 
 Valitse **Ohje → Tarkista päivitykset…**. Käynnistyksen automaattinen tarkistus on oletuksena pois päältä. JVT voi ladata ja tarkistaa siirrettävän ZIP-paketin erilliseen kansioon, mutta se ei pura, suorita tai asenna sitä. Sulje JVT ja pura paketti uuteen kansioon. Säilytä vanha kansio palautusta varten.
+
+<sub>JVT on itsenäinen projekti. Se ei ole sidoksissa Discord Inc. -yhtiöön, eikä yhtiö ole hyväksynyt tai suositellut sitä. Discord ja Discord Nitro mainitaan vain kuvaamaan käyttöä ja yhteensopivuutta.</sub>
