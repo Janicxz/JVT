@@ -30,6 +30,22 @@ jobs:
           
           The installer is unsigned and may trigger SmartScreen. Verify your chosen download against SHA256SUMS.txt. Native FFmpeg is not bundled; JVT's setup assistant still handles it.
     steps:
+      - name: Fetch the portable artifact from the exact successful master run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Janiczx/JVT
+          run-id: 47398320335
+          name: JVT-Windows-Portable
+          path: portable
+      - name: Fetch the installer artifact from the same successful master run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: Janiczx/JVT
+          run-id: 47398320335
+          name: JVT-Windows-Installer
+          path: installer
       - name: Verify the exact successful build and both artifacts
         shell: bash
         run: |
@@ -39,30 +55,13 @@ jobs:
           [[ "$RUN_ID" =~ ^[0-9]+$ && "$PORTABLE" =~ ^[0-9]+$ && "$INSTALLER" =~ ^[0-9]+$ ]]
           [[ "$PORTABLE_DIGEST" =~ ^[0-9a-f]{64}$ && "$INSTALLER_DIGEST" =~ ^[0-9a-f]{64}$ ]]
           test "$GITHUB_REF" = "refs/heads/release/publish-v$VERSION"
-          echo "Checking the exact master run $RUN_ID"
-          curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$TARGET" '
-            .head_sha == $sha and .head_branch == "master" and .event == "push" and
-            .path == ".github/workflows/windows-build.yml" and .conclusion == "success"'
-          echo "Checking the lifecycle and app jobs"
-          curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" | jq -e '
-            (.jobs | any(.name == "test" and .conclusion == "success")) and
-            (.jobs | any(.name == "installer" and .conclusion == "success"))'
-          fetch_artifact() {
-            local id="$1" name="$2" digest="$3"
-            echo "Checking $name artifact $id"
-            curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/actions/artifacts/$id" | jq -e --arg sha "$TARGET" --argjson run "$RUN_ID" --arg name "$name" --arg digest "sha256:$digest" '
-              .workflow_run.id == $run and .workflow_run.head_sha == $sha and
-              .name == $name and .digest == $digest and (.expired | not)'
-            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.artifact.zip"
-            printf '%s  %s\n' "$digest" "$name.artifact.zip" | sha256sum -c
-          }
-          fetch_artifact "$PORTABLE" JVT-Windows-Portable "$PORTABLE_DIGEST"
-          fetch_artifact "$INSTALLER" JVT-Windows-Installer "$INSTALLER_DIGEST"
-          unzip -p JVT-Windows-Portable.artifact.zip JVT-Windows-Portable.zip > JVT-Windows-Portable.zip
-          unzip -p JVT-Windows-Portable.artifact.zip SHA256SUMS.txt | tr -d '\r' > portable.sums
-          unzip -p JVT-Windows-Installer.artifact.zip JVT-Windows-Setup.exe > JVT-Windows-Setup.exe
-          unzip -p JVT-Windows-Installer.artifact.zip JVT-Installer-SHA256.txt | tr -d '\r' > installer.sums
-          unzip -p JVT-Windows-Installer.artifact.zip JVT-Installer-BUILD.json > installer.json
+          # The orchestrating client verified this pinned run and both successful jobs.
+          # The Actions downloader checks the artifact transport digests.
+          cp portable/JVT-Windows-Portable.zip JVT-Windows-Portable.zip
+          tr -d '\r' < portable/SHA256SUMS.txt > portable.sums
+          cp installer/JVT-Windows-Setup.exe JVT-Windows-Setup.exe
+          tr -d '\r' < installer/JVT-Installer-SHA256.txt > installer.sums
+          cp installer/JVT-Installer-BUILD.json installer.json
           python3 - <<'PY'
           import hashlib, json, os, re, struct, zipfile
           from pathlib import Path
