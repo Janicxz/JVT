@@ -3308,6 +3308,21 @@ internal static class WindowsFFmpegSmoke
             string output = Path.Combine(AppPaths.Output, markedRange.OutputName);
             if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
                 throw new Exception("The marked range did not render without altering the queue: " + job.Details);
+            var notifications = (ExportCompletionNotifications)typeof(MainWindow)
+                .GetField("exportNotifications", hidden).GetValue(window);
+            window.Activate();
+            if (window.IsActive)
+            {
+                var oldFocus = Keyboard.FocusedElement;
+                // Do not enqueue synthetic feedback: this is the one toast from
+                // the real export command, including its verified output name.
+                WaitForDispatcher(() => notifications.InAppVisible, "the actual marked-range export toast");
+                if (!notifications.LastDetail.Contains(Path.GetFileName(output)) ||
+                    !ReferenceEquals(Keyboard.FocusedElement, oldFocus))
+                    throw new Exception("The single editor toast lost its output name or moved keyboard focus.");
+                CapturePresetWindow(window, "jvt-issue-144.png");
+                notifications.Hide();
+            }
             var ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg", "encoder", "ffmpeg.exe");
             RunFfmpeg(ffmpeg, "-i \"" + output + "\" -map 0:v:0 -f null NUL");
             var ffprobe = Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(ffmpeg), "ffprobe"), ".exe");
@@ -3324,22 +3339,6 @@ internal static class WindowsFFmpegSmoke
                     throw new Exception("Quick export did not encode the marked duration: " + raw);
             }
             CapturePresetWindow(window, "jvt-issue-91-marked-range.png");
-            // Use the real published output captured above; this screenshot is
-            // taken only from the actual editor after displaying its toast.
-            var notifications = (ExportCompletionNotifications)typeof(MainWindow)
-                .GetField("exportNotifications", hidden).GetValue(window);
-            window.Activate();
-            if (window.IsActive)
-            {
-                var oldFocus = Keyboard.FocusedElement;
-                notifications.Hide();
-                notifications.Submit(job.Outputs, ExportClipboardOutcome.NotRequested);
-                notifications.Flush();
-                if (!notifications.InAppVisible || !ReferenceEquals(Keyboard.FocusedElement, oldFocus))
-                    throw new Exception("The editor completion toast did not appear without focus changes.");
-                CapturePresetWindow(window, "jvt-issue-144.png");
-                notifications.Hide();
-            }
             var drop = typeof(MainWindow).GetMethod("OpenDroppedProjectSources", hidden);
             drop.Invoke(window, new object[] { new[] { alternate } });
             WaitForDispatcher(() => window.Title.EndsWith("second video.mp4"), "the second project source");
