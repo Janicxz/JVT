@@ -81,12 +81,18 @@ namespace JVTWpf
             repair = new FFmpegSetupWindow(runtime, startupError, true, restartAfterPlaybackSetup);
             repair.DependenciesChecked += ready => { dependenciesReady = ready; if (!ready) highestVisited = 0; UpdateButtons(); };
             var dependencyPanel = new DockPanel();
+            TextBlock startupNotice = null;
             if (!string.IsNullOrWhiteSpace(startupError))
             {
                 var error = Note(startupError);
                 DockPanel.SetDock(error, Dock.Top);
                 dependencyPanel.Children.Add(error);
+                startupNotice = error;
             }
+            repair.DependenciesChecked += ready =>
+            {
+                if (ready && startupNotice != null) startupNotice.Visibility = Visibility.Collapsed;
+            };
             dependencyPanel.Children.Add(repair.TakeContentForWizard());
             AddStep(1, "Dependencies", dependencyPanel);
 
@@ -227,7 +233,7 @@ namespace JVTWpf
             }
             back.IsEnabled = page > 0 && scanning == null;
             next.IsEnabled = dependenciesReady && scanning == null;
-            bool willRestart = repair.PlaybackInstalledForRestart;
+            bool willRestart = dependenciesReady && repair.PlaybackInstalledForRestart;
             restartStatus.Visibility = willRestart ? Visibility.Visible : Visibility.Collapsed;
             next.Content = UiText.Get(page == 3 ? (willRestart ? "Apply and restart" : "Apply setup") : "Next");
             skip.Content = UiText.Get(willRestart ? "Skip optional setup and restart" : "Skip optional setup");

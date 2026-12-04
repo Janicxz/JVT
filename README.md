@@ -3,13 +3,13 @@
 
   <img src="JVTWpf/Assets/JVT.svg" alt="JVT Logo" width="100">
 
-  <h1>JVT</h1>
+  <h1>JVT: A Windows video editor for PC gamers</h1>
 
-  <h3>Clip. Edit. Export. Share.</h3>
+  <p><strong>Clip it. Ship it. Back to gaming.</strong></p>
 
   <p>
-    A lightweight desktop video editor for gameplay recordings,
-    highlights and everyday video clipping.
+    Trim gameplay recordings and turn multiple clips into a highlight reel.
+    Discord export presets help you stay under upload limits. It all runs on your PC.
   </p>
 
   [![Download JVT](https://img.shields.io/badge/Download-JVT_for_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip)
@@ -19,6 +19,7 @@
   [![Platform](https://img.shields.io/badge/Platform-Windows_x64-blue?style=flat-square)](#system-requirements)
   [![GitHub stars](https://img.shields.io/github/stars/Janicxz/JVT?style=flat-square)](https://github.com/Janicxz/JVT/stargazers)
 
+  [Website](https://janicxz.github.io/JVT/) ·
   [Features](#features) ·
   [Getting Started](#getting-started) ·
   [Releases](https://github.com/Janicxz/JVT/releases) ·
@@ -31,25 +32,20 @@
 
 ## About JVT
 
-JVT is a Windows video editor designed to make working with
-recorded gameplay and other local videos quick and straightforward.
+Nobody needs a film degree to share 20 seconds of their friend walking off a cliff. That's why JVT exists.
 
-Whether you're cutting a highlight from a long gaming session,
-combining your favorite moments into a compilation or preparing
-a video for Discord, JVT gives you the tools to get it done
-without the complexity of a traditional video editing suite.
+- **One good moment?** Open the recording, mark the start and end, and export the clip. Compatible cuts can use fast stream copy instead of re-encoding.
+- **A whole night of questionable decisions?** Queue clips from different recordings, reorder them, and merge them into one highlight reel.
+- **Discord says too big?** Pick the preset for your plan and let JVT check the exported file against the size cap. Discord is optional. Your local files stay local.
 
-**Open a recording, select the moments you want to keep,
-and export them. It's that simple.**
-
-<img width="1186" height="733" alt="kuva" src="https://github.com/user-attachments/assets/785eccae-fb3a-4bdb-8662-4fffd40b59ec" />
+<img width="1186" height="733" alt="JVT's video preview and export controls" src="https://github.com/user-attachments/assets/785eccae-fb3a-4bdb-8662-4fffd40b59ec" />
 
 ![JVT demo: open a recording, mark a clip, and export it](docs/demo.gif)
 
 
 ## Features
 
-### Quick and easy clipping
+### Get the good part
 
 - Drag and drop local video recordings.
 - Mark, trim, split, duplicate and merge clips.
@@ -58,9 +54,9 @@ and export them. It's that simple.**
 - Lossless stream copying for compatible recordings.
 - Thumbnail and audio waveform timelines.
 
-### Video and audio editing
+### From random clips to a fragmovie
 
-- Crop and resize videos for different platforms.
+- Reorder and combine clips from multiple recordings, then crop or resize the reel.
 - Landscape, portrait, square and custom aspect ratios.
 - Adjust playback speed and framing.
 - Add text overlays, fades and animated zoom and pan.
@@ -68,7 +64,7 @@ and export them. It's that simple.**
 - Mix, mute and adjust individual audio tracks.
 - Capture source and edited video frames as PNG images.
 
-### Flexible exporting
+### Give your GPU something to do
 
 - H.264, H.265/HEVC and AV1 video encoding.
 - NVIDIA NVENC, AMD AMF and Intel Quick Sync acceleration,
@@ -76,12 +72,12 @@ and export them. It's that simple.**
 - CPU-based encoding as an alternative.
 - Custom resolution, frame rate, bitrate and quality settings.
 - Background export queue with progress tracking.
-- Batch exporting and GIF/WebP animations.
+- Import WebM recordings and export MP4. Batch jobs can also produce GIF and animated WebP.
 - Automatic output naming and export history.
 
-### Built for sharing
+### Discord's final boss: file size
 
-JVT includes export presets designed for common sharing workflows.
+The Discord presets target a file size, not a promise from the bitrate slider. You can also export without a cap.
 
 | Preset | Purpose |
 | --- | --- |
@@ -92,12 +88,9 @@ JVT includes export presets designed for common sharing workflows.
 | High Quality | Preserve more visual detail |
 | Custom | Configure your own export settings |
 
-JVT can verify the actual exported file size and automatically
-retry encoding at a lower bitrate when necessary.
+JVT checks the actual exported file size and can retry at a lower bitrate if the first export overshoots.
 
-No more guessing whether your clip will fit.
-
-### Recording and media management
+### Where did I save that clip?
 
 - Find recent recordings from OBS, NVIDIA, Steam and other recording tools.
 - Browse, search, tag and organize your local media library.
@@ -107,7 +100,7 @@ No more guessing whether your clip will fit.
 - Recover unfinished edits through automatic session recovery.
 - Generate playback proxies for demanding recordings.
 
-### A workspace that adapts to you
+### When clipping isn't enough
 
 - **Simple mode:** A streamlined interface for quick clipping.
 - **Advanced mode:** Additional editing and media management tools.
@@ -117,8 +110,7 @@ No more guessing whether your clip will fit.
 - English and Finnish interface languages.
 - Interactive onboarding and offline quick-start instructions.
 
-All editing and encoding takes place locally on your computer.
-Your original recordings remain untouched.
+**No cloud nonsense.** Editing and encoding happen on your PC. Exports are new files; your recordings stay untouched.
 
 ## Screenshots
 
@@ -128,11 +120,14 @@ Your original recordings remain untouched.
 
 ### Download and installation
 
-1. Download the latest Windows portable release.
-2. Extract the ZIP archive into a writable folder.
-3. Launch `JVTWpf.exe`.
-4. Follow the setup wizard to install the required FFmpeg components.
-5. Open a video and start clipping!
+Open the [latest release](https://github.com/Janicxz/JVT/releases/latest) and choose a package:
+
+- **Windows installer:** If the release lists `JVT-Windows-Setup.exe`, run it and follow the prompts. It installs for your account without administrator rights. Launch JVT from the Start menu.
+- **Portable ZIP:** Extract `JVT-Windows-Portable.zip` into a writable folder and run `JVTWpf.exe`. No installer is needed.
+
+Both packages include the .NET runtime. Follow the in-app setup to install the required FFmpeg components, then open a recording.
+
+**Upgrade or uninstall:** Close JVT and run the new installer for the same folder, or remove it from **Settings → Apps → Installed apps**. Your clips, projects, settings and downloaded FFmpeg binaries are kept. Installed copies normally export to **Videos → JVT**. For the ZIP, keep its files together and extract upgrades into a new folder. The installer is unsigned and may trigger SmartScreen; download only from the official release and compare the file with its SHA-256 entry in `SHA256SUMS.txt`.
 
 [![Download latest release](https://img.shields.io/badge/Download-Latest_Release-0078D4?style=for-the-badge&logo=github)](https://github.com/Janicxz/JVT/releases/latest)
 
@@ -144,20 +139,24 @@ No compilation or development tools are required.
 | --- | --- |
 | Operating system | Windows x64 |
 | Architecture | 64-bit |
-| .NET runtime | Included in the portable release |
+| .NET runtime | Included in both Windows packages |
 | FFmpeg | Available through the built-in setup assistant |
 | Graphics card | Optional hardware encoding acceleration |
-
-JVT is distributed as a portable application. Keep the extracted
-application files together when moving or updating it.
 
 ### FFmpeg setup
 
 JVT uses FFmpeg for video playback, processing and encoding.
 
 The required native FFmpeg components are not bundled with the
-portable release. JVT includes a setup assistant that can download,
-verify and install the required components.
+Windows packages. In the setup wizard, select **Install FFmpeg** and
+confirm once. JVT downloads and verifies only the components that are missing
+or incompatible. If setup is interrupted, retry to install only what is
+still needed. When first-launch setup installs the playback libraries,
+finish the wizard or skip the optional steps. JVT restarts to load playback
+and reopens the recording you launched it with.
+
+Open **Advanced and offline setup** to repair playback or export separately,
+inspect an extracted folder, or set up FFmpeg without an internet connection.
 
 Open **Help → FFmpeg setup and repair** to manage or repair
 an existing installation.
@@ -223,7 +222,7 @@ If you find JVT useful, consider giving the repository a star.
 JVT is built using C# and WPF, with FFmpeg handling media
 processing and encoding.
 
-### Built With
+### Under the hood
 
 [![C#](https://img.shields.io/badge/C%23-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://learn.microsoft.com/dotnet/csharp/)
 [![.NET](https://img.shields.io/badge/.NET_10-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
@@ -285,3 +284,5 @@ and [third-party license notices](licenses/) for more information.
   <a href="https://github.com/Janicxz/JVT">GitHub</a>
 
 </div>
+
+<sub>JVT is an independent project and is not affiliated with or endorsed by Discord Inc. References to Discord and Discord Nitro are for descriptive and compatibility purposes only.</sub>

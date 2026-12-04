@@ -19,15 +19,16 @@ namespace JVTWpf
         private readonly Button recheck;
         private readonly Button inspect;
         private readonly StackPanel automatic, automaticEncoder, automaticPlayback;
-        private readonly Button installButton, playbackInstallButton, cancelInstall;
+        private readonly Button installRequired, installButton, playbackInstallButton, cancelInstall;
+        private bool playbackNeedsRestart;
         private readonly ProgressBar installProgress = new ProgressBar { Height = 6, Minimum = 0, Maximum = 100, Visibility = Visibility.Collapsed };
         private CancellationTokenSource install;
         private bool encoderNeeded, playbackNeeded;
         private CancellationTokenSource checks;
         private bool closing;
         private readonly bool embedded, restartAfterPlaybackSetup;
-        private bool playbackInstalledForRestart, latestInstallInterrupted;
-        internal bool PlaybackInstalledForRestart { get { return playbackInstalledForRestart && !latestInstallInterrupted; } }
+        private bool latestInstallInterrupted;
+        internal bool PlaybackInstalledForRestart => restartAfterPlaybackSetup && playbackNeedsRestart && !latestInstallInterrupted;
         internal event Action<bool> DependenciesChecked = delegate { };
 
         internal FrameworkElement TakeContentForWizard()
@@ -73,6 +74,30 @@ namespace JVTWpf
             panel.Children.Add(card);
 
             automatic = new StackPanel { Visibility = Visibility.Collapsed };
+            var mainActions = new WrapPanel();
+            installRequired = MakeButton("Install FFmpeg…", async () => await InstallDependenciesAsync());
+            installRequired.SetResourceReference(StyleProperty, "UiPrimaryButton");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(installRequired, "installRequiredFfmpeg");
+            mainActions.Children.Add(installRequired);
+            cancelInstall = MakeButton("Cancel installation", () => { cancelInstall.IsEnabled = false; install?.Cancel(); });
+            cancelInstall.IsEnabled = false;
+            cancelInstall.Visibility = Visibility.Collapsed;
+            mainActions.Children.Add(cancelInstall);
+            automatic.Children.Add(mainActions);
+            System.Windows.Automation.AutomationProperties.SetName(installProgress, UiText.Get("FFmpeg installation progress"));
+            automatic.Children.Add(installProgress);
+            panel.Children.Add(automatic);
+
+            report = Text(startupError);
+            System.Windows.Automation.AutomationProperties.SetName(report, UiText.Get("Setup results"));
+            System.Windows.Automation.AutomationProperties.SetLiveSetting(report, System.Windows.Automation.AutomationLiveSetting.Polite);
+            panel.Children.Add(report);
+
+            var controls = new StackPanel { Margin = new Thickness(8, 4, 0, 0) };
+            var advanced = new Expander { Header = UiText.Get("Advanced and offline setup"), Content = controls,
+                Margin = new Thickness(0, 10, 0, 4) };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(advanced, "advancedFfmpegSetup");
+            panel.Children.Add(advanced);
             automaticPlayback = new StackPanel { Visibility = Visibility.Collapsed };
             automaticPlayback.Children.Add(new TextBlock { Text = UiText.Get("Automatic playback setup"),
                 FontSize = 17, FontWeight = FontWeights.SemiBold });
@@ -80,16 +105,15 @@ namespace JVTWpf
                 FlyleafDependencyInstaller.Version)));
             automaticPlayback.Children.Add(Text(UiText.Format("Install to: {0}", FlyleafDependencyInstaller.Destination(runtimeRoot))));
             var playbackActions = new WrapPanel();
-            playbackInstallButton = MakeButton("Download and install playback libraries…", async () => await InstallDependencyAsync(true));
-            playbackInstallButton.SetResourceReference(StyleProperty, "UiPrimaryButton");
+            playbackInstallButton = MakeButton("Download and install playback libraries…", async () => await InstallDependenciesAsync(true));
             System.Windows.Automation.AutomationProperties.SetAutomationId(playbackInstallButton, "downloadFlyleafPlayback");
             playbackActions.Children.Add(playbackInstallButton);
             playbackActions.Children.Add(MakeButton("Upstream source and build", () => OpenDirectory(FlyleafDependencyInstaller.Release)));
             playbackActions.Children.Add(MakeButton("License information", () => OpenDirectory(FfmpegDependencyInstaller.LicenseUrl)));
             automaticPlayback.Children.Add(playbackActions);
-            automatic.Children.Add(automaticPlayback);
+            controls.Children.Add(automaticPlayback);
             automaticEncoder = new StackPanel();
-            automatic.Children.Add(automaticEncoder);
+            controls.Children.Add(automaticEncoder);
             automaticEncoder.Children.Add(new TextBlock { Text = UiText.Get("Automatic encoder setup"),
                 FontSize = 17, FontWeight = FontWeights.SemiBold });
             automaticEncoder.Children.Add(Text(UiText.Format("Gyan.dev FFmpeg {0} Essentials · Windows x64 · 119 MB · GPL build · ffmpeg.exe + ffprobe.exe",
@@ -97,26 +121,19 @@ namespace JVTWpf
             automaticEncoder.Children.Add(Text(UiText.Format("Install to: {0}", FfmpegDependencyInstaller.Destination(runtimeRoot))));
             automaticEncoder.Children.Add(Text("The encoder and probe are separate from playback libraries."));
             var downloadActions = new WrapPanel();
-            installButton = MakeButton("Download and install encoder tools…", async () => await InstallDependencyAsync(false));
-            installButton.SetResourceReference(StyleProperty, "UiPrimaryButton");
+            installButton = MakeButton("Download and install encoder tools…", async () => await InstallDependenciesAsync(false));
             System.Windows.Automation.AutomationProperties.SetAutomationId(installButton, "downloadFfmpegTools");
-            cancelInstall = MakeButton("Cancel download", () => install?.Cancel());
-            cancelInstall.IsEnabled = false;
             downloadActions.Children.Add(installButton);
-            cancelInstall.Visibility = Visibility.Collapsed;
             downloadActions.Children.Add(MakeButton("Upstream source and build", () => OpenDirectory(FfmpegDependencyInstaller.SourceUrl)));
             downloadActions.Children.Add(MakeButton("License information", () => OpenDirectory(FfmpegDependencyInstaller.LicenseUrl)));
             automaticEncoder.Children.Add(downloadActions);
-            automatic.Children.Add(cancelInstall);
-            automatic.Children.Add(installProgress);
-            panel.Children.Add(automatic);
-            panel.Children.Add(Text("Manual and offline installation"));
-            panel.Children.Add(Text("Get the matching x64 FFmpeg 9 libraries from the Flyleaf 3.11.3 release. The standalone encoder and probe are separate. Check the source, license and archive checksum before extracting."));
-            panel.Children.Add(Text(UiText.Format("Put the complete playback DLL set in {0}. Put ffmpeg.exe and ffprobe.exe together in ffmpeg/encoder. Back up existing files before copying and restart JVT after changing playback DLLs.",
+            controls.Children.Add(Text("Manual and offline installation"));
+            controls.Children.Add(Text("Get the matching x64 FFmpeg 9 libraries from the Flyleaf 3.11.3 release. The standalone encoder and probe are separate. Check the source, license and archive checksum before extracting."));
+            controls.Children.Add(Text(UiText.Format("Put the complete playback DLL set in {0}. Put ffmpeg.exe and ffprobe.exe together in ffmpeg/encoder. Back up existing files before copying and restart JVT after changing playback DLLs.",
                 "ffmpeg/" + FFmpegSetupCheck.PlaybackFolderName)));
             var destination = new TextBox { Text = runtimeRoot, IsReadOnly = true, Margin = new Thickness(0, 6, 0, 4) };
             System.Windows.Automation.AutomationProperties.SetName(destination, UiText.Get("FFmpeg installation location"));
-            panel.Children.Add(destination);
+            controls.Children.Add(destination);
 
             var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
             var folder = MakeButton("Open JVT folder", () => OpenDirectory(Path.GetDirectoryName(runtimeRoot)));
@@ -125,13 +142,9 @@ namespace JVTWpf
             inspect = MakeButton("Inspect extracted folder…", InspectFolder);
             actions.Children.Add(inspect);
             recheck = MakeButton("Recheck installed tools", async () => await RecheckAsync());
-            recheck.SetResourceReference(StyleProperty, "UiPrimaryButton");
             actions.Children.Add(recheck);
-            if (!embedded) actions.Children.Add(MakeButton("Close", Close));
-            panel.Children.Add(actions);
-            report = Text(startupError);
-            System.Windows.Automation.AutomationProperties.SetName(report, UiText.Get("Setup results"));
-            panel.Children.Add(report);
+            controls.Children.Add(actions);
+            if (!embedded) panel.Children.Add(MakeButton("Close", Close));
             Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel };
             Loaded += async (s, e) => await RecheckAsync(startupError);
             Closing += (s, e) => { if (CancelInstallForClose()) e.Cancel = true; };
@@ -149,66 +162,59 @@ namespace JVTWpf
             return true;
         }
 
-        private async Task InstallDependencyAsync(bool playback)
+        // A null selection installs everything missing; advanced actions select one set.
+        private async Task InstallDependenciesAsync(bool? playbackOnly = null)
         {
-            if (install != null || checks != null || closing || !FfmpegDependencyInstaller.Supported ||
-                (playback ? !playbackNeeded || FlyleafRuntime.IsInitialized : !encoderNeeded)) return;
-            if (!playback && ExportQueue.Shared.HasWork)
+            if (install != null || checks != null || closing || !FfmpegDependencyInstaller.Supported) return;
+            bool playback = playbackOnly != false && playbackNeeded && !FlyleafRuntime.IsInitialized;
+            bool encoder = playbackOnly != true && encoderNeeded;
+            if (!playback && !encoder) return;
+            if (encoder && ExportQueue.Shared.HasWork)
             {
-                report.Text = UiText.Get("Wait for active exports before repairing the encoder.");
+                SetReport(UiText.Get("Wait for active exports before repairing the encoder."));
                 return;
             }
             var owner = Window.GetWindow(automatic);
-            var prompt = playback ? UiText.Format("Download Flyleaf FFmpeg {0} playback libraries (Windows x64, 39 MB, LGPL) directly from GitHub? A working set is kept. An incomplete set is backed up. Destination: {1}",
-                FlyleafDependencyInstaller.Version, FlyleafDependencyInstaller.Destination(runtimeRoot)) :
-                UiText.Format("Download Gyan.dev FFmpeg {0} Essentials (Windows x64, 119 MB, GPL build) directly from its provider? A working encoder pair is kept. An incomplete pair is backed up before replacement. Destination: {1}",
-                FfmpegDependencyInstaller.Version, FfmpegDependencyInstaller.Destination(runtimeRoot));
+            string prompt = UiText.Get("Download and install the required FFmpeg components? Working components will be kept. Incomplete files are backed up before replacement.");
+            if (playback) prompt += Environment.NewLine + Environment.NewLine +
+                UiText.Format("Playback: Flyleaf FFmpeg {0} from GitHub · x64 · 39 MB · LGPL\nDestination: {1}",
+                    FlyleafDependencyInstaller.Version, FlyleafDependencyInstaller.Destination(runtimeRoot));
+            if (encoder) prompt += Environment.NewLine + Environment.NewLine +
+                UiText.Format("Export: Gyan.dev FFmpeg {0} Essentials · x64 · 119 MB · GPL\nDestination: {1}",
+                    FfmpegDependencyInstaller.Version, FfmpegDependencyInstaller.Destination(runtimeRoot));
             var answer = owner != null ? MessageBox.Show(owner, prompt, Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
                 : MessageBox.Show(prompt, Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
+
             var own = new CancellationTokenSource();
             install = own;
-            recheck.IsEnabled = inspect.IsEnabled = installButton.IsEnabled = playbackInstallButton.IsEnabled = false;
+            recheck.IsEnabled = inspect.IsEnabled = installRequired.IsEnabled = installButton.IsEnabled = playbackInstallButton.IsEnabled = false;
             cancelInstall.IsEnabled = true;
             cancelInstall.Visibility = Visibility.Visible;
+            installProgress.Value = 0;
             installProgress.Visibility = Visibility.Visible;
-            installProgress.IsIndeterminate = true;
             if (embedded) DependenciesChecked(false);
-            string message;
+            FfmpegSetupSequence.Result result = null;
             try
             {
-                var changes = new Progress<Tuple<string, int>>(value =>
+                var changes = new Progress<(FfmpegSetupSequence.Component Component, string Stage, int Detail, int Overall)>(value =>
                 {
                     if (install != own || closing) return;
-                    installProgress.IsIndeterminate = value.Item2 < 0;
-                    if (value.Item2 >= 0) installProgress.Value = value.Item2;
-                    report.Text = value.Item2 >= 0 ? UiText.Format(value.Item1, value.Item2) : UiText.Get(value.Item1);
+                    installProgress.Value = value.Overall;
+                    string stage = value.Detail >= 0 ? UiText.Format(value.Stage, value.Detail) : UiText.Get(value.Stage);
+                    SetReport(UiText.Format("{0}: {1}", ComponentName(value.Component), stage));
                 });
-                string backup = playback ? await FlyleafDependencyInstaller.InstallAsync(runtimeRoot, changes, own.Token) :
-                    await FfmpegDependencyInstaller.InstallAsync(runtimeRoot, changes, own.Token);
-                // The verified installer can return after activation even if cancellation was
-                // requested just before it completed. Only a non-cancelled success may restart.
-                latestInstallInterrupted = own.IsCancellationRequested;
-                if (playback && restartAfterPlaybackSetup && !latestInstallInterrupted)
-                {
-                    playbackInstalledForRestart = true;
-                    message = backup == null ? "" : UiText.Format("Previous playback files were kept in {0}.", backup);
-                }
-                else message = playback ? (backup == null ? UiText.Get("Playback libraries are ready. Restart JVT to load them.") :
-                    UiText.Format("Playback libraries installed. Restart JVT. Previous files kept in {0}", backup)) :
-                    (backup == null ? UiText.Get("Standalone encoder tools are ready. Playback setup is separate.") :
-                    UiText.Format("Encoder tools installed. Previous files kept in {0}", backup));
-            }
-            catch (OperationCanceledException)
-            {
-                latestInstallInterrupted = true;
-                message = UiText.Get(playback ? "Playback setup cancelled. Existing files were kept." : "Encoder setup cancelled. Existing files were kept.");
-            }
-            catch (Exception ex) when (FfmpegDependencyInstaller.IsInstallError(ex))
-            {
-                latestInstallInterrupted = true;
-                message = UiText.Get(playback ? "Automatic playback setup failed. Retry or use manual setup." : "Automatic encoder setup failed. Retry or use manual setup.") + Environment.NewLine + ex.Message;
-                Console.Error.WriteLine(message);
+                result = await FfmpegSetupSequence.RunAsync(playback, encoder,
+                    (component, progress, token) => component == FfmpegSetupSequence.Component.Playback
+                        ? FlyleafDependencyInstaller.InstallAsync(runtimeRoot, progress, token)
+                        : FfmpegDependencyInstaller.InstallAsync(runtimeRoot, progress, token),
+                    (component, stage, detail, overall) => ((IProgress<(FfmpegSetupSequence.Component, string, int, int)>)changes)
+                        .Report((component, stage, detail, overall)),
+                    own.Token);
+                playbackNeedsRestart |= result.Completed.Contains(FfmpegSetupSequence.Component.Playback);
+                // Keep verified playback from a partial attempt, but only a successful,
+                // non-cancelled retry may request automatic restart.
+                latestInstallInterrupted = own.IsCancellationRequested || result.StoppedAt.HasValue;
             }
             finally
             {
@@ -216,9 +222,48 @@ namespace JVTWpf
                 own.Dispose();
                 cancelInstall.IsEnabled = false;
                 cancelInstall.Visibility = Visibility.Collapsed;
-                installProgress.Visibility = Visibility.Collapsed;
             }
-            if (!closing) await RecheckAsync(message);
+            if (!closing)
+            {
+                SetReport(UiText.Get("Checking playback and export tools…"));
+                await RecheckAsync(outcome: result);
+            }
+        }
+
+        private void SetReport(string message)
+        {
+            report.Text = message;
+            System.Windows.Automation.AutomationProperties.SetHelpText(report, message);
+        }
+
+        private static string ComponentName(FfmpegSetupSequence.Component component) =>
+            UiText.Get(component == FfmpegSetupSequence.Component.Playback ? "Playback runtime" : "Encoder tools");
+
+        private string FinalReport(FfmpegSetupSequence.Result result, bool ready)
+        {
+            string message = ready
+                ? UiText.Get(PlaybackInstalledForRestart
+                    ? "Both FFmpeg components are verified. Finish setup and JVT will restart to load playback."
+                    : playbackNeedsRestart || !FlyleafRuntime.IsInitialized
+                        ? "Both FFmpeg components are verified. Finish setup or close this window, then reopen JVT to load playback."
+                        : "Both FFmpeg components are verified. You can continue in JVT.")
+                : UiText.Get("FFmpeg setup is incomplete. Retry to install only the components that still need attention.");
+            if (result == null) return message;
+            foreach (var component in result.Completed)
+                message += Environment.NewLine + UiText.Format("{0} is ready and will be kept on retry.", ComponentName(component));
+            if (result.StoppedAt.HasValue)
+            {
+                message += Environment.NewLine + UiText.Format(result.Cancelled ? "{0}: installation cancelled." : "{0}: installation failed.",
+                    ComponentName(result.StoppedAt.Value));
+                if (result.Error != null)
+                {
+                    Console.Error.WriteLine(result.Error);
+                    message += Environment.NewLine + UiText.Get(result.Error.Message);
+                }
+            }
+            foreach (string backup in result.Backups)
+                message += Environment.NewLine + UiText.Format("Previous files kept in {0}", backup);
+            return message;
         }
 
         internal static bool TakeEncoderSetupHint()
@@ -292,10 +337,10 @@ namespace JVTWpf
             }
         }
 
-        internal async Task RecheckAsync(string startupError = null)
+        internal async Task RecheckAsync(string startupError = null, FfmpegSetupSequence.Result outcome = null)
         {
             if (checks != null || install != null || closing) return;
-            recheck.IsEnabled = inspect.IsEnabled = installButton.IsEnabled = playbackInstallButton.IsEnabled = false;
+            recheck.IsEnabled = inspect.IsEnabled = installRequired.IsEnabled = installButton.IsEnabled = playbackInstallButton.IsEnabled = false;
             if (embedded) DependenciesChecked(false);
             playbackStatus.Text = encoderStatus.Text = probeStatus.Text = UiText.Get("Checking…");
             var current = new CancellationTokenSource();
@@ -306,8 +351,13 @@ namespace JVTWpf
             {
                 results = await Task.Run(() =>
                 {
-                    playbackFilesReady = FlyleafDependencyInstaller.FilesReady(runtimeRoot);
-                    return FFmpegSetupCheck.InspectDetailed(runtimeRoot, true, current.Token, out ready, out encoderReady);
+                    var status = FFmpegSetupCheck.InspectDetailed(runtimeRoot, true, current.Token, out ready, out encoderReady);
+                    playbackFilesReady = FlyleafDependencyInstaller.ReadyForSetup(runtimeRoot, current.Token);
+                    if (playbackFilesReady) status[0] = UiText.Get("Verified playback libraries");
+                    else if (FlyleafDependencyInstaller.FilesReady(runtimeRoot))
+                        status[0] = UiText.Get("Playback libraries could not be loaded.");
+                    ready = playbackFilesReady && encoderReady;
+                    return status;
                 }).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
@@ -323,15 +373,18 @@ namespace JVTWpf
                             playbackStatus.Text = results[0];
                             encoderStatus.Text = results[1];
                             probeStatus.Text = results[2];
-                            report.Text = startupError ?? "";
-                            System.Windows.Automation.AutomationProperties.SetHelpText(report, report.Text);
+                            SetReport(outcome != null || (ready && !FlyleafRuntime.IsInitialized)
+                                ? FinalReport(outcome, ready) : startupError ?? "");
                         }
-                        if (results == null && startupError != null) report.Text = startupError;
+                        if (results == null)
+                            SetReport((outcome != null ? FinalReport(outcome, false) + Environment.NewLine : "") + (startupError ?? ""));
+                        installProgress.Visibility = Visibility.Collapsed;
                         encoderNeeded = results != null && !encoderReady;
                         playbackNeeded = results != null && !playbackFilesReady && !FlyleafRuntime.IsInitialized;
                         automaticEncoder.Visibility = encoderNeeded ? Visibility.Visible : Visibility.Collapsed;
                         automaticPlayback.Visibility = playbackNeeded ? Visibility.Visible : Visibility.Collapsed;
                         automatic.Visibility = (encoderNeeded || playbackNeeded) && FfmpegDependencyInstaller.Supported ? Visibility.Visible : Visibility.Collapsed;
+                        installRequired.IsEnabled = (encoderNeeded || playbackNeeded) && FfmpegDependencyInstaller.Supported;
                         installButton.IsEnabled = encoderNeeded && FfmpegDependencyInstaller.Supported;
                         playbackInstallButton.IsEnabled = playbackNeeded && FfmpegDependencyInstaller.Supported;
                         recheck.IsEnabled = inspect.IsEnabled = true;
