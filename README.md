@@ -128,11 +128,14 @@ Your original recordings remain untouched.
 
 ### Download and installation
 
-1. Download the latest Windows portable release.
-2. Extract the ZIP archive into a writable folder.
-3. Launch `JVTWpf.exe`.
-4. Follow the setup wizard to install the required FFmpeg components.
-5. Open a video and start clipping!
+Open the [latest release](https://github.com/Janicxz/JVT/releases/latest) and choose a package:
+
+- **Windows installer:** If the release lists `JVT-Windows-Setup.exe`, run it and follow the prompts. It installs for your account without administrator rights. Launch JVT from the Start menu.
+- **Portable ZIP:** Extract `JVT-Windows-Portable.zip` into a writable folder and run `JVTWpf.exe`. No installer is needed.
+
+Both packages include the .NET runtime. Follow the in-app setup to install the required FFmpeg components, then open a recording.
+
+**Upgrade or uninstall:** Close JVT and run the new installer for the same folder, or remove it from **Settings → Apps → Installed apps**. Your clips, projects, settings and downloaded FFmpeg binaries are kept. Installed copies normally export to **Videos → JVT**. For the ZIP, keep its files together and extract upgrades into a new folder. The installer is unsigned and may trigger SmartScreen; download only from the official release and compare the file with its SHA-256 entry in `SHA256SUMS.txt`.
 
 [![Download latest release](https://img.shields.io/badge/Download-Latest_Release-0078D4?style=for-the-badge&logo=github)](https://github.com/Janicxz/JVT/releases/latest)
 
@@ -144,19 +147,16 @@ No compilation or development tools are required.
 | --- | --- |
 | Operating system | Windows x64 |
 | Architecture | 64-bit |
-| .NET runtime | Included in the portable release |
+| .NET runtime | Included in both Windows packages |
 | FFmpeg | Available through the built-in setup assistant |
 | Graphics card | Optional hardware encoding acceleration |
-
-JVT is distributed as a portable application. Keep the extracted
-application files together when moving or updating it.
 
 ### FFmpeg setup
 
 JVT uses FFmpeg for video playback, processing and encoding.
 
 The required native FFmpeg components are not bundled with the
-portable release. JVT includes a setup assistant that can download,
+Windows packages. JVT includes a setup assistant that can download,
 verify and install the required components.
 
 Open **Help → FFmpeg setup and repair** to manage or repair

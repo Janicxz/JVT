@@ -84,6 +84,10 @@
       const date = new Date(release.published_at);
       if (typeof release.published_at !== 'string' || Number.isNaN(date.valueOf())) return;
       const hashes = release.assets.some((asset) => asset && asset.name === hashesName);
+      const installerName = 'JVT-Windows-Setup.exe';
+      const install = release.assets.find((asset) => asset && asset.name === installerName
+        && Number.isSafeInteger(asset.size) && asset.size > 0);
+      const installDigest = typeof install?.digest === 'string' && /^sha256:([a-f0-9]{64})$/i.exec(install.digest);
       const match = typeof zip.digest === 'string' && /^sha256:([a-f0-9]{64})$/i.exec(zip.digest);
       const tag = encodeURIComponent(release.tag_name);
       const assetRoot = repo + '/releases/download/' + tag + '/';
@@ -102,7 +106,19 @@
       const digest = card.querySelector('[data-release-digest]');
       digest.textContent = match ? match[1].toLowerCase() : '';
       digest.hidden = !match;
-      card.querySelector('.release-verify').hidden = !hashes && !match;
+      card.querySelector('[data-zip-label]').hidden = !match;
+      if (install) {
+        const link = card.querySelector('[data-release-installer]');
+        link.href = assetRoot + installerName;
+        link.querySelector('[data-release-installer-size]').textContent = '(' + decimal.format(install.size / units) + ' MiB)';
+        link.hidden = false;
+        card.querySelector('[data-release-installer-note]').hidden = false;
+      }
+      if (installDigest) {
+        card.querySelector('[data-release-installer-digest]').textContent = installDigest[1].toLowerCase();
+        card.querySelector('[data-installer-digest-row]').hidden = false;
+      }
+      card.querySelector('.release-verify').hidden = !hashes && !match && !installDigest;
       card.querySelector('[data-release-fallback]').hidden = true;
     } catch {
       // Rate limits, offline users and transient API failures retain the verified static download.

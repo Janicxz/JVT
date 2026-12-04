@@ -18,11 +18,13 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 
 ## Aloita tästä
 
-1. Lataa Windows-paketti [Releases-sivulta](https://github.com/Janicxz/JVT/releases) ja pura se kansioon, johon voit kirjoittaa tiedostoja.
+1. Avaa [uusin julkaisu](https://github.com/Janicxz/JVT/releases/latest). Jos julkaisussa on `JVT-Windows-Setup.exe`, voit asentaa sen omalle käyttäjätilillesi ilman järjestelmänvalvojan oikeuksia. Vaihtoehtoisesti pura `JVT-Windows-Portable.zip` kansioon, johon voit kirjoittaa tiedostoja.
 2. Asenna FFmpeg alla olevan ohjeen mukaan ja käynnistä `JVTWpf.exe`.
 3. Ota suomi käyttöön valitsemalla **View → Language → Suomi**. Tallenna mahdolliset keskeneräiset työt ja käynnistä JVT uudelleen. Voit palata englantiin samasta valikosta.
 4. Vedä tallenne esikatseluun. Merkitse leikkeen alku näppäimellä **I** ja loppu näppäimellä **O**. Lisää leike jonoon näppäimellä **X**. Toista tarvittaessa.
 5. Valitse vientiesiasetus ja vie leikkeet. **Ctrl+Enter** käynnistää pikaviennin nykyisillä asetuksilla. Voit yhdistää useita leikkeitä valitsemalla ne yhdistettäviksi jonossa.
+
+**Päivitys ja asennuksen poisto:** Sulje JVT ennen päivitystä ja suorita uusi asennusohjelma samaan kansioon. Voit poistaa asennetun sovelluksen Windowsin **Asennetut sovellukset** -näkymästä. Asetukset, projektit, videot, viennit sekä ladatut FFmpeg-tiedostot säilyvät. Asennetun sovelluksen oletusvientikansio on **Videot → JVT**. Asennusohjelma ei ole allekirjoitettu, joten SmartScreen voi varoittaa siitä. Tarkista latauksen SHA-256 julkaisun `SHA256SUMS.txt`-tiedostosta.
 
 ## Mistä löydän toiminnot?
 
