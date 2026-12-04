@@ -537,10 +537,12 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$VERSION"
-          gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
+          status=$(curl -sS --retry 2 -o tag-preflight.json -w '%{http_code}' "https://api.github.com/repos/$GH_REPO/git/ref/tags/$tag")
+          test "$status" = 404 || { echo "Expected no public tag (HTTP 404), got HTTP $status"; exit 1; }
+          echo "No public tag exists; creating the release draft with the repository publishing token."
           printf '%s\n\n[Windows build and installer tests](https://github.com/%s/actions/runs/%s).\n' "$NOTES" "$GH_REPO" "$RUN_ID" > notes.md
           gh release create "$tag" JVT-Windows-Setup.exe JVT-Windows-Portable.zip SHA256SUMS.txt --draft --target "$TARGET" --title "JVT $VERSION" --notes-file notes.md
           gh release view "$tag" --json isDraft,assets | jq -e '.isDraft and ([.assets[].name] | sort) == ["JVT-Windows-Portable.zip","JVT-Windows-Setup.exe","SHA256SUMS.txt"]'
           gh release edit "$tag" --draft=false --latest
-          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$tag" --arg sha "$TARGET" '.tag_name == $tag and .target_commitish == $sha and (.draft | not)'
-          gh api "repos/$GH_REPO/git/ref/tags/$tag" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
+          curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/releases/latest" | jq -e --arg tag "$tag" --arg sha "$TARGET" '.tag_name == $tag and .target_commitish == $sha and (.draft | not)'
+          curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/git/ref/tags/$tag" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
