@@ -71,13 +71,17 @@ jobs:
           New-Item -ItemType Directory -Force $playback,$encode | Out-Null
           $bad = Invoke-JvtDependencyCheck $app 'reject missing FFmpeg 9 playback libraries'
           if ($bad -ne 2) { throw "Missing DLL set should exit 2, got $bad" }
-          $archive = Join-Path $env:RUNNER_TEMP 'jvt-flyleaf.7z'
-          & curl.exe --fail --location --silent --show-error --retry 2 --max-time 120 --output $archive 'https://github.com/SuRGeoNix/Flyleaf/releases/download/v3.11.3/Flyleaf_v3.11.3.7z'
-          if ($LASTEXITCODE) { throw 'Could not download the playback test archive.' }
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine '1280cb89c6c5bc6d7d776152274167651c92a0b83fc1507e7106c6cdee3b1d18') { throw 'Unexpected playback test archive checksum.' }
-          & 7z x $archive "-o$env:RUNNER_TEMP/jvt-playback" 'FFmpeg/*.dll' -y | Out-Null
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item "$env:RUNNER_TEMP/jvt-playback/FFmpeg/*.dll" $playback
+          # Evaluate a pinned LGPL shared build before enabling it in setup.
+          $archive = Join-Path $env:RUNNER_TEMP 'jvt-playback-lgpl.zip'
+          & curl.exe --fail --location --silent --show-error --retry 2 --max-time 150 --output $archive 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1.zip'
+          if ($LASTEXITCODE) { throw 'Could not download the LGPL playback candidate.' }
+          if ((Get-Item $archive).Length -ne 82802100 -or (Get-FileHash $archive -Algorithm SHA256).Hash -ine '17ded4428c0897adc2fb114ef399bd98a2f8ef6d2047ed2656042e92bda31a9b') {
+            throw 'Unexpected LGPL playback candidate length or checksum.'
+          }
+          $staging = Join-Path $env:RUNNER_TEMP 'jvt-playback-lgpl'
+          Expand-Archive -Path $archive -DestinationPath $staging
+          $candidate = Join-Path $staging 'ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-shared-9.1/bin'
+          Copy-Item (Join-Path $candidate '*.dll') $playback
           # Give an otherwise valid PE fixture the wrong architecture without loading it.
           $codec = Join-Path $playback 'avcodec-63.dll'
           $valid = [IO.File]::ReadAllBytes($codec)
