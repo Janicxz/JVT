@@ -240,7 +240,11 @@ try {
             throw 'Rejected install created files through a junction.'
         }
         Assert-Preserved
-    } finally { Remove-Item -LiteralPath $junction -Force -ErrorAction SilentlyContinue }
+    } finally {
+        # Windows PowerShell 5.1 Remove-Item can throw on a junction.
+        # Nonrecursive RemoveDirectory semantics unlink just this scratch fixture.
+        if ([IO.Directory]::Exists($junction)) { [IO.Directory]::Delete($junction, $false) }
+    }
 
     Assert-Equal (Invoke-CheckedProcess $installerPath '/S' 'Fresh default per-user install') 0 'Silent install'
     Assert-Installed $defaultPath $Version $Commit
