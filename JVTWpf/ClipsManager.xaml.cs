@@ -1029,14 +1029,17 @@ namespace JVTWpf
                 if (results.Count > 0)
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (quick)
+                        var clipboard = QuickExportClipboardOutcome.NotRequested;
+                        if (!closed)
                         {
                             presetStatus.Text = UiText.Format("{0} output(s) saved.", results.Count);
-                            if (!closed)
-                                quickShare.ShowOutputs(results, copyOnFinish && HostVisible &&
+                            if (quick)
+                                clipboard = quickShare.ShowOutputs(results, copyOnFinish && HostVisible &&
                                     QuickExportClipboardPreference.Load(QuickClipboardPath));
                         }
-                        else if (HostVisible) new ExportResultsWindow(results) { Owner = DialogOwner }.Show();
+                        MainWindow.NotifyExportCompleted(results, clipboard == QuickExportClipboardOutcome.Copied
+                            ? ExportClipboardOutcome.Copied : clipboard == QuickExportClipboardOutcome.Failed
+                            ? ExportClipboardOutcome.Failed : ExportClipboardOutcome.NotRequested);
                     }).Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }

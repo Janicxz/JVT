@@ -86,6 +86,7 @@ namespace JVTWpf
             editHistory.Changed += () => recoveryNeedsWrite = recoveryHasEdits = true;
             Closed += (sender, args) => recoveryLock?.Dispose();
             RefreshRecoveryButton();
+            InitializeExportNotifications(layoutSettingsPath == null ? AppPaths.Settings : Path.GetDirectoryName(Path.GetFullPath(layoutSettingsPath)));
             InitializeWorkspace(layoutSettingsPath, initialMode);
             keyboardShortcutsMenu.Click += (sender, args) =>
                 new ShortcutWindow(ShortcutMap.Current, ShortcutMap.PreferencePath) { Owner = this }.ShowDialog();
@@ -835,8 +836,7 @@ namespace JVTWpf
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             EnsureWorkspaceManager();
-            if (entireRecording) managerWindow.ExportEntireSource(clip);
-            else managerWindow.ExportHighlight(clip);
+            managerWindow.ExportHighlight(clip);
         }
 
         private void CreateWorkspaceManager()

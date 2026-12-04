@@ -8,6 +8,13 @@ namespace JVTWpf
         {
             target["Copy or drag completed files to an app that accepts files."] = "Kopioi tai vedä valmis tiedosto sovellukseen, joka ottaa vastaan tiedostoja.";
             target["Copy video file"] = "Kopioi videotiedosto";
+            target["Show export completion notifications"] = "Ilmoita, kun vienti valmistuu";
+            target["Couldn't save the export notification preference."] = "Vienti-ilmoitusten asetusta ei voitu tallentaa.";
+            target["Dismiss notification"] = "Sulje ilmoitus";
+            target["Export complete"] = "Vienti valmis";
+            target["Export complete · Copied to clipboard"] = "Vienti valmis · Kopioitu leikepöydälle";
+            target["Export complete · Couldn't copy to clipboard"] = "Vienti valmis · Kopiointi leikepöydälle epäonnistui";
+            target["Couldn't copy the output. Try Export history."] = "Tiedostoa ei voitu kopioida. Kokeile vientihistoriasta.";
             target["Video file copied."] = "Videotiedosto kopioitu.";
             target["{0} video files copied."] = "Kopioitiin {0} videotiedostoa.";
             target["Clipboard is busy. Try copying the video files again."] = "Leikepöytä on varattu. Yritä kopioida videotiedostot uudelleen.";

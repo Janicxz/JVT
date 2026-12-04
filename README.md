@@ -195,6 +195,8 @@ are unavailable for WebM; use MP4 for a size-capped Discord export.
 Choose an export preset, arrange your clips and export them
 individually or as a combined video.
 
+JVT shows a short notification when a manual export finishes, without opening a results window. If automatic clipboard copying is on, the toast reports whether the copy succeeded. Turn completion notifications off under **Settings → Show export completion notifications**. Finished files stay in export history. Background notifications follow Windows notification settings; watch-folder exports do not show completion notices.
+
 ### Keyboard shortcuts
 
 | Shortcut | Action |
