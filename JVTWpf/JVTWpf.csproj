@@ -103,6 +103,7 @@
     <Compile Include="EditorTourWindow.cs" />
     <Compile Include="MainWindow.Tour.cs" />
     <Compile Include="FFmpegSetupWindow.cs" />
+    <Compile Include="FfmpegDependencyInstaller.cs" />
     <Compile Include="RecordingSetupWizard.cs" />
     <Compile Include="RecordingSetupPreferences.cs" />
     <Compile Include="RecordingDiscovery.cs" />

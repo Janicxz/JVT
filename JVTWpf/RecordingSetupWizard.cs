@@ -142,6 +142,7 @@ namespace JVTWpf
             { reviewStatus.Text = ex.Message; }
             PreviewKeyDown += (s, e) =>
             { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; Close(); } };
+            Closing += (s, e) => { if (repair.CancelInstallForClose()) e.Cancel = true; };
             Closed += (s, e) => { closed = true; scanning?.Cancel(); repair.Close(); };
             UpdateButtons();
         }

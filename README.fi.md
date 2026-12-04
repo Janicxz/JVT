@@ -86,6 +86,9 @@ Välitystiedosto vaikuttaa vain lähteen esikatseluun. JVT tarkistaa aikaleimat,
 
 ## FFmpeg
 
+Windows x64: **Lataa ja asenna koodaustyökalut** hakee puuttuvat erilliset FFmpeg- ja FFprobe-työkalut suoraan Gyan.deviltä vasta vahvistuksen jälkeen. JVT tarkistaa paketin ja testaa työkalut ennen asennusta. Toimiva paketti säilyy ennallaan. Esikatselukirjastot asennetaan edelleen käsin, ja myös asennus ilman verkkoyhteyttä on mahdollinen.
+
+
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:
 
 - `ffmpeg/playback/`: keskenään yhteensopivat **32-bittiset FFmpeg 4.1 -DLL-tiedostot**. Uusimmat DLL-tiedostot eivät käy tähän kansioon. Käytä aiemmin toimineita tiedostoja tai [alkuperäistä DLL-sarjaa](https://github.com/Janicxz/JVT/tree/985437c2fd821df6a5a0df2450cd3c71ec0d34ba/JVTWpf/ffmpeg).
@@ -102,7 +105,7 @@ Toiminnot eivät muuta alkuperäistä tallennetta ja ne voi kumota yksi kerralla
 
 ### FFmpegin asennusavustaja
 
-Avaa **Ohje → FFmpegin asennus ja korjaus…** nähdäksesi esikatselukirjastojen, ffmpeg.exe:n ja ffprobe.exe:n tilan. Avustaja voi tarkistaa puretun paikallisen kansion ajamatta sen ohjelmia. JVT ei lataa tai korvaa FFmpeg-tiedostoja, joten tarkista paketin lähde ja tarkistussummat ja varmuuskopioi vanhat tiedostot ennen kopiointia. Käynnistä JVT uudelleen DLL-muutosten jälkeen.
+Avaa **Ohje → FFmpegin asennus ja korjaus…** nähdäksesi esikatselukirjastojen, ffmpeg.exe:n ja ffprobe.exe:n tilan. Avustaja voi tarkistaa puretun paikallisen kansion ajamatta sen ohjelmia. Jos asennat käsin, tarkista paketin lähde ja tarkistussummat ja varmuuskopioi vanhat tiedostot ennen kopiointia. Käynnistä JVT uudelleen DLL-muutosten jälkeen.
 
 ## Vientihistoria
 
