@@ -121,7 +121,9 @@ namespace JVTWpf
                 child.StartInfo.WorkingDirectory = stage;
                 child.StartInfo.UseShellExecute = false;
                 child.StartInfo.CreateNoWindow = true;
+                child.StartInfo.RedirectStandardError = true;
                 child.Start();
+                var details = child.StandardError.ReadToEndAsync();
                 try
                 {
                     var elapsed = Stopwatch.StartNew();
@@ -132,7 +134,12 @@ namespace JVTWpf
                             throw new IOException("The staged playback runtime did not initialize in time.");
                     }
                     token.ThrowIfCancellationRequested();
-                    if (child.ExitCode != 0) throw new InvalidDataException("Flyleaf failed to initialize the staged playback libraries.");
+                    if (child.ExitCode != 0)
+                    {
+                        string error = details.GetAwaiter().GetResult().Trim();
+                        throw new InvalidDataException("Flyleaf failed to initialize the staged playback libraries (exit " +
+                            child.ExitCode + "). " + error);
+                    }
                 }
                 finally
                 {

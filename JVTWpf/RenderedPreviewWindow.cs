@@ -36,6 +36,7 @@ namespace JVTWpf
             this.sourceName = sourceName;
             Width = 800; Height = 540; MinWidth = 550; MinHeight = 400;
             Title = UiText.Get("Rendered preview");
+            Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/JVTWpf;component/Assets/JVT.ico"));
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             SetResourceReference(BackgroundProperty, "UiCanvas");
 

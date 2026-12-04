@@ -187,7 +187,10 @@ namespace JVTWpf
             }
             catch (OperationCanceledException) { message = UiText.Get(playback ? "Playback setup cancelled. Existing files were kept." : "Encoder setup cancelled. Existing files were kept."); }
             catch (Exception ex) when (FfmpegDependencyInstaller.IsInstallError(ex))
-            { message = UiText.Get(playback ? "Automatic playback setup failed. Retry or use manual setup." : "Automatic encoder setup failed. Retry or use manual setup.") + Environment.NewLine + ex.Message; }
+            {
+                message = UiText.Get(playback ? "Automatic playback setup failed. Retry or use manual setup." : "Automatic encoder setup failed. Retry or use manual setup.") + Environment.NewLine + ex.Message;
+                Console.Error.WriteLine(message);
+            }
             finally
             {
                 install = null;
@@ -302,6 +305,7 @@ namespace JVTWpf
                             encoderStatus.Text = results[1];
                             probeStatus.Text = results[2];
                             report.Text = startupError ?? "";
+                            System.Windows.Automation.AutomationProperties.SetHelpText(report, report.Text);
                         }
                         if (results == null && startupError != null) report.Text = startupError;
                         encoderNeeded = results != null && !encoderReady;

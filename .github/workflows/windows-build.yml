@@ -109,6 +109,7 @@ jobs:
           $portable = Join-Path $env:RUNNER_TEMP 'JVT Portable Smoke'
           Expand-Archive -Path JVT-Windows-Portable.zip -DestinationPath $portable -Force
           $portableApp = Join-Path $portable 'JVTWpf.exe'
+          ./tests/Test-AppIcon.ps1 -Executable $portableApp
           if (!(Test-Path (Join-Path $portable 'JVT.portable')) -or !(Test-Path (Join-Path $portable 'THIRD-PARTY-NOTICES.md'))) {
             throw 'Portable package is missing its marker or notices.'
           }

@@ -8,11 +8,13 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets/JVT.ico</ApplicationIcon>
     <AssemblyName>JVTWpf</AssemblyName>
     <RootNamespace>JVTWpf</RootNamespace>
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Assets/JVT.ico" />
     <PackageReference Include="FlyleafLib" Version="3.11.3" />
     <PackageReference Include="gong-wpf-dragdrop" Version="2.0.6" />
   </ItemGroup>

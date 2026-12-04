@@ -6,7 +6,8 @@ $root = Join-Path $Portable 'ffmpeg/playback-flyleaf-x64'
 $app = Join-Path $Portable 'JVTWpf.exe'
 $native = @('avcodec-63.dll','avformat-63.dll','avutil-61.dll','avfilter-12.dll','avdevice-63.dll','swresample-7.dll','swscale-10.dll')
 if (Test-Path (Join-Path $root 'avcodec-63.dll')) { throw 'Fixture must begin without native playback files.' }
-$process = Start-Process $app -WorkingDirectory $env:RUNNER_TEMP -PassThru
+$setupError = Join-Path $env:RUNNER_TEMP 'jvt-one-click-setup.stderr.log'
+$process = Start-Process $app -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardError $setupError -PassThru
 try {
     function Find-Control([string]$Property, [string]$Value) {
         $byProcess = [System.Windows.Automation.PropertyCondition]::new(
@@ -42,17 +43,25 @@ try {
 
     Invoke-Control Id 'downloadFlyleafPlayback'
     Invoke-Control Name 'No'
+    Write-Host 'Declined the download on the first attempt.'
     if (Test-Path (Join-Path $root 'avcodec-63.dll')) { throw 'Declining setup installed files.' }
     Invoke-Control Id 'downloadFlyleafPlayback'
     Invoke-Control Name 'Yes'
+    Write-Host 'Confirmed the playback download.'
     $deadline = (Get-Date).AddMinutes(4)
     do {
         if ($process.HasExited) { throw "Setup exited during install ($($process.ExitCode))." }
         if (Test-Path (Join-Path $root 'JVT-PLAYBACK-SOURCE.txt')) { break }
+        $report = Find-Control Name 'Setup results'
+        if ($null -ne $report) {
+            $detail = $report.Current.HelpText
+            if ($detail -like 'Automatic playback setup failed*') { throw $detail }
+        }
         Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $deadline)
     $expected = $native + @('UPSTREAM-LICENSE.txt','JVT-PLAYBACK-SOURCE.txt')
-    if (@(Get-ChildItem -LiteralPath $root -Force).Count -ne $expected.Count) { throw 'Unexpected playback files after setup.' }
+    $entries = @(Get-ChildItem -LiteralPath $root -Force)
+    if ($entries.Count -ne $expected.Count) { throw "Unexpected playback files after setup: $($entries.Name -join ', ')." }
     foreach ($file in $expected) {
         if (!(Test-Path (Join-Path $root $file) -PathType Leaf)) { throw "Verified setup did not install $file." }
     }
@@ -63,4 +72,5 @@ try {
 } finally {
     if (!$process.HasExited) { [void]$process.CloseMainWindow() }
     if (!$process.WaitForExit(6000)) { Stop-Process -Id $process.Id -Force }
+    if (Test-Path $setupError) { Get-Content $setupError }
 }
