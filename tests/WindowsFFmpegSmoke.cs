@@ -3724,8 +3724,13 @@ internal static class WindowsFFmpegSmoke
             view.Show();
             try
             {
+                var primary = (Button)uiType.GetField("installRequired", members).GetValue(view);
                 var button = (Button)uiType.GetField("installButton", members).GetValue(view);
-                WaitForDispatcher(() => button.IsVisible && button.IsEnabled, "automatic encoder installer with missing tools");
+                WaitForDispatcher(() => primary.IsVisible && primary.IsEnabled, "combined setup with missing tools");
+                if (button.IsVisible) throw new Exception("Separate encoder repair should be hidden initially.");
+                var advanced = ((StackPanel)((ScrollViewer)view.Content).Content).Children.OfType<Expander>().Single();
+                advanced.IsExpanded = true;
+                WaitForDispatcher(() => button.IsVisible && button.IsEnabled, "advanced encoder repair with missing tools");
                 if (Directory.Exists(viewRoot)) throw new Exception("Opening setup modified the filesystem without approval.");
                 CapturePresetWindow(view, "jvt-issue-110-install.png");
             }
