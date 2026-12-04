@@ -140,7 +140,16 @@ Kestopalkki huomioi nopeusmuutokset. Napsauta palkkia siirtyäksesi vastaavaan k
 
 ### Pikanäppäimet
 
-Valitse **Asetukset → Pikanäppäimet…**. Etsi komento, valitse se ja anna uusi pikanäppäin. Muutokset tulevat käyttöön tallennettaessa. Voit palauttaa yhden komennon tai kaikki oletukset. Tekstikenttien ja valikoiden tavalliset näppäimet säilyvät ennallaan.
+Valitse **Asetukset → Pikanäppäimet…**. Näet valitun profiilin pikanäppäimet
+ennen tallentamista ja voit muokata niitä. **JVT** on oletusprofiili, joka
+säilyttää aiemmat näppäinvalinnat. **Premiere-tyylinen** profiili säilyttää
+välilyönnin, I/O:n ja vasemman/oikean nuolinäppäimen toistoa, merkintää ja
+ruuduttaista siirtymistä varten. Shift+I/O siirtää merkittyyn alkuun tai loppuun,
+ja Ctrl+Shift+Z tekee perutun toiminnon uudelleen. Sekunnin siirtymät, leikkeiden
+jonotus ja vienti toimivat kuten JVT:ssä, eivät kuten Premieressä. Profiilien
+muutokset tallennetaan erikseen. Palauta valitun profiilin alkuperäiset
+näppäimet painikkeella **Palauta profiilin oletukset**. Tekstikenttien ja
+valikoiden tavalliset näppäimet säilyvät ennallaan.
 
 ## Laatuperusteinen koodaus
 

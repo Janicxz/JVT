@@ -4025,6 +4025,7 @@ internal static class WindowsFFmpegSmoke
 
             TestShortcutDispatch(sample, dir, true);
             TestShortcutDispatch(sample, dir, false);
+            TestShortcutProfiles(file);
             File.WriteAllText(file, "bad shortcut file");
             var recovered = type.GetMethod("Load", statics).Invoke(null, new object[] { file });
             apply.Invoke(null, new[] { recovered });
@@ -4039,6 +4040,84 @@ internal static class WindowsFFmpegSmoke
             Directory.Delete(dir, true);
         }
         Console.WriteLine("Custom shortcuts verified: duplicate/reserved validation, round-trip, both layouts, text input and default recovery.");
+    }
+
+    private static void TestShortcutProfiles(string file)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var defaults = ShortcutMap.DefaultMap();
+        if (defaults.Profile != ShortcutProfile.Jvt ||
+            defaults.Find(Key.Left, ModifierKeys.Shift) != EditorCommand.JumpIn)
+            throw new Exception("New installations must use the original JVT shortcut profile.");
+
+        // Genuine v1 shape, preserving every installed binding and one legacy customization.
+        defaults.Replace(EditorCommand.AddClip, Key.F7, ModifierKeys.None);
+        defaults.Save(file);
+        var saved = File.ReadAllLines(file);
+        File.WriteAllLines(file, new[] { "JVT-shortcuts-1" }.Concat(saved.Skip(3).Take(ShortcutMap.Commands.Length)));
+        var migrated = ShortcutMap.Load(file);
+        if (migrated.Profile != ShortcutProfile.Jvt || migrated.Find(Key.F7, ModifierKeys.None) != EditorCommand.AddClip)
+            throw new Exception("Profile migration lost the older customized JVT bindings.");
+
+        ShortcutMap.Apply(migrated);
+        var modal = new ShortcutWindow(ShortcutMap.Current, file);
+        try
+        {
+            modal.Show();
+            var selector = FindShortcutProfileControl(modal);
+            if (selector == null || selector.SelectedIndex != 0)
+                throw new Exception("Shortcut settings do not show the current JVT profile.");
+            selector.SelectedIndex = 1;
+            var rows = (ListView)typeof(ShortcutWindow).GetField("rows", members).GetValue(modal);
+            if (!rows.Items.Cast<object>().Any(row => (string)row.GetType().GetProperty("Shortcut").GetValue(row) == "Shift+I"))
+                throw new Exception("Premiere-style bindings are not shown on preview.");
+            if (ShortcutMap.Current.Profile != ShortcutProfile.Jvt)
+                throw new Exception("Previewing another profile must not activate it.");
+        }
+        finally { modal.Close(); }
+
+        migrated.SelectProfile(ShortcutProfile.Premiere);
+        if (!migrated.IsValid || migrated.Find(Key.I, ModifierKeys.Shift) != EditorCommand.JumpIn ||
+            migrated.Find(Key.O, ModifierKeys.Shift) != EditorCommand.JumpOut ||
+            migrated.Find(Key.Space, ModifierKeys.None) != EditorCommand.TogglePlayback ||
+            migrated.Find(Key.Left, ModifierKeys.None) != EditorCommand.StepBack ||
+            migrated.Find(Key.I, ModifierKeys.Shift, new TextBox()) != EditorCommand.None ||
+            migrated.Find(Key.O, ModifierKeys.Shift, source: new ComboBox()) != EditorCommand.None)
+            throw new Exception("Premiere-style gestures conflict, fail to dispatch, or interfere with typing.");
+
+        migrated.Replace(EditorCommand.AddClip, Key.I, ModifierKeys.None);
+        if (migrated.IsValid || migrated.InvalidProfile != ShortcutProfile.Premiere)
+            throw new Exception("Premiere profile conflict was not detected.");
+        migrated.SelectProfile(ShortcutProfile.Jvt);
+        if (migrated.IsValid || migrated.InvalidProfile != ShortcutProfile.Premiere)
+            throw new Exception("Switching the preview hid an invalid unsaved profile.");
+        migrated.SelectProfile(ShortcutProfile.Premiere);
+        migrated.Reset(EditorCommand.AddClip);
+        migrated.Replace(EditorCommand.MarkOut, Key.F9, ModifierKeys.None);
+        migrated.Save(file);
+        var reopened = ShortcutMap.Load(file);
+        if (reopened.Profile != ShortcutProfile.Premiere || reopened.Find(Key.F9, ModifierKeys.None) != EditorCommand.MarkOut)
+            throw new Exception("Selected profile or its customized binding did not survive reloading.");
+        reopened.ResetProfile();
+        if (reopened.Find(Key.O, ModifierKeys.None) != EditorCommand.MarkOut)
+            throw new Exception("Reset did not restore the selected profile defaults.");
+        reopened.SelectProfile(ShortcutProfile.Jvt);
+        if (reopened.Find(Key.F7, ModifierKeys.None) != EditorCommand.AddClip)
+            throw new Exception("Editing or resetting Premiere-style overwrote the original JVT profile.");
+        Console.WriteLine("Shortcut profiles verified: v1 migration, preview before applying, conflicts, typing, persistence, independent reset.");
+    }
+
+    private static ComboBox FindShortcutProfileControl(DependencyObject parent)
+    {
+        if (parent is ComboBox box && System.Windows.Automation.AutomationProperties.GetAutomationId(box) == "shortcutProfile")
+            return box;
+        foreach (var child in LogicalTreeHelper.GetChildren(parent))
+            if (child is DependencyObject node)
+            {
+                var control = FindShortcutProfileControl(node);
+                if (control != null) return control;
+            }
+        return null;
     }
 
     private static void TestShortcutDispatch(string sample, string dir, bool unified)
@@ -4436,6 +4515,20 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Closing detached preview lost or restarted the source.");
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
         if (!player.IsNativeDetached) throw new Exception("Could not reopen the detached preview.");
+        var previousShortcuts = ShortcutMap.Current;
+        try
+        {
+            var profile = ShortcutMap.DefaultMap();
+            profile.SelectProfile(ShortcutProfile.Premiere);
+            profile.Replace(EditorCommand.JumpStart, Key.F6, ModifierKeys.None);
+            ShortcutMap.Apply(profile);
+            native.Surface.Activate();
+            Keyboard.ClearFocus();
+            RaiseShortcut(native.Surface, Key.F6);
+            WaitForDispatcher(() => Math.Abs(player.ActualPosition.TotalMilliseconds) < 150 && !player.IsSeeking,
+                "a customized Premiere-style shortcut from the detached preview");
+        }
+        finally { ShortcutMap.Apply(previousShortcuts); }
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
         if (player.IsNativeDetached || !player.IsPaused) throw new Exception("Dock back did not restore the main preview.");
         Console.WriteLine("Detached Flyleaf preview sought with one player and docked without losing playback.");

@@ -55,9 +55,13 @@ namespace JVTWpf
         }
     }
 
+    internal enum ShortcutProfile { Jvt, Premiere }
+
     internal sealed class ShortcutMap
     {
-        private const string Header = "JVT-shortcuts-1";
+        private const string LegacyHeader = "JVT-shortcuts-1";
+        private const string Header = "JVT-shortcuts-2";
+        internal static readonly ShortcutProfile[] Profiles = { ShortcutProfile.Jvt, ShortcutProfile.Premiere };
         internal static readonly EditorCommand[] Commands = Enum.GetValues(typeof(EditorCommand))
             .Cast<EditorCommand>().Where(command => command != EditorCommand.None).ToArray();
         private static readonly Dictionary<EditorCommand, ShortcutGesture[]> Original = Defaults();
@@ -65,8 +69,38 @@ namespace JVTWpf
         internal static ShortcutMap Current { get; private set; } = Load(PreferencePath);
         internal static string PreferencePath { get { return Path.Combine(AppPaths.Settings, "shortcuts.txt"); } }
 
-        private readonly Dictionary<EditorCommand, ShortcutGesture[]> map;
-        private ShortcutMap(Dictionary<EditorCommand, ShortcutGesture[]> map) { this.map = map; }
+        private readonly Dictionary<ShortcutProfile, Dictionary<EditorCommand, ShortcutGesture[]>> maps;
+        private Dictionary<EditorCommand, ShortcutGesture[]> Map { get { return maps[Profile]; } }
+        internal ShortcutProfile Profile { get; private set; }
+
+        private ShortcutMap(Dictionary<ShortcutProfile, Dictionary<EditorCommand, ShortcutGesture[]>> maps,
+            ShortcutProfile profile = ShortcutProfile.Jvt)
+        { this.maps = maps; Profile = profile; }
+
+        internal static string ProfileName(ShortcutProfile profile)
+        { return UiText.Get(profile == ShortcutProfile.Jvt ? "JVT" : "Premiere-style"); }
+
+        internal void SelectProfile(ShortcutProfile profile)
+        {
+            if (!maps.ContainsKey(profile)) throw new ArgumentOutOfRangeException(nameof(profile));
+            Profile = profile;
+        }
+
+        internal void ResetProfile() { maps[Profile] = ProfileDefaults(Profile); }
+
+        private static Dictionary<EditorCommand, ShortcutGesture[]> ProfileDefaults(ShortcutProfile profile)
+        {
+            var defaults = Defaults();
+            if (profile == ShortcutProfile.Premiere)
+            {
+                defaults[EditorCommand.MarkIn] = new[] { G(Key.I) };
+                defaults[EditorCommand.MarkOut] = new[] { G(Key.O) };
+                defaults[EditorCommand.JumpIn] = new[] { G(Key.I, ModifierKeys.Shift) };
+                defaults[EditorCommand.JumpOut] = new[] { G(Key.O, ModifierKeys.Shift) };
+                defaults[EditorCommand.Redo] = new[] { G(Key.Z, ModifierKeys.Control | ModifierKeys.Shift) };
+            }
+            return defaults;
+        }
 
         private static ShortcutGesture G(Key key, ModifierKeys modifiers = ModifierKeys.None)
         { return new ShortcutGesture(key, modifiers); }
@@ -129,9 +163,15 @@ namespace JVTWpf
             return UiText.Get(label);
         }
 
-        internal static ShortcutMap DefaultMap() { return new ShortcutMap(Defaults()); }
-        internal ShortcutMap Copy() { return new ShortcutMap(map.ToDictionary(entry => entry.Key, entry => entry.Value)); }
-        internal string Describe(EditorCommand command) { return string.Join(" / ", map[command].Select(g => g.Caption)); }
+        internal static ShortcutMap DefaultMap() { return new ShortcutMap(Profiles.ToDictionary(profile => profile, ProfileDefaults)); }
+
+        internal ShortcutMap Copy()
+        {
+            // Gestures are immutable; edits replace arrays rather than modifying them.
+            return new ShortcutMap(maps.ToDictionary(entry => entry.Key,
+                entry => entry.Value.ToDictionary(binding => binding.Key, binding => binding.Value)), Profile);
+        }
+        internal string Describe(EditorCommand command) { return string.Join(" / ", Map[command].Select(g => g.Caption)); }
         internal string Label(EditorCommand command)
         {
             string shortcuts = Describe(command);
@@ -140,7 +180,7 @@ namespace JVTWpf
 
         internal string PrimaryLabel(EditorCommand command)
         {
-            var first = map[command].FirstOrDefault();
+            var first = Map[command].FirstOrDefault();
             return first == null ? Name(command) : Name(command) + " (" + first.Caption + ")";
         }
 
@@ -148,7 +188,7 @@ namespace JVTWpf
         {
             if (HighlightSelection.IsTextOrPicker(focused) || HighlightSelection.IsTextOrPicker(source)) return EditorCommand.None;
             foreach (var command in Commands)
-                if (map[command].Any(gesture => gesture.Matches(key, modifiers))) return command;
+                if (Map[command].Any(gesture => gesture.Matches(key, modifiers))) return command;
             return EditorCommand.None;
         }
 
@@ -159,19 +199,24 @@ namespace JVTWpf
         }
 
         internal void Replace(EditorCommand command, Key key, ModifierKeys modifiers)
-        { map[command] = new[] { G(key, modifiers) }; }
+        { Map[command] = new[] { G(key, modifiers) }; }
 
-        internal void Clear(EditorCommand command) { map[command] = new ShortcutGesture[0]; }
-        internal void Reset(EditorCommand command) { map[command] = Original[command]; }
+        internal void Clear(EditorCommand command) { Map[command] = new ShortcutGesture[0]; }
+        internal void Reset(EditorCommand command) { Map[command] = ProfileDefaults(Profile)[command]; }
 
         internal string Problem(EditorCommand command)
         {
-            var gestures = map[command];
+            return Problem(Map, command);
+        }
+
+        private static string Problem(Dictionary<EditorCommand, ShortcutGesture[]> bindings, EditorCommand command)
+        {
+            var gestures = bindings[command];
             foreach (var gesture in gestures)
             {
                 if (!Allowed(command, gesture)) return UiText.Get("Reserved or unsupported shortcut");
                 foreach (var other in Commands)
-                    if (command != other && map[other].Any(g => g.Matches(gesture.Key, gesture.Modifiers)))
+                    if (command != other && bindings[other].Any(g => g.Matches(gesture.Key, gesture.Modifiers)))
                         return UiText.Format("Conflicts with {0}", Name(other));
             }
             return null;
@@ -198,7 +243,17 @@ namespace JVTWpf
                 key == Key.Enter && modifiers != ModifierKeys.None;
         }
 
-        internal bool IsValid { get { return Commands.All(command => Problem(command) == null); } }
+        internal ShortcutProfile? InvalidProfile
+        {
+            get
+            {
+                foreach (var profile in Profiles)
+                    if (Commands.Any(command => Problem(maps[profile], command) != null)) return profile;
+                return null;
+            }
+        }
+
+        internal bool IsValid { get { return !InvalidProfile.HasValue; } }
 
         internal void Save(string path)
         {
@@ -208,8 +263,15 @@ namespace JVTWpf
             string temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllLines(temp, new[] { Header }.Concat(Commands.Select(command => command + "=" +
-                    string.Join(";", map[command].Select(gesture => (int)gesture.Modifiers + ":" + gesture.Key)))));
+                var lines = new List<string> { Header, "Profile=" + Profile };
+                foreach (var profile in Profiles)
+                {
+                    lines.Add("[" + profile + "]");
+                    foreach (var command in Commands)
+                        lines.Add(command + "=" + string.Join(";", maps[profile][command]
+                            .Select(gesture => (int)gesture.Modifiers + ":" + gesture.Key)));
+                }
+                File.WriteAllLines(temp, lines);
                 if (File.Exists(destination)) File.Replace(temp, destination, null);
                 else File.Move(temp, destination);
             }
@@ -223,30 +285,54 @@ namespace JVTWpf
             {
                 if (!File.Exists(path) || new FileInfo(path).Length > 8192) return result;
                 var lines = File.ReadAllLines(path);
-                if (lines.Length != Commands.Length + 1 || lines[0] != Header) return result;
-                var seen = new HashSet<EditorCommand>();
-                foreach (var line in lines.Skip(1))
+                if (lines.Length == Commands.Length + 1 && lines[0] == LegacyHeader)
                 {
-                    var pair = line.Split('=');
-                    EditorCommand command;
-                    if (pair.Length != 2 || !Enum.TryParse(pair[0], out command) || !Commands.Contains(command) || !seen.Add(command))
-                        return DefaultMap();
-                    var gestures = new List<ShortcutGesture>();
-                    foreach (var value in pair[1].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                    if (!ReadBindings(lines.Skip(1), result.maps[ShortcutProfile.Jvt])) return DefaultMap();
+                }
+                else
+                {
+                    const string selectedPrefix = "Profile=";
+                    if (lines.Length != 2 + Profiles.Length * (1 + Commands.Length) || lines[0] != Header ||
+                        !lines[1].StartsWith(selectedPrefix, StringComparison.Ordinal)) return DefaultMap();
+                    string selected = lines[1].Substring(selectedPrefix.Length);
+                    if (!Profiles.Any(profile => selected == profile.ToString())) return DefaultMap();
+                    result.SelectProfile((ShortcutProfile)Enum.Parse(typeof(ShortcutProfile), selected));
+                    int offset = 2;
+                    foreach (var profile in Profiles)
                     {
-                        var parts = value.Split(':');
-                        int modifiers;
-                        Key key;
-                        if (parts.Length != 2 || !int.TryParse(parts[0], out modifiers) || !Enum.TryParse(parts[1], out key) ||
-                            !Enum.IsDefined(typeof(Key), key) || gestures.Count >= 4 || gestures.Any(g => g.Matches(key, (ModifierKeys)modifiers)))
-                            return DefaultMap();
-                        gestures.Add(G(key, (ModifierKeys)modifiers));
+                        if (lines[offset++] != "[" + profile + "]" ||
+                            !ReadBindings(lines.Skip(offset).Take(Commands.Length), result.maps[profile])) return DefaultMap();
+                        offset += Commands.Length;
                     }
-                    result.map[command] = gestures.ToArray();
                 }
                 return result.IsValid ? result : DefaultMap();
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return DefaultMap(); }
+        }
+
+        private static bool ReadBindings(IEnumerable<string> lines, Dictionary<EditorCommand, ShortcutGesture[]> bindings)
+        {
+            var seen = new HashSet<EditorCommand>();
+            foreach (var line in lines)
+            {
+                var pair = line.Split('=');
+                EditorCommand command;
+                if (pair.Length != 2 || !Enum.TryParse(pair[0], out command) || !Commands.Contains(command) || !seen.Add(command))
+                    return false;
+                var gestures = new List<ShortcutGesture>();
+                foreach (var value in pair[1].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var parts = value.Split(':');
+                    int modifiers;
+                    Key key;
+                    if (parts.Length != 2 || !int.TryParse(parts[0], out modifiers) || !Enum.TryParse(parts[1], out key) ||
+                        !Enum.IsDefined(typeof(Key), key) || gestures.Count >= 4 || gestures.Any(g => g.Matches(key, (ModifierKeys)modifiers)))
+                        return false;
+                    gestures.Add(G(key, (ModifierKeys)modifiers));
+                }
+                bindings[command] = gestures.ToArray();
+            }
+            return seen.Count == Commands.Length;
         }
 
         internal static void Apply(ShortcutMap shortcuts)
