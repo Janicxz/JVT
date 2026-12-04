@@ -4,33 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101218">
-  <meta name="description" content="JVT is a portable Windows video editor for trimming gameplay recordings, building highlight reels, and exporting clips ready to share.">
+  <meta name="description" content="JVT is a fast Windows clip editor for gameplay recordings, with Discord Free, Nitro Basic, and Nitro export presets that target upload limits.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="JVT — Clip the good part.">
-  <meta property="og:description" content="Trim gameplay recordings, stitch together highlights, and export a clip worth sharing.">
+  <meta property="og:description" content="Trim gameplay highlights fast and export with a preset for your Discord upload limit.">
   <meta property="og:image" content="https://janicxz.github.io/JVT/demo-poster.webp">
   <meta property="og:url" content="https://janicxz.github.io/JVT/">
   <title>JVT — Clip the good part.</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css">
-  <script src="site.js" defer></script>
+  <link rel="stylesheet" href="site.css?v=2">
+  <script src="site.js?v=2" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="masthead wrap">
-    <a class="brand" href="./" aria-label="JVT home"><img src="icon.svg" width="32" height="32" alt=""><b>JVT</b><span>VIDEO TOOL</span></a>
+  <header class="sitebar" id="sitebar">
+    <div class="masthead wrap">
+    <a class="brand" href="#overview" aria-label="JVT home"><img src="icon.svg" width="32" height="32" alt=""><b>JVT</b><span>VIDEO TOOL</span></a>
     <nav aria-label="Main navigation">
+      <a href="#overview" aria-current="location">Overview</a>
       <a href="#features">Features</a>
+      <a href="#discord">Discord</a>
       <a href="#setup">Setup</a>
-      <a href="https://github.com/Janicxz/JVT">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="scroll-progress"></div></div>
   </header>
+  <div class="scroll-scene" aria-hidden="true"><div class="scene-layer scene-overview"></div><div class="scene-layer scene-features"></div><div class="scene-layer scene-discord"></div><div class="scene-layer scene-setup"></div><div class="scene-grid"></div></div>
   <main id="main">
-    <section class="hero wrap" aria-labelledby="headline">
+    <section class="hero wrap" id="overview" tabindex="-1" aria-labelledby="headline">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="signal" aria-hidden="true"></span> WINDOWS x64 · PORTABLE</p>
+        <p class="eyebrow"><span class="signal" aria-hidden="true"></span> FAST CLIP EDITOR · WINDOWS x64</p>
         <h1 id="headline">Clip the<br>good <em>part.</em></h1>
-        <p class="intro">Trim a highlight from a long gameplay session, stitch a few moments together, or make a clip small enough for Discord.</p>
+        <p class="intro">Cut a highlight in a few clicks. Then pick a Discord Free, Nitro Basic, or Nitro preset and let JVT handle the upload size limit.</p>
         <div class="actions">
           <a class="button primary" href="https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg> Download for Windows
@@ -42,10 +47,13 @@
       <figure class="demo">
         <div class="demo-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>JVT / CLIP WORKFLOW</span><span class="duration">00:13</span></div>
         <div class="demo-view">
-          <img id="demo-image" src="demo-poster.webp" width="960" height="540" alt="JVT’s clip editor with a gameplay preview, trim markers, clip queue, and export controls." data-poster="demo-poster.webp" data-animation="demo.gif">
+          <picture>
+            <source id="demo-source" media="(prefers-reduced-motion: no-preference)" srcset="demo.gif">
+            <img id="demo-image" src="demo-poster.webp" width="960" height="540" alt="JVT’s clip editor with a gameplay preview, trim markers, clip queue, and export controls.">
+          </picture>
         </div>
         <div class="demo-controls">
-          <button type="button" class="demo-switch" id="demo-toggle" hidden><span class="play-icon" aria-hidden="true">▶</span> <span id="demo-label">Play demo</span></button>
+          <button type="button" class="demo-switch" id="demo-toggle" hidden><span class="play-icon" aria-hidden="true">■</span> <span id="demo-label">Stop demo</span></button>
           <noscript><a class="demo-switch" href="demo.gif">Open animated demo ↗</a></noscript>
           <span class="clip-steps" aria-hidden="true">IMPORT <i></i> TRIM <i></i> EXPORT</span>
         </div>
@@ -59,11 +67,21 @@
       <div class="cards">
         <article class="card"><span class="card-tag" aria-hidden="true">[ IN : OUT ]</span><h3>Find the moment</h3><p>Drag in a recording, mark the good part, and add it to the queue. Use the timeline and frame stepping to place a cut precisely.</p></article>
         <article class="card"><span class="card-tag" aria-hidden="true">[ + TRACK ]</span><h3>Make it yours</h3><p>Reorder clips, crop for vertical or widescreen, layer text and effects, or mix separate audio tracks. Switch to Advanced when you need more control.</p></article>
-        <article class="card"><span class="card-tag" aria-hidden="true">[ → EXPORT ]</span><h3>Share without guessing</h3><p>Use a Discord size preset, export a GIF, or choose lossless stream copy when the cut and source are compatible.</p></article>
+        <article class="card"><span class="card-tag" aria-hidden="true">[ → EXPORT ]</span><h3>Share without guessing</h3><p>Export as a video or GIF, or choose lossless stream copy when the cut and source are compatible.</p></article>
       </div>
     </section>
+    <section class="discord wrap" id="discord" aria-labelledby="discord-title">
+      <p class="eyebrow section-kicker">02 / DISCORD PRESETS</p>
+      <h2 id="discord-title">Make the clip fit.</h2>
+      <p class="discord-intro">Pick your Discord plan. JVT targets that preset’s size cap, checks the finished file, and can retry at a lower bitrate if the export is too large.</p>
+      <ul class="profiles" aria-label="Discord export presets">
+        <li><span class="profile-index" aria-hidden="true">01</span><strong>Discord Free</strong><span>For standard uploads.</span></li>
+        <li><span class="profile-index" aria-hidden="true">02</span><strong>Nitro Basic</strong><span>For the Basic upload limit.</span></li>
+        <li><span class="profile-index" aria-hidden="true">03</span><strong>Nitro</strong><span>For the higher Nitro upload limit.</span></li>
+      </ul>
+    </section>
     <section class="setup wrap" id="setup" aria-labelledby="setup-title">
-      <div><p class="eyebrow section-kicker">02 / QUICK START</p><h2 id="setup-title">Your first clip.</h2><p class="setup-note">Already set up? Drag a recording straight into JVT.</p></div>
+      <div><p class="eyebrow section-kicker">03 / QUICK START</p><h2 id="setup-title">Your first clip.</h2><p class="setup-note">Already set up? Drag a recording straight into JVT.</p></div>
       <ol class="steps">
         <li><div><h3>Unzip and open</h3><p>Extract the <a href="https://github.com/Janicxz/JVT/releases/latest">latest Windows build</a> and launch <code>JVTWpf.exe</code>.</p></div></li>
         <li><div><h3>Set up FFmpeg</h3><p>Use JVT’s setup prompts to install the playback libraries and export tools. Reopen JVT after installing the playback libraries.</p></div></li>
@@ -73,7 +91,8 @@
   </main>
   <footer class="footer wrap">
     <a class="brand" href="./"><img src="icon.svg" width="26" height="26" alt=""><b>JVT</b></a>
-    <nav aria-label="Project links"><a href="https://github.com/Janicxz/JVT#readme">User guide</a><a href="https://github.com/Janicxz/JVT/issues">Report a bug</a><a href="https://github.com/Janicxz/JVT/blob/master/README.fi.md" lang="fi">Suomeksi</a></nav>
+    <nav aria-label="Project links"><a href="https://github.com/Janicxz/JVT">GitHub</a><a href="https://github.com/Janicxz/JVT#readme">User guide</a><a href="https://github.com/Janicxz/JVT/issues">Report a bug</a><a href="https://github.com/Janicxz/JVT/blob/master/README.fi.md" lang="fi">Suomeksi</a></nav>
   </footer>
+  <a class="to-top" id="to-top" href="#overview" hidden><span aria-hidden="true">↑</span><span class="sr-only">Back to top</span></a>
 </body>
 </html>
