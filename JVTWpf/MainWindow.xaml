@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:JVTWpf"
         mc:Ignorable="d"
-        Icon="pack://application:,,,/Assets/JVT.ico"
+        Icon="pack://application:,,,/JVTWpf;component/Assets/JVT.ico"
         Loaded="LoadWatchRules" Title="JVT WPF" Height="565" Width="900" Background="{DynamicResource UiCanvas}" MinWidth="752" MinHeight="176"
         Foreground="{DynamicResource UiText}">
     <Grid x:Name="workspace">
