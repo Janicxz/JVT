@@ -100,7 +100,7 @@ internal static class WindowsFFmpegSmoke
 
             foreach (var name in new[] { "segment-1.mp4", "segment-2.mp4", "segment-1.mp4_merged.mp4" })
             {
-                var file = new FileInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", name));
+                var file = new FileInfo(Path.Combine(AppPaths.Output, name));
                 if (!file.Exists || file.Length < 1000) throw new Exception("Missing output: " + name);
                 using (var probe = Process.Start(new ProcessStartInfo {
                     FileName = Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe"),
@@ -491,7 +491,7 @@ internal static class WindowsFFmpegSmoke
             "-b:v 512k -maxrate 512k -bufsize 1024k")
             throw new Exception("Size cap did not override hardware quality.");
         string name = "quality-control-smoke.mp4";
-        string target = Path.Combine(dir, "videos", name);
+        string target = Path.Combine(AppPaths.Output, name);
         string path = Path.Combine(Environment.CurrentDirectory, "quality-rate-control", "export-presets.json");
         if (File.Exists(target)) File.Delete(target);
         var clips = new ObservableCollection<VideoClip> { FastClip(sample, name, 0, 1, false) };
@@ -536,7 +536,7 @@ internal static class WindowsFFmpegSmoke
         string input = Path.Combine(Environment.CurrentDirectory, "10-bit AV1 input fixture.mkv");
         RunFfmpeg(ffmpeg, "-y -i \"" + sample + "\" -t 1 -pix_fmt yuv420p10le -c:v libx265 -preset ultrafast -c:a aac \"" + input + "\"");
         string name = "av1-software-smoke.mp4";
-        string output = Path.Combine(dir, "videos", name);
+        string output = Path.Combine(AppPaths.Output, name);
         if (File.Exists(output)) File.Delete(output);
         var clips = new ObservableCollection<VideoClip> { FastClip(input, name, 0, 0.8, false) };
         clips[0].Length = TimeSpan.FromSeconds(0.8);
@@ -576,7 +576,7 @@ internal static class WindowsFFmpegSmoke
         var animation = assembly.GetType("JVTWpf.AnimationOptions", true);
         var windowType = assembly.GetType("JVTWpf.BatchExportWindow", true);
         string name = "batch-clip-shared.mp4";
-        string output = Path.Combine(dir, "videos", name);
+        string output = Path.Combine(AppPaths.Output, name);
         Directory.CreateDirectory(Path.GetDirectoryName(output));
         File.WriteAllText(output, "previous output");
         var first = FastClip(sample, name, 0, 0.9, false);
@@ -692,7 +692,7 @@ internal static class WindowsFFmpegSmoke
         if (ShortcutCommand(Key.Enter, ModifierKeys.Control, null) != "QuickExport")
             throw new Exception("Ctrl+Enter is not bound to quick export.");
         var command = (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command;
-        string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", "gameplay-highlight.mp4");
+        string output = Path.Combine(AppPaths.Output, "gameplay-highlight.mp4");
         var state = (TextBlock)manager.FindName("presetStatus");
         RunQuickCommand(manager, command, () => File.Exists(output) && state.Text.Contains("output(s) saved"));
         byte[] bytes = File.ReadAllBytes(output);
@@ -787,7 +787,7 @@ internal static class WindowsFFmpegSmoke
         var exportTask = (Task)export.Invoke(manager, new object[] { true });
         WaitForDispatcher(() => exportTask.IsCompleted);
         exportTask.GetAwaiter().GetResult();
-        var folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+        var folder = AppPaths.Output;
         string mixedPath = Path.Combine(folder, mixed.OutputName);
         string separatePath = Path.Combine(folder, separate.OutputName);
         string mutedPath = Path.Combine(folder, muted.OutputName);
@@ -921,6 +921,11 @@ internal static class WindowsFFmpegSmoke
         if (File.Exists(marker)) throw new Exception("Test expected an unmarked application build.");
         var config = paths.GetProperty("Settings", staticInternal);
         var before = (string)config.GetValue(null);
+        string knownVideos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        string installedOutput = string.IsNullOrEmpty(knownVideos) ? Path.Combine(before, "videos") : Path.Combine(knownVideos, "JVT");
+        if (!string.Equals(AppPaths.Output, installedOutput, StringComparison.OrdinalIgnoreCase) ||
+            AppPaths.Output.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            throw new Exception("Installed mode did not keep default output outside the application folder.");
         File.WriteAllText(marker, "temporary portable test marker");
         try
         {
@@ -930,8 +935,8 @@ internal static class WindowsFFmpegSmoke
                 throw new Exception("Portable paths did not resolve independently of the working directory.");
         }
         finally { File.Delete(marker); }
-        if ((string)config.GetValue(null) != before)
-            throw new Exception("Removing the marker did not restore the normal settings folder.");
+        if ((string)config.GetValue(null) != before || AppPaths.Output != installedOutput)
+            throw new Exception("Removing the marker did not restore the normal settings and export folders.");
 
         string spaced = Path.Combine(Environment.CurrentDirectory, "test recording with spaces.mp4");
         File.Copy(sample, spaced, true);
@@ -1010,7 +1015,7 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("An animation shorter than two frames was not rejected.");
         noWebP.Close();
 
-        string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+        string folder = AppPaths.Output;
         byte[] existing = { 7, 11, 15 };
         File.WriteAllBytes(Path.Combine(folder, "loop-reaction.gif"), existing);
         var gif = QueueAnimation(manager, false);
@@ -1365,7 +1370,7 @@ internal static class WindowsFFmpegSmoke
         var results = (IList)task.GetType().GetProperty("Result").GetValue(task);
         if (!FastMode(results[0]).Contains("effects require encoding"))
             throw new Exception("Effects did not force accurate encoding.");
-        string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+        string folder = AppPaths.Output;
         string output = Path.Combine(folder, clip.OutputName);
         using (var process = Process.Start(new ProcessStartInfo { FileName = ffprobe,
             Arguments = "-v error -show_entries format=duration -of csv=p=0 \"" + output + "\"",
@@ -1639,7 +1644,7 @@ internal static class WindowsFFmpegSmoke
         var results = (IList)task.GetType().GetProperty("Result").GetValue(task);
         if (results.Count != 3 || !FastMode(results[0]).Contains("crop requires encoding"))
             throw new Exception("Fast export did not fall back for the crop.");
-        var folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+        var folder = AppPaths.Output;
         CheckVideoSize(ffprobe, Path.Combine(folder, landscape.OutputName), "180,320");
         CheckVideoSize(ffprobe, Path.Combine(folder, portrait.OutputName), "320,240");
         CheckVideoSize(ffprobe, Path.Combine(folder, landscape.OutputName + "_merged.mp4"), "320,240");
@@ -1716,7 +1721,7 @@ internal static class WindowsFFmpegSmoke
         string input = Path.Combine(Environment.CurrentDirectory, "cancellable-input.mp4");
         RunFfmpeg(ffmpeg, "-y -f lavfi -i testsrc2=s=320x240:r=30 -t 12 -c:v libx264 -preset ultrafast \"" + input + "\"");
         byte[] source = File.ReadAllBytes(input);
-        string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+        string folder = AppPaths.Output;
         var clip = FastClip(input, "queue-cancel.mp4", 0, 11, false);
         clip.HasAudio = false;
         var clips = new ObservableCollection<VideoClip> { clip };
@@ -1944,7 +1949,7 @@ internal static class WindowsFFmpegSmoke
         string badInput = Path.Combine(testPath, "private-recording-not-media.mp4");
         File.WriteAllText(badInput, "not a recording");
         string partialName = "history-partial-äö.mp4";
-        string fullOutput = Path.Combine(dir, "videos", partialName);
+        string fullOutput = Path.Combine(AppPaths.Output, partialName);
         if (File.Exists(fullOutput)) File.Delete(fullOutput);
         var clips = new ObservableCollection<VideoClip>
         {
@@ -3080,7 +3085,7 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => job.State == "Completed" || job.State == "Failed", "the marked-range export to finish");
             editorTab.IsChecked = true;
             simple.IsChecked = true;
-            string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", markedRange.OutputName);
+            string output = Path.Combine(AppPaths.Output, markedRange.OutputName);
             if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
                 throw new Exception("The marked range did not render without altering the queue: " + job.Details);
             var ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg", "encoder", "ffmpeg.exe");
@@ -3119,7 +3124,7 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => jobs.Count > beforeWhole, "the explicitly requested whole recording to enqueue");
             var wholeJob = (ExportJob)jobs[jobs.Count - 1];
             WaitForDispatcher(() => wholeJob.State == "Completed" || wholeJob.State == "Failed", "the whole recording to finish");
-            string wholeOutput = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", full.OutputName);
+            string wholeOutput = Path.Combine(AppPaths.Output, full.OutputName);
             if (wholeJob.State != "Completed" || !File.Exists(wholeOutput) || queue.Count != 0)
                 throw new Exception("Whole-recording export altered the queue or did not finish: " + wholeJob.Details);
             var editedClip = FastClip(dropped, "mode-equivalence-advanced.mp4", 0.1, 1.8, false);
@@ -3146,7 +3151,7 @@ internal static class WindowsFFmpegSmoke
             if (!((Button)window.FindName("workspaceAdvancedEdits")).IsVisible)
                 throw new Exception("Simple hid the indication that this clip has advanced edits.");
             exportAndCheck("mode-equivalence-simple.mp4");
-            string outputFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+            string outputFolder = AppPaths.Output;
             string advancedFrames = Path.Combine(folder, "advanced.md5");
             string simpleFrames = Path.Combine(folder, "simple.md5");
             RunFfmpeg(ffmpeg, "-y -i \"" + Path.Combine(outputFolder, "mode-equivalence-advanced.mp4") + "\" -map 0:v:0 -f framemd5 \"" + advancedFrames + "\"");
@@ -3284,7 +3289,7 @@ internal static class WindowsFFmpegSmoke
 
         var switchLayout = mainType.GetMethod("RequestWorkspaceLayout", internals);
         if (!(bool)switchLayout.Invoke(window, new object[] { false, false })) throw new Exception("Legacy layout unavailable.");
-        string folder = Path.Combine(dir, "videos");
+        string folder = AppPaths.Output;
         Directory.CreateDirectory(folder);
         string collision = Path.Combine(folder, "range-fixture-01.mp4");
         File.WriteAllBytes(collision, new byte[] { 1 });
@@ -4612,9 +4617,9 @@ internal static class WindowsFFmpegSmoke
         ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "600";
         ((ComboBox)manager.FindName("comboBoxFileSizeMax")).Text = "0";
         settings.IsChecked = false;
-        string output = Path.Combine(dir, "videos", first.OutputName);
+        string output = Path.Combine(AppPaths.Output, first.OutputName);
         if (File.Exists(output)) File.Delete(output);
-        string secondOutput = Path.Combine(dir, "videos", second.OutputName);
+        string secondOutput = Path.Combine(AppPaths.Output, second.OutputName);
         if (File.Exists(secondOutput)) File.Delete(secondOutput);
         var quick = (Button)manager.FindName("quickExportButton");
         ((RoutedCommand)quick.Command).Execute(null, quick);
@@ -4720,7 +4725,7 @@ internal static class WindowsFFmpegSmoke
     private static void TestOutputNaming(string dir, string sample)
     {
         string config = Path.Combine(Environment.CurrentDirectory, "test-names", "export-presets.json");
-        string folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos");
+        string folder = AppPaths.Output;
         // Lowercase occupied path collides case-insensitively with the template result.
         string occupied = Path.Combine(folder, "ranked_final.mp4");
         string occupiedMerge = Path.Combine(folder, "ranked_final_merged.mp4");
@@ -4902,7 +4907,7 @@ internal static class WindowsFFmpegSmoke
             {
                 if (!ex.InnerException.Message.Contains("enable CPU fallback")) throw;
             }
-            string output = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "videos", "hardware-fallback.mp4");
+            string output = Path.Combine(AppPaths.Output, "hardware-fallback.mp4");
             if (File.Exists(output)) throw new Exception("Failed hardware left a final file.");
             retry.SetValue(encoder, true);
             var results = (IList)encode.Invoke(encoder, settings);

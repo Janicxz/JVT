@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="/JVT/product-tools.css?v=r3">
   <script src="/JVT/site.js?v=r3" defer></script>
   <script src="/JVT/gallery.js?v=r3" defer></script>
-  <script src="/JVT/product-tools.js?v=r3" defer></script>
+  <script src="/JVT/product-tools.js?v=installer1" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Siirry sisältöön</a>
@@ -180,13 +180,17 @@
             <div><dt>Alusta</dt><dd>Windows x64</dd></div>
           </dl>
           <div class="release-actions">
+            <a class="button primary" data-release-installer hidden>Lataa asennusohjelma <span data-release-installer-size></span></a>
             <a class="button primary" data-release-zip href="https://github.com/Janicxz/JVT/releases/download/v2.1.0/JVT-Windows-Portable.zip">Lataa ZIP-paketti <span aria-hidden="true">↓</span></a>
             <a data-release-notes href="https://github.com/Janicxz/JVT/releases/tag/v2.1.0">Julkaisutiedot</a>
           </div>
+          <p data-release-installer-note hidden>Asennusohjelma ei ole allekirjoitettu. Tarkista lataus alla olevalla SHA-256-tarkistussummalla.</p>
           <details class="release-verify">
             <summary>Tarkista lataus</summary>
-            <p>Vertaa ZIP-paketin SHA-256-tarkistussummaa tiedostoon <a data-release-checksum href="https://github.com/Janicxz/JVT/releases/download/v2.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a>.</p>
+            <p>Vertaa latauksen SHA-256-tarkistussummaa tiedostoon <a data-release-checksum href="https://github.com/Janicxz/JVT/releases/download/v2.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a>.</p>
+            <span data-zip-label>ZIP-paketin SHA-256</span><br>
             <code class="release-hash" data-release-digest>26d51856585b71ee82a1dde08ebea7549f807ae06aa779013fdd5e8fa6b810d6</code>
+            <p data-installer-digest-row hidden>Asennusohjelman SHA-256<br><code class="release-hash" data-release-installer-digest></code></p>
           </details>
           <p class="release-fallback" data-release-fallback>Näytetään aiemmin varmistettu julkaisu. <a href="https://github.com/Janicxz/JVT/releases/latest">Tarkista uusin versio GitHubista.</a></p>
         </div>
