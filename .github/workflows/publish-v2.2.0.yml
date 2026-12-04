@@ -4,11 +4,457 @@ on:
     branches: [release/publish-v2.2.0]
     paths: [.github/workflows/publish-v2.2.0.yml]
 
-permissions: {}
+permissions:
+  contents: read
 concurrency: jvt-publish-2.2.0
 
 jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 28
+    env:
+      JVT_PINNED_SOURCE: b350e15643a938f8521fc538bb9de86a11367749
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: b350e15643a938f8521fc538bb9de86a11367749
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish the Windows x64 portable editor
+        shell: pwsh
+        run: |
+          dotnet publish JVTWpf/JVTWpf.csproj -c Release -r win-x64 --self-contained true -o package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in @('JVTWpf.exe','hostfxr.dll','coreclr.dll','FlyleafLib.dll','PresentationCore.dll')) {
+            if (!(Test-Path "package/$file")) { throw "Missing self-contained file: $file" }
+          }
+          if (Test-Path 'package/ffme.win.dll') { throw 'The retired preview engine is present.' }
+          Copy-Item README.md,README.fi.md,DEVELOPMENT.md package
+          Get-ChildItem packaging | Where-Object Name -ne 'installer' | Copy-Item -Recurse -Destination package
+          Copy-Item -Recurse licenses package/licenses
+          $dest = New-Item -ItemType Directory -Force package/licenses/runtime
+          $assets = Get-Content JVTWpf/obj/project.assets.json -Raw | ConvertFrom-Json
+          $packages = @($assets.packageFolders.PSObject.Properties.Name)
+          foreach ($lib in $assets.libraries.PSObject.Properties) {
+            if ($lib.Value.type -ne 'package') { continue }
+            foreach ($folder in $packages) {
+              $path = Join-Path $folder $lib.Value.path
+              if (!(Test-Path $path)) { continue }
+              Get-ChildItem $path -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|THIRD-PARTY-NOTICES)([._-].*)?$' } |
+                ForEach-Object { Copy-Item $_.FullName (Join-Path $dest ($lib.Name.Replace('/', '-') + '-' + $_.Name)) }
+              break
+            }
+          }
+          if (Get-ChildItem package/ffmpeg -Recurse -File -Include '*.dll','*.exe') { throw 'Native FFmpeg must not be in the portable distribution.' }
+          if ($env:JVT_PINNED_SOURCE -notmatch '^[a-f0-9]{40}$') { throw 'Missing exact build commit.' }
+          $env:JVT_PINNED_SOURCE | Set-Content -Encoding ascii package/JVT-BUILD.txt
+          Compress-Archive -Path 'package/*' -DestinationPath JVT-Windows-Portable.zip
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path JVT-Windows-Portable.zip).Path)
+          try {
+            Write-Host "Portable ZIP entries: $($archive.Entries.Count)"
+            if ($archive.Entries.Count -gt 500) { throw 'The portable ZIP exceeds the existing updater entry limit.' }
+          } finally { $archive.Dispose() }
+          $hash = (Get-FileHash JVT-Windows-Portable.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  JVT-Windows-Portable.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
+      - name: Check startup and exercise the real preview and software encoder
+        timeout-minutes: 19
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Invoke-JvtDependencyCheck($executable, $label) {
+            Write-Host "Checking dependencies: $label"
+            $process = Start-Process $executable -ArgumentList '--check-ffmpeg' -WorkingDirectory $env:RUNNER_TEMP -PassThru
+            if (!$process.WaitForExit(20000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "JVT dependency check timed out: $label."
+            }
+            return $process.ExitCode
+          }
+          $env:JVT_FLYLEAF_SOFTWARE_TEST = '1'
+          $bin = (Resolve-Path package).Path
+          $app = Join-Path $bin 'JVTWpf.exe'
+          $playback = Join-Path $bin 'ffmpeg/playback-flyleaf-x64'
+          $encode = Join-Path $bin 'ffmpeg/encoder'
+          New-Item -ItemType Directory -Force $playback,$encode | Out-Null
+          $bad = Invoke-JvtDependencyCheck $app 'reject missing FFmpeg 9 playback libraries'
+          if ($bad -ne 2) { throw "Missing DLL set should exit 2, got $bad" }
+          # Evaluate a pinned LGPL shared build before enabling it in setup.
+          $archive = Join-Path $env:RUNNER_TEMP 'jvt-playback-lgpl.zip'
+          & curl.exe --fail --location --silent --show-error --retry 2 --max-time 150 --output $archive 'https://github.com/SuRGeoNix/FFmpeg/releases/download/flyleaf-20261122/ffmpeg-flyleaf-53b08558ea-win64-lgpl-shared.zip'
+          if ($LASTEXITCODE) { throw 'Could not download the LGPL playback candidate.' }
+          if ((Get-Item $archive).Length -ne 39179065 -or (Get-FileHash $archive -Algorithm SHA256).Hash -ine '1ae79cbe67c969cb0bc8547de2df22de023bc7727a67a176ba1d65b851cde826') {
+            throw 'Unexpected LGPL playback candidate length or checksum.'
+          }
+          $staging = Join-Path $env:RUNNER_TEMP 'jvt-playback-lgpl'
+          Expand-Archive -Path $archive -DestinationPath $staging
+          Copy-Item (Join-Path $staging '*.dll') $playback
+          # Give an otherwise valid PE fixture the wrong architecture without loading it.
+          $codec = Join-Path $playback 'avcodec-63.dll'
+          $valid = [IO.File]::ReadAllBytes($codec)
+          $wrong = $valid.Clone()
+          $offset = [BitConverter]::ToInt32($wrong, 60)
+          $wrong[$offset + 4] = 0x4c
+          $wrong[$offset + 5] = 0x01
+          [IO.File]::WriteAllBytes($codec, $wrong)
+          if ((Invoke-JvtDependencyCheck $app 'reject x86 architecture behind FFmpeg 9 filename') -ne 2) { throw 'Wrong-machine playback DLL was accepted.' }
+          [IO.File]::WriteAllBytes($codec, $valid)
+          $archive = Join-Path $env:RUNNER_TEMP 'jvt-encoder.zip'
+          & curl.exe --fail --silent --show-error --retry 2 --max-time 90 --output $archive 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip'
+          if ($LASTEXITCODE) { throw "Could not download the encoder test build." }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd') { throw 'Unexpected encoder test archive checksum.' }
+          Expand-Archive $archive "$env:RUNNER_TEMP/jvt-encoder" -Force
+          $ffmpeg = Get-ChildItem "$env:RUNNER_TEMP/jvt-encoder" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (!$ffmpeg) { throw 'Standalone encoder missing' }
+          Copy-Item $ffmpeg.FullName $encode
+          Copy-Item (Join-Path $ffmpeg.DirectoryName 'ffprobe.exe') $encode
+          $good = Invoke-JvtDependencyCheck $app 'accept the matched playback and encoder tools'
+          if ($good -ne 0) { throw "Valid installation should exit 0, got $good" }
+          $sample = Join-Path $env:RUNNER_TEMP 'jvt-sample.mp4'
+          & (Join-Path $encode 'ffmpeg.exe') -hide_banner -loglevel error -f lavfi -i testsrc2=s=320x240:r=24 -f lavfi -i sine=frequency=400 -t 3 -c:v libx264 -pix_fmt yuv420p -g 24 -keyint_min 24 -sc_threshold 0 -bf 0 -c:a aac -y $sample
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $portable = Join-Path $env:RUNNER_TEMP 'JVT Portable Smoke'
+          Expand-Archive -Path JVT-Windows-Portable.zip -DestinationPath $portable -Force
+          $portableApp = Join-Path $portable 'JVTWpf.exe'
+          ./tests/Test-AppIcon.ps1 -Executable $portableApp
+          if (!(Test-Path (Join-Path $portable 'JVT.portable')) -or !(Test-Path (Join-Path $portable 'THIRD-PARTY-NOTICES.md'))) {
+            throw 'Portable package is missing its marker or notices.'
+          }
+          New-Item -ItemType Directory -Force (Join-Path $portable 'ffmpeg/playback-flyleaf-x64') | Out-Null
+          ./tests/WindowsPlaybackSetupSmoke.ps1 -Portable $portable
+          Remove-Item (Join-Path $portable 'ffmpeg/encoder/ffprobe.exe')
+          $missingProbe = Invoke-JvtDependencyCheck $portableApp 'reject a missing ffprobe.exe'
+          if ($missingProbe -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }
+          Copy-Item (Join-Path $encode 'ffprobe.exe') (Join-Path $portable 'ffmpeg/encoder')
+          $startup = Invoke-JvtDependencyCheck $portableApp 'start the extracted portable runtime'
+          if ($startup -ne 0) { throw "Extracted portable dependency check failed: $startup" }
+          $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
+          Copy-Item $sample $spaced
+          Write-Host 'Launching extracted app with normal playback settings on a spaced media path'
+          Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+          $launchTimer = [System.Diagnostics.Stopwatch]::StartNew()
+          $portableLog = Join-Path $env:RUNNER_TEMP 'jvt-portable-ui.log'
+          $portableErrors = Join-Path $env:RUNNER_TEMP 'jvt-portable-ui-errors.log'
+          # This app launch uses the same settings as a normal user launch. Later
+          # decoded pixel checks explicitly opt back into deterministic WARP mode.
+          Remove-Item Env:JVT_FLYLEAF_SOFTWARE_TEST -ErrorAction SilentlyContinue
+          $gui = Start-Process $portableApp -ArgumentList @('--open', ('"{0}"' -f $spaced)) -WorkingDirectory $env:RUNNER_TEMP -PassThru `
+            -RedirectStandardOutput $portableLog -RedirectStandardError $portableErrors
+          try {
+            $deadline = (Get-Date).AddSeconds(45)
+            $choseMode = $false
+            $skippedSetup = $false
+            $observed = @{}
+            $openedTitle = $null
+            $processCondition = [System.Windows.Automation.PropertyCondition]::new(
+              [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$gui.Id)
+            do {
+              Start-Sleep -Milliseconds 250
+              $gui.Refresh()
+              if ($gui.HasExited) { throw "Portable UI exited unexpectedly: $($gui.ExitCode)" }
+              $windows = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+                [System.Windows.Automation.TreeScope]::Children, $processCondition)
+              foreach ($dialog in $windows) {
+                try {
+                  $title = $dialog.Current.Name
+                  if (!$observed.ContainsKey($title)) { Write-Host "Portable window: $title"; $observed[$title] = $true }
+                  if ($title -like '*recording with spaces.mp4*') { $openedTitle = $title; break }
+                  $actionId = $null
+                  if (!$skippedSetup -and $title -eq 'Setup wizard') { $actionId = 'skipRecordingSetup' }
+                  elseif (!$choseMode -and $title -eq 'Welcome to JVT') { $actionId = 'confirmWorkspaceMode' }
+                  if ($null -eq $actionId) { continue }
+                  $condition = [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $actionId)
+                  $control = $dialog.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+                  if ($null -eq $control -or !$control.Current.IsEnabled) { continue }
+                  $control.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                  Write-Host "Invoked portable UI action: $actionId"
+                  if ($actionId -eq 'skipRecordingSetup') { $skippedSetup = $true } else { $choseMode = $true }
+                } catch [System.Windows.Automation.ElementNotAvailableException] { }
+              }
+              if ($openedTitle) { break }
+            } while ((Get-Date) -lt $deadline)
+            if (!$openedTitle) {
+              Get-Content $portableLog,$portableErrors -Tail 30 -ErrorAction SilentlyContinue
+              throw "Portable UI did not open the spaced recording. Observed: $($observed.Keys -join ', ')."
+            }
+            if ($gui.WaitForExit(3500)) {
+              Get-Content $portableLog,$portableErrors -Tail 30 -ErrorAction SilentlyContinue
+              throw "Portable UI exited after the first frame in normal playback: $($gui.ExitCode)"
+            }
+            $setupFile = Join-Path $portable 'settings/recording-setup.json'
+            if (!$skippedSetup -or !(Test-Path $setupFile) -or (Test-Path (Join-Path $portable 'settings/recording-folders.json'))) {
+              throw 'Portable setup skip did not persist completion or unexpectedly created a recording folder preference.'
+            }
+            $modeFile = Join-Path $portable 'settings/workspace-mode.txt'
+            if (!$choseMode -or !(Test-Path $modeFile) -or (Get-Content $modeFile -Raw) -notmatch 'simple') {
+              throw 'Portable startup did not show, confirm, and save the preselected Simple mode.'
+            }
+            Write-Host "Extracted portable app opened media from a different working directory: $openedTitle; elapsed $($launchTimer.ElapsedMilliseconds) ms"
+            [void]$gui.CloseMainWindow()
+            [void]$gui.WaitForExit(5000)
+          } finally {
+            if (!$gui.HasExited) { Stop-Process -Id $gui.Id -Force }
+            $env:JVT_FLYLEAF_SOFTWARE_TEST = '1'
+          }
+          # Check real decoded frames before the wider regression suite.
+          pwsh -NoProfile -File ./tests/Test-Flyleaf.ps1 -Package $portable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tests/WindowsRecoverySmoke.ps1 -Portable $portable -Sample $spaced
+          dotnet publish tests/WindowsFFmpegSmoke.csproj -c Release -r win-x64 --self-contained true -o smoke
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item smoke/WindowsFFmpegSmoke.* $bin
+          Remove-Item (Join-Path $bin "JVT.portable")
+          $zipPath = (Resolve-Path JVT-Windows-Portable.zip).Path
+          $smoke = Join-Path $bin 'WindowsFFmpegSmoke.exe'
+          Push-Location $env:RUNNER_TEMP
+          try {
+            $env:JVT_PRESET_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "preset-screenshots"
+            $env:JVT_INSTALLER_ONLINE = '1'
+            Write-Host 'Running Windows WPF and encoding smoke suite'
+            & $smoke $sample $zipPath $env:JVT_PINNED_SOURCE
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+      - name: Validate the hybrid-render research fixtures
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path package).Path
+          python research/hybrid_render.py --ffmpeg (Join-Path $bin 'ffmpeg/encoder/ffmpeg.exe') --ffprobe (Join-Path $bin 'ffmpeg/encoder/ffprobe.exe') | Tee-Object -FilePath hybrid-render-results.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flyleaf-x64-playback
+          path: flyleaf-playback/*
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-render-results
+          path: hybrid-render-results.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JVT-Windows-Portable
+          path: |
+            JVT-Windows-Portable.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preset-screenshots
+          path: preset-screenshots/*.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/hardware-encoders'
+        with:
+          name: hardware-encoder-screenshots
+          path: preset-screenshots/jvt-h264-encoders.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/recent-recordings'
+        with:
+          name: recent-recordings-screenshot
+          path: preset-screenshots/jvt-recent-recordings.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/highlight-shortcuts'
+        with:
+          name: highlight-shortcuts-screenshot
+          path: preset-screenshots/jvt-highlight-shortcuts.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/portable-package'
+        with:
+          name: portable-explorer-screenshot
+          path: preset-screenshots/jvt-portable-explorer.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/animated-exports'
+        with:
+          name: animated-exports-screenshot
+          path: preset-screenshots/jvt-animated-exports.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/clip-effects'
+        with:
+          name: clip-effects-screenshot
+          path: preset-screenshots/jvt-clip-effects.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/aspect-crop'
+        with:
+          name: aspect-crop-screenshot
+          path: preset-screenshots/jvt-aspect-crop.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/background-export-queue'
+        with:
+          name: background-export-queue-screenshot
+          path: preset-screenshots/jvt-background-export-queue.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/visual-timeline'
+        with:
+          name: visual-timeline-screenshot
+          path: preset-screenshots/jvt-visual-timeline.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/sequence-preview'
+        with:
+          name: sequence-preview-screenshot
+          path: preset-screenshots/jvt-sequence-preview.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/audio-mixer'
+        with:
+          name: audio-mixer-screenshot
+          path: preset-screenshots/jvt-audio-mixer.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/output-filename-templates'
+        with:
+          name: output-filename-templates-screenshot
+          path: preset-screenshots/jvt-output-filename-templates.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/clip-edit-history'
+        with:
+          name: clip-edit-history-screenshot
+          path: preset-screenshots/jvt-clip-edit-history.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/editing-sessions'
+        with:
+          name: editing-session-screenshots
+          path: |
+            preset-screenshots/jvt-editing-session.png
+            preset-screenshots/jvt-relink-sources.png
+          if-no-files-found: error
+
+  installer:
+    needs: test
+    runs-on: windows-2022
+    timeout-minutes: 18
+    env:
+      JVT_PINNED_SOURCE: b350e15643a938f8521fc538bb9de86a11367749
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: b350e15643a938f8521fc538bb9de86a11367749
+      - uses: actions/download-artifact@v4
+        with:
+          name: JVT-Windows-Portable
+          path: validated-portable
+      - name: Verify the portable input and provision pinned NSIS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content 'packaging/installer/VERSION' -Raw).Trim()
+          if ($version -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -or
+              [Version]$version -lt [Version]'2.2.0' -or
+              @($version.Split('.') | Where-Object { [int]$_ -gt 65535 }).Count) {
+            throw 'Invalid installer version; expected at least 2.2.0 and three numeric PE version components.'
+          }
+          $zip = 'validated-portable/JVT-Windows-Portable.zip'
+          $checksum = (Get-Content 'validated-portable/SHA256SUMS.txt' -Raw).Trim()
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($checksum -cne "$actual  JVT-Windows-Portable.zip") { throw 'Portable artifact checksum mismatch.' }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'installer-payload'
+          $marker = (Get-Content 'installer-payload/JVT-BUILD.txt' -Raw).Trim()
+          if ($marker -cne $env:JVT_PINNED_SOURCE) { throw 'Installer portable input is from a different commit.' }
+
+          # Official release SHA256: https://sourceforge.net/projects/nsis/files/NSIS%203/3.13/nsis-3.13.zip/download
+          $nsisVersion = '3.13'
+          $nsisHash = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
+          $archive = Join-Path $env:RUNNER_TEMP "nsis-$nsisVersion.zip"
+          # The GitHub CI-friendly mirror is accepted only if it matches the project's exact official digest.
+          $sources = @(
+            "https://github.com/egoist/mygo/releases/download/nsis-$nsisVersion/nsis-$nsisVersion.zip",
+            "https://downloads.sourceforge.net/project/nsis/NSIS%203/$nsisVersion/nsis-$nsisVersion.zip"
+          )
+          $verified = $false
+          foreach ($url in $sources) {
+            Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+            & curl.exe --fail --location --silent --show-error --retry 1 --max-time 40 --output $archive $url
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $archive) -and
+                (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ieq $nsisHash) {
+              $verified = $true
+              break
+            }
+            Write-Warning "NSIS source returned no verified copy: $url"
+          }
+          if (!$verified) { throw 'Could not obtain the pinned NSIS archive with the official SHA-256.' }
+          $nsisDir = Join-Path $env:RUNNER_TEMP "jvt-nsis-$nsisVersion"
+          Expand-Archive -LiteralPath $archive -DestinationPath $nsisDir
+          # NSIS ships both the root executable and an internal Bin/makensis.exe.
+          $compiler = Join-Path $nsisDir "nsis-$nsisVersion\makensis.exe"
+          if (!(Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'The verified NSIS ZIP is missing its expected root makensis.exe.' }
+          $reported = (& $compiler '/VERSION' | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $reported -notmatch ('^v?' + [regex]::Escape($nsisVersion) + '$')) {
+            throw "Unexpected makensis version: $reported"
+          }
+          "JVT_NSIS_MAKENSIS=$compiler" | Add-Content -LiteralPath $env:GITHUB_ENV
+          "JVT_NSIS_VERSION=$nsisVersion" | Add-Content -LiteralPath $env:GITHUB_ENV
+          "JVT_INSTALLER_VERSION=$version" | Add-Content -LiteralPath $env:GITHUB_ENV
+      - name: Build the release installer and an older-version upgrade fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = (New-Item -ItemType Directory 'installer-release').FullName
+          $working = (Resolve-Path 'installer-payload').Path
+          $setup = Join-Path $package 'JVT-Windows-Setup.exe'
+          & 'packaging/installer/Build-Installer.ps1' -PublishDir $working -OutputFile $setup -Version $env:JVT_INSTALLER_VERSION -MakeNsisPath $env:JVT_NSIS_MAKENSIS
+          if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'Release installer was not built.' }
+
+          # This private fixture reuses the tested payload but makes the prior build marker differ.
+          # It never goes to the artifact: only the new installer is shippable.
+          $fixture = Join-Path $env:RUNNER_TEMP 'jvt-older-version-installer.exe'
+          $marker = Join-Path $working 'JVT-BUILD.txt'
+          $original = [IO.File]::ReadAllBytes($marker)
+          try {
+            ('0' * 40) | Set-Content -LiteralPath $marker -Encoding ascii
+            & 'packaging/installer/Build-Installer.ps1' -PublishDir $working -OutputFile $fixture -Version '2.1.0' -MakeNsisPath $env:JVT_NSIS_MAKENSIS
+          } finally {
+            [IO.File]::WriteAllBytes($marker, $original)
+          }
+          if (!(Test-Path -LiteralPath $fixture -PathType Leaf)) { throw 'Upgrade fixture was not built.' }
+      - name: Smoke-test fresh install, running-app guard, upgrade and targeted uninstall
+        shell: powershell
+        timeout-minutes: 5
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP 'jvt-older-version-installer.exe'
+          .\tests\WindowsInstallerSmoke.ps1 -Installer 'installer-release/JVT-Windows-Setup.exe' -PreviousInstaller $fixture -PortableDirectory 'installer-payload' -Version $env:JVT_INSTALLER_VERSION -Commit $env:JVT_PINNED_SOURCE
+      - name: Record the exact tested installer hash and version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-Item -LiteralPath 'installer-release/JVT-Windows-Setup.exe'
+          $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  JVT-Windows-Setup.exe" | Set-Content -Encoding ascii 'installer-release/JVT-Installer-SHA256.txt'
+          @{
+            file = $exe.Name
+            version = $env:JVT_INSTALLER_VERSION
+            commit = $env:JVT_PINNED_SOURCE
+            bytes = $exe.Length
+            sha256 = $hash
+            nsis = $env:JVT_NSIS_VERSION
+          } | ConvertTo-Json -Compress | Set-Content -Encoding ascii 'installer-release/JVT-Installer-BUILD.json'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JVT-Windows-Installer
+          path: |
+            installer-release/JVT-Windows-Setup.exe
+            installer-release/JVT-Installer-SHA256.txt
+            installer-release/JVT-Installer-BUILD.json
+          if-no-files-found: error
+
   publish:
+    needs: [test, installer]
     if: github.repository == 'Janicxz/JVT'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -20,30 +466,20 @@ jobs:
       GH_REPO: Janiczx/JVT
       VERSION: 2.2.0
       TARGET: b350e15643a938f8521fc538bb9de86a11367749
-      RUN_ID: 47398320335
-      PORTABLE: 15876877724
-      PORTABLE_DIGEST: 766c0b4ac49159bb58ba030ca70f74d75013623acf56501b3286b610308dd411
-      INSTALLER: 15876558710
-      INSTALLER_DIGEST: 70c6ebb11df2abe71048953c2d22065481ab4f2727d6e060a65af9131fb37b94
+      RUN_ID: ${{ github.run_id }}
       NOTES: |
           JVT is now available as a per-user Windows x64 installer or a portable ZIP. Both use the same tested self-contained build. Setup adds a Start menu entry and optional desktop shortcut, supports silent install and uninstall, and preserves projects, recordings, exports, and settings. The portable ZIP still works independently.
           
           The installer is unsigned and may trigger SmartScreen. Verify your chosen download against SHA256SUMS.txt. Native FFmpeg is not bundled; JVT's setup assistant still handles it.
     steps:
-      - name: Fetch the portable artifact from the exact successful master run
+      - name: Fetch the tested portable package from this workflow
         uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          repository: Janiczx/JVT
-          run-id: 47398320335
           name: JVT-Windows-Portable
           path: portable
       - name: Fetch the installer artifact from the same successful master run
         uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          repository: Janiczx/JVT
-          run-id: 47398320335
           name: JVT-Windows-Installer
           path: installer
       - name: Verify the exact successful build and both artifacts
@@ -52,11 +488,9 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$RUN_ID" =~ ^[0-9]+$ && "$PORTABLE" =~ ^[0-9]+$ && "$INSTALLER" =~ ^[0-9]+$ ]]
-          [[ "$PORTABLE_DIGEST" =~ ^[0-9a-f]{64}$ && "$INSTALLER_DIGEST" =~ ^[0-9a-f]{64}$ ]]
           test "$GITHUB_REF" = "refs/heads/release/publish-v$VERSION"
-          # The orchestrating client verified this pinned run and both successful jobs.
-          # The Actions downloader checks the artifact transport digests.
+          # Both artifacts are generated and validated by the required jobs
+          # of this workflow. The exact master commit is checked below.
           cp portable/JVT-Windows-Portable.zip JVT-Windows-Portable.zip
           tr -d '\r' < portable/SHA256SUMS.txt > portable.sums
           cp installer/JVT-Windows-Setup.exe JVT-Windows-Setup.exe
