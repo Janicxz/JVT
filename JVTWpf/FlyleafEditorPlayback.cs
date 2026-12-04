@@ -246,6 +246,13 @@ namespace JVTWpf
                         var result = await Task.Run(() => player.Open(target, defaultSubtitles: false)).ConfigureAwait(false);
                         success = result.Success && player.CanPlay;
                         if (!success) Console.WriteLine("Flyleaf open failed: " + result.Error);
+                        else if (paused && player.Video.IsOpened)
+                        {
+                            // A paused Flyleaf open initializes the decoder but does not
+                            // necessarily present a frame. Render frame zero on the
+                            // playback worker so previews are visible before pressing Play.
+                            await Task.Run(() => player.ShowFrame(0)).ConfigureAwait(false);
+                        }
                     }
                 }
                 catch (Exception ex) { Console.WriteLine("Flyleaf open failed: " + ex.Message); }

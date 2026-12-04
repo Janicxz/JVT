@@ -2772,8 +2772,12 @@ internal static class WindowsFFmpegSmoke
             var status = (TextBlock)dialog.FindName("renderedPreviewStatus");
             WaitForDispatcher(() => status.Text.StartsWith("Ready"), "the rendered preview's actual video decoder");
             var player = PlaybackOf(dialog, "player");
-            WaitForDispatcher(() => player.IsOpen && player.HasVideo && player.Snapshot()?.PixelWidth == 320,
-                "the rendered preview's decoded 320px frame");
+            BitmapSource renderedFrame = null;
+            if (!TryWaitForDispatcher(() => player.IsOpen && player.HasVideo &&
+                (renderedFrame = player.Snapshot())?.PixelWidth > 0, 10000))
+                throw new Exception($"Rendered preview opened without a visible frame: open={player.IsOpen}, video={player.HasVideo}, width={player.VideoWidth}, paused={player.IsPaused}.");
+            if (!player.IsPaused || player.VideoWidth != 320 || renderedFrame.PixelWidth != 320)
+                throw new Exception($"Rendered preview should show the paused 320px frame: paused={player.IsPaused}, width={player.VideoWidth}, snapshot={renderedFrame.PixelWidth}.");
             if (queue.Count != 1 || clip.End != TimeSpan.FromSeconds(2))
                 throw new Exception("Rendered preview changed the clip queue.");
             // The Windows runner intentionally has no audio output. Decode the
