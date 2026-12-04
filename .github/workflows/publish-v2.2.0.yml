@@ -40,17 +40,17 @@ jobs:
           [[ "$PORTABLE_DIGEST" =~ ^[0-9a-f]{64}$ && "$INSTALLER_DIGEST" =~ ^[0-9a-f]{64}$ ]]
           test "$GITHUB_REF" = "refs/heads/release/publish-v$VERSION"
           echo "Checking the exact master run $RUN_ID"
-          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$TARGET" '
+          curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$TARGET" '
             .head_sha == $sha and .head_branch == "master" and .event == "push" and
             .path == ".github/workflows/windows-build.yml" and .conclusion == "success"'
           echo "Checking the lifecycle and app jobs"
-          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" | jq -e '
+          curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" | jq -e '
             (.jobs | any(.name == "test" and .conclusion == "success")) and
             (.jobs | any(.name == "installer" and .conclusion == "success"))'
           fetch_artifact() {
             local id="$1" name="$2" digest="$3"
             echo "Checking $name artifact $id"
-            gh api "repos/$GH_REPO/actions/artifacts/$id" | jq -e --arg sha "$TARGET" --argjson run "$RUN_ID" --arg name "$name" --arg digest "sha256:$digest" '
+            curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/actions/artifacts/$id" | jq -e --arg sha "$TARGET" --argjson run "$RUN_ID" --arg name "$name" --arg digest "sha256:$digest" '
               .workflow_run.id == $run and .workflow_run.head_sha == $sha and
               .name == $name and .digest == $digest and (.expired | not)'
             gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.artifact.zip"
