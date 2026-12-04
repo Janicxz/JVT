@@ -68,7 +68,7 @@ try {
     foreach ($file in $expected) {
         if (!(Test-Path (Join-Path $root $file) -PathType Leaf)) { throw "Verified setup did not install $file." }
     }
-    if ((Get-FileHash (Join-Path $root 'avcodec-63.dll') -Algorithm SHA256).Hash -ine '853bb9cdc32aac0798e622f764d4cdd974f1b5642fc5c9b6e55ff67c6439fa1a') {
+    if ((Get-FileHash (Join-Path $root 'avcodec-63.dll') -Algorithm SHA256).Hash -ine '5d63eaf7bf12296f446f312941913a77ca8b8d70e306a2fdeeddac1a44d9c901') {
         throw 'Setup installed an unexpected avcodec.dll.'
     }
     if ((Get-FileHash (Join-Path $root 'SETUP.txt')).Hash -ne $playbackNote) { throw 'Playback help file changed during setup.' }

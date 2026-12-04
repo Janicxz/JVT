@@ -12,12 +12,12 @@ namespace JVTWpf
     internal static class FlyleafDependencyInstaller
     {
         internal const string Version = "9.1-7-gb19b76de55";
-        internal const string Release = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-03-12-48";
+        internal const string Release = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-11-30-12-45";
         internal const string Source = "https://github.com/FFmpeg/FFmpeg/commit/b19b76de55";
         private const string Package = "ffmpeg-n" + Version + "-win64-lgpl-shared-9.1";
-        internal const string Archive = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/" + Package + ".zip";
-        internal const string Digest = "17ded4428c0897adc2fb114ef399bd98a2f8ef6d2047ed2656042e92bda31a9b";
-        internal const long DownloadBytes = 82802100;
+        internal const string Archive = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/" + Package + ".zip";
+        internal const string Digest = "6a8af335105d39a89a4314b03d913e5e2d37a54301ba3c88e9d4a02b04fdced7";
+        internal const long DownloadBytes = 82792900;
         internal const string ProbeArgument = "--validate-staged-playback";
         private const string Notice = "UPSTREAM-LICENSE.txt";
         private const string SourceRecord = "JVT-PLAYBACK-SOURCE.txt";
@@ -27,13 +27,13 @@ namespace JVTWpf
 
         private static readonly Dictionary<string, string> RuntimeDigests = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "avcodec-63.dll", "853bb9cdc32aac0798e622f764d4cdd974f1b5642fc5c9b6e55ff67c6439fa1a" },
-            { "avdevice-63.dll", "1b2cc4111a1efba09630de9577111f966319030b5b9c2260252a8f2dd609ab0a" },
-            { "avfilter-12.dll", "a7fb62157ac498cadea630108c6228ef411f4cf4458c3e16a7589bbb0c1d8c56" },
-            { "avformat-63.dll", "35745595f87f02d675360394fc6a098e97076e7e45d8f7c527e6f1384f297ce5" },
-            { "avutil-61.dll", "4ddafd68b2072870786178fd7f9ddad4ab95ec7fb1bd25b151319ba0357d6212" },
-            { "swresample-7.dll", "a5394172c4bb545f28c4581bf44d9acc6da9786f54b225930611da8f5a0e4338" },
-            { "swscale-10.dll", "a887632a1bc82b90760f4b431eb99a6e46bd3cb5bb2e28c9fcf52e233c57f795" },
+            { "avcodec-63.dll", "5d63eaf7bf12296f446f312941913a77ca8b8d70e306a2fdeeddac1a44d9c901" },
+            { "avdevice-63.dll", "4fe17f51949dbde9fc08e3d8c695e0fa3429c260241e3aae51a16d2295ac4390" },
+            { "avfilter-12.dll", "28b43e91112e5b1ecbb158cdcefa680b29f349686dad907ff1b94ee8b870d854" },
+            { "avformat-63.dll", "f77d4dd6336ff681dc06dc59fb2614ab509b74ad7868fccd7d29f04c1fbd28c9" },
+            { "avutil-61.dll", "fba5a5e5ece08519a1b6709e91684752a42d360fcca48c0d32b232a65c7d6622" },
+            { "swresample-7.dll", "58e17294bf566bb83948688b8209432c0a6f1c6a79d11cf51c11f7b648872159" },
+            { "swscale-10.dll", "061ea3bb6bdcb01349e38f4040a9539585102bc629d76f480bf4989e8658fa27" },
         };
 
         static FlyleafDependencyInstaller()
