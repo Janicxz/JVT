@@ -87,13 +87,22 @@ namespace JVTWpf
             using (var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan })
             {
                 Uri uri = new Uri(url);
-                for (int attempt = 0; attempt < 2; attempt++)
+                int redirects = 0, retries = 0;
+                while (true)
                 using (var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
                 {
-                    if (allowGitHubAssetRedirect && attempt == 0 && response.StatusCode == HttpStatusCode.Found &&
+                    if (allowGitHubAssetRedirect && redirects == 0 && response.StatusCode == HttpStatusCode.Found &&
                         uri.Host == "github.com" && IsGitHubAssetRedirect(response.Headers.Location))
                     {
                         uri = response.Headers.Location;
+                        redirects++;
+                        continue;
+                    }
+                    if (retries < 2 && (response.StatusCode == HttpStatusCode.BadGateway ||
+                        response.StatusCode == HttpStatusCode.ServiceUnavailable || response.StatusCode == HttpStatusCode.GatewayTimeout))
+                    {
+                        response.Dispose();
+                        await Task.Delay(TimeSpan.FromSeconds(2 * ++retries), token).ConfigureAwait(false);
                         continue;
                     }
                     if (response.StatusCode != HttpStatusCode.OK)
@@ -110,7 +119,6 @@ namespace JVTWpf
                     }
                     return;
                 }
-                throw new IOException("The download exceeded the approved redirect count.");
             }
         }
 
