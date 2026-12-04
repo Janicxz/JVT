@@ -109,11 +109,14 @@ namespace JVTWpf
             return await Task.WhenAll(ids.Select(id => Task.Run(() =>
             {
                 if (!registered.Contains(id)) return new H264EncoderOption(id, Label(id), false, "Not included in this FFmpeg build.");
+                // A tiny software fixture may be below a hardware encoder’s minimum frame size.
+                string sample = IsHardware(id) ? "640x480" : "128x128";
+                string fixture = "-f lavfi -i color=c=black:s=" + sample + ":r=30 -frames:v 2 -an -c:v ";
                 string temp = Path.Combine(Path.GetTempPath(), "jvt-codec-probe-" + Guid.NewGuid().ToString("N") + ".mp4");
                 Tuple<int, string, string> result;
                 try
                 {
-                    result = run(executable, "-f lavfi -i color=c=black:s=128x128:r=30 -frames:v 2 -an -c:v " + id + " " +
+                    result = run(executable, fixture + id + " " +
                         EncoderOptions(id) + " -b:v 1000k -f mp4 \"" + temp + "\"");
                 }
                 finally
@@ -122,8 +125,7 @@ namespace JVTWpf
                 }
                 bool qualityReady = result.Item1 == 0 && (!IsHardware(id) ||
                     Ids.Contains(id, StringComparer.Ordinal) &&
-                    run(executable, "-f lavfi -i color=c=black:s=128x128:r=30 -frames:v 2 -an -c:v " +
-                        id + " " + EncoderOptions(id) + FFmpegEncoder.QualityOptions(id, 23) + " -f null -").Item1 == 0);
+                    run(executable, fixture + id + " " + EncoderOptions(id) + FFmpegEncoder.QualityOptions(id, 23) + " -f null -").Item1 == 0);
                 return new H264EncoderOption(id, Label(id), result.Item1 == 0,
                     result.Item1 == 0 ? "Test encode passed." : Reason(result.Item3), qualityReady);
             }))).ConfigureAwait(false);
