@@ -26,7 +26,9 @@ namespace JVTWpf
         private bool encoderNeeded, playbackNeeded;
         private CancellationTokenSource checks;
         private bool closing;
-        private readonly bool embedded;
+        private readonly bool embedded, restartAfterPlaybackSetup;
+        private bool latestInstallInterrupted;
+        internal bool PlaybackInstalledForRestart => restartAfterPlaybackSetup && playbackNeedsRestart && !latestInstallInterrupted;
         internal event Action<bool> DependenciesChecked = delegate { };
 
         internal FrameworkElement TakeContentForWizard()
@@ -40,9 +42,13 @@ namespace JVTWpf
         internal FFmpegSetupWindow(string runtimeRoot, string startupError = null) : this(runtimeRoot, startupError, false) { }
 
         internal FFmpegSetupWindow(string runtimeRoot, string startupError, bool embedded)
+            : this(runtimeRoot, startupError, embedded, false) { }
+
+        internal FFmpegSetupWindow(string runtimeRoot, string startupError, bool embedded, bool restartAfterPlaybackSetup)
         {
             this.runtimeRoot = runtimeRoot;
             this.embedded = embedded;
+            this.restartAfterPlaybackSetup = restartAfterPlaybackSetup;
             Title = UiText.Get("FFmpeg setup");
             Width = 720;
             SizeToContent = SizeToContent.Height;
@@ -206,6 +212,9 @@ namespace JVTWpf
                         .Report((component, stage, detail, overall)),
                     own.Token);
                 playbackNeedsRestart |= result.Completed.Contains(FfmpegSetupSequence.Component.Playback);
+                // Keep verified playback from a partial attempt, but only a successful,
+                // non-cancelled retry may request automatic restart.
+                latestInstallInterrupted = own.IsCancellationRequested || result.StoppedAt.HasValue;
             }
             finally
             {
@@ -233,9 +242,11 @@ namespace JVTWpf
         private string FinalReport(FfmpegSetupSequence.Result result, bool ready)
         {
             string message = ready
-                ? UiText.Get(playbackNeedsRestart || !FlyleafRuntime.IsInitialized
-                    ? "Both FFmpeg components are verified. Finish setup or close this window, then reopen JVT to load playback."
-                    : "Both FFmpeg components are verified. You can continue in JVT.")
+                ? UiText.Get(PlaybackInstalledForRestart
+                    ? "Both FFmpeg components are verified. Finish setup and JVT will restart to load playback."
+                    : playbackNeedsRestart || !FlyleafRuntime.IsInitialized
+                        ? "Both FFmpeg components are verified. Finish setup or close this window, then reopen JVT to load playback."
+                        : "Both FFmpeg components are verified. You can continue in JVT.")
                 : UiText.Get("FFmpeg setup is incomplete. Retry to install only the components that still need attention.");
             if (result == null) return message;
             foreach (var component in result.Completed)

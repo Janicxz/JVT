@@ -151,8 +151,9 @@ The required native FFmpeg components are not bundled with the
 Windows packages. In the setup wizard, select **Install FFmpeg** and
 confirm once. JVT downloads and verifies only the components that are missing
 or incompatible. If setup is interrupted, retry to install only what is
-still needed. When new playback libraries are installed, finish the wizard,
-then reopen JVT as prompted.
+still needed. When first-launch setup installs the playback libraries,
+finish the wizard or skip the optional steps. JVT restarts to load playback
+and reopens the recording you launched it with.
 
 Open **Advanced and offline setup** to repair playback or export separately,
 inspect an extracted folder, or set up FFmpeg without an internet connection.
