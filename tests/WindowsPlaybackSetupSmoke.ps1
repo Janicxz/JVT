@@ -29,6 +29,9 @@ if ($Sample) {
     $process = Start-Process $app -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardError $setupError -PassThru
 }
 try {
+    # Windows PowerShell's Start-Process with redirection returns a Process that
+    # can lose its exit code unless we retain its handle while it is still alive.
+    $null = $process.Handle
     function Find-Control([string]$Property, [string]$Value, [int]$ProcessId = $process.Id) {
         $byProcess = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
@@ -149,7 +152,16 @@ try {
         Invoke-Control Id 'nextRecordingSetup'
         Invoke-Control Name 'Apply and restart'
 
-        if (!$process.WaitForExit(15000) -or $process.ExitCode -ne 0) { throw 'The setup process did not exit successfully after restart.' }
+        if (!$process.WaitForExit(15000)) {
+            $process.Refresh()
+            throw "Setup process $($process.Id) did not exit within 15 seconds after Apply (window: '$($process.MainWindowTitle)')."
+        }
+        $exitCode = $process.ExitCode
+        if ($null -eq $exitCode) { throw 'Windows did not report the old setup process exit code.' }
+        if ($exitCode -ne 0) {
+            throw "Setup process $($process.Id) returned exit code $exitCode after Apply; detected $(@(Find-Restarted).Count) replacement process(es)."
+        }
+        Write-Host "The original setup process exited cleanly after applying selections: $($process.Id)."
         $until = (Get-Date).AddSeconds(45)
         $confirmedMode = $false
         $opened = $false
