@@ -35,6 +35,7 @@ namespace JVTWpf
         private ObservableCollection<VideoClip> videoClips;
         internal string SoftwareCodec { get; set; } = "libx264";
         internal int? Quality { get; set; }
+        internal bool ShareableMp4 { get; set; }
         internal string HardwareCodec { get; set; } = "h264_nvenc";
         internal bool RetryOnCpu { get; set; } = true;
         internal string EncoderNotice { get; set; }
@@ -160,6 +161,10 @@ namespace JVTWpf
             }
         }
 
+        // Fast stream copy stays unchanged. These muxer options apply only to accurate
+        // H.264 Discord outputs, including capped retries and CPU fallback.
+        private string ShareableMuxerOptions => ShareableMp4 ? " -movflags +faststart" : "";
+
         private List<ExportResult> EncodeCore(ExportPlan plan, string staging, int videoWidth, int videoHeight,
             int videoBitrate, int videoFramerate, bool hwAccel, long maxBytes, bool preferFast)
         {
@@ -264,10 +269,10 @@ namespace JVTWpf
                 var rendered = WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(destination, overwrite, clipSizeLimit, duration.TotalSeconds,
                     videoBitrate, audioTracks == 0 ? 0 : graph == null ? 384 : 192, Math.Max(1, audioTracks), (temporary, video, audio) =>
                     {
-                        string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
+                        string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k" + (ShareableMp4 ? " -ar 48000" : "");
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                            "{0}{1}{2}{3} -r {4} {5}{8} -t {6:c} -y \"{7}\"",
-                            input, codec, videoFilter, RateOptions(video, clipSizeLimit, Quality, codec), videoFramerate, audioOptions, duration, temporary, outputSeek),
+                            "{0}{1}{2}{3} -r {4} {5}{8} -t {6:c}{9} -y \"{7}\"",
+                            input, codec, videoFilter, RateOptions(video, clipSizeLimit, Quality, codec), videoFramerate, audioOptions, duration, temporary, outputSeek, ShareableMuxerOptions),
                             titleFile == null ? null : staging);
                         if (audio != 0 && clip.Loudness != null)
                             ClipLoudness.ValidateEncodedPeak(temporary, audioTracks, clip.Loudness.Ceiling, Cancellation);
@@ -345,13 +350,13 @@ namespace JVTWpf
                     }
                 }
                 string format =
-                    "{0}{1}{2} -c:a aac -b:a {3}k -filter_complex \"{4}{5}concat=n={6}:v=1:a=1[outv][outa]\"" +
-                    " -map \"[outv]\" -map \"[outa]\" {7} -y \"{8}\"";
+                    "{0}{1}{2}{9} -c:a aac -b:a {3}k -filter_complex \"{4}{5}concat=n={6}:v=1:a=1[outv][outa]\"" +
+                    " -map \"[outv]\" -map \"[outa]\" {7}{10} -y \"{8}\"";
                 string sync = GetVariableFrameRateOption();
                 Publish(results, WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(
                     destination, CanOverwrite(destination), maxBytes, seconds, videoBitrate, 192, 1,
                     (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                        format, inputs, codec, RateOptions(video, maxBytes, Quality, codec), audio, silence, streams, merge.Count, sync, temporary)),
+                        format, inputs, codec, RateOptions(video, maxBytes, Quality, codec), audio, silence, streams, merge.Count, sync, temporary, ShareableMp4 ? " -ac 2 -ar 48000" : "", ShareableMuxerOptions)),
                     Cancellation)));
                 FinishStage();
             }
@@ -361,7 +366,8 @@ namespace JVTWpf
         private ExportResult WithEncoder(bool hardware, string reason, Func<string, ExportResult> export)
         {
             string mode = reason == null ? "Accurate" : "Accurate · " + reason;
-            string cpu = "-c:v " + SoftwareCodec + " " + H264EncoderProbe.EncoderOptions(SoftwareCodec);
+            string cpu = "-c:v " + SoftwareCodec + " " + H264EncoderProbe.EncoderOptions(SoftwareCodec) +
+                (ShareableMp4 && SoftwareCodec == H264EncoderProbe.Cpu ? "-pix_fmt yuv420p " : "");
             if (!hardware)
                 return export(cpu).WithMode(mode + " · " + (EncoderNotice ??
                     H264EncoderProbe.Label(SoftwareCodec)));

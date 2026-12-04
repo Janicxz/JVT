@@ -6,6 +6,13 @@ namespace JVTWpf
     {
         static partial void AddDialogTranslations(Dictionary<string, string> target)
         {
+            target["Restore Discord defaults"] = "Palauta Discord-oletukset";
+            target["Discord defaults restored for this export. Save the preset to keep them."] = "Discord-oletukset palautettu tätä vientiä varten. Tallenna esiasetus, jos haluat säilyttää ne.";
+            target["{0} MP4 may not play inline in Discord or other chat apps."] = "{0}-koodekilla tehty MP4 ei välttämättä toistu suoraan Discordissa tai muissa viestisovelluksissa.";
+            target["Fast copy keeps the source format and may not play inline."] = "Pikakopiointi säilyttää lähdemuodon, joka ei välttämättä toistu suoraan viestisovelluksessa.";
+            target["No size cap is set for this Discord preset."] = "Tällä Discord-esiasetuksella ei ole tiedostokokorajaa.";
+            target["This size cap is higher than the Discord preset default."] = "Tiedostokokoraja on suurempi kuin Discord-esiasetuksen oletus.";
+            target["Chat apps may play only one audio track. Select Mix in Audio mixer if all tracks should be heard."] = "Viestisovellus voi toistaa vain yhden ääniraidan. Valitse äänimikserissä Yhdistä, jos kaikkien raitojen pitää kuulua.";
             target["Copy or drag completed files to an app that accepts files."] = "Kopioi tai vedä valmis tiedosto sovellukseen, joka ottaa vastaan tiedostoja.";
             target["Copy video file"] = "Kopioi videotiedosto";
             target["Video file copied."] = "Videotiedosto kopioitu.";

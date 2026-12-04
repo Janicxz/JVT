@@ -71,7 +71,7 @@ namespace JVTWpf
         {
             var encoder = new FFmpegEncoder(clips) {
                 SoftwareCodec = H264EncoderProbe.Software(preset?.Codec),
-                Quality = preset?.Quality, HardwareCodec = hardware, RetryOnCpu = retryOnCpu, EncoderNotice = notice,
+                Quality = preset?.Quality, ShareableMp4 = preset?.UsesShareableMp4 == true, HardwareCodec = hardware, RetryOnCpu = retryOnCpu, EncoderNotice = notice,
                 ApprovedOverwrites = approved, OutputPlan = plan, Cancellation = token, OutputPublished = published
             };
             encoder.OnEncodingProgress += (s, e) => progress(e);
