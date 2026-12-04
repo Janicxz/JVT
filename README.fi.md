@@ -1,14 +1,18 @@
-# JVT:n pikaopas
+# JVT: Pelivideoeditori Windowsille
 
-[English guide](README.md)
+[English guide](README.md) · [JVT:n sivusto](https://janicxz.github.io/JVT/fi/)
 
-JVT on Windows-sovellus pitkien tallenteiden leikkaamiseen ja lyhyiden klippien vientiin. Sillä voi esimerkiksi koota pelitallenteen parhaat hetket yhdeksi MP4-videoksi.
+**Klipit jakoon. Takaisin peliin.**
+
+Leikkaa pelitallenteista klippejä ja yhdistä eri tallenteiden parhaat palat yhdeksi koosteeksi. Discordin vientiesiasetukset auttavat pysymään kokorajoissa. Kaikki omalla koneella.
+
+Kaveri käveli rotkoon. Se on klipin paikka, ei elokuvakoulun pääsykoe.
 
 Valitse ensimmäisellä käynnistyksellä **Yksinkertainen** nopeaan leikkaamiseen tai **Edistynyt**, jos haluat enemmän muokkaustyökaluja. Voit vaihtaa tilaa yläpalkista menettämättä muokkauksia tai toistokohtaa. Erillisten ikkunoiden asetus ei muutu tilaa vaihdettaessa. Pudota valmiit tallenteet editoriin: ensimmäinen tuettu tallenne avautuu ja muut lisätään lähteiksi, ei vientijonoon. Edistyneessä tilassa voit vaihtaa tallennetta projektin lähdevalitsimesta.
 
 Jos jono on tyhjä, merkitse tallenteesta lyhyempi alue ja valitse **Vie merkitty alue** (tai Ctrl+Enter). JVT vie alueen valitulla esiasetuksella lisäämättä leikettä jonoon. Kun jonossa on leikkeitä, pikavienti käyttää vientiin tai yhdistämiseen valittuja leikkeitä. Merkitsemätöntä tallennetta ei viedä automaattisesti.
 
-Uusi asennus tarkistaa ensin toiston ja viennin työkalut. Voit ohittaa valinnaiset vaiheet tai valita tallennussovellukset ja hyväksyä ehdotetut kansiot. Levyn haku käynnistyy vain, jos valitset levyn ja käynnistät haun itse. Valitse erikseen viimeaikaiset tallenteet, mediakirjaston indeksointi, kansioiden seuranta tai uusimman tallenteen lataus käynnistyksessä. Seuranta ei käynnistä automaattista vientiä. Avaa ohjattu käyttöönotto uudelleen **Ohje → Ohjattu käyttöönotto…**.
+Uusi asennus tarkistaa ensin toiston ja viennin työkalut. Valitse **Asenna FFmpeg** ja vahvista kerran. JVT lataa ja tarkistaa vain puuttuvat tai yhteensopimattomat osat. Jos asennus keskeytyy, voit jatkaa yrittämällä uudelleen. Kun toistokirjastot on asennettu ensimmäisellä käynnistyskerralla, viimeistele käyttöönotto tai ohita valinnaiset vaiheet. JVT käynnistyy uudelleen ja avaa tallenteen, jolla käynnistit sen. Kohdassa **Lisäasetukset ja offline-asennus** voit asentaa toisto- tai vientityökalut erikseen tai tarkistaa itse purkamasi tiedostot. Voit ohittaa valinnaiset vaiheet tai valita tallennussovellukset ja hyväksyä ehdotetut kansiot. Levyn haku käynnistyy vain, jos valitset levyn ja käynnistät haun itse. Valitse erikseen viimeaikaiset tallenteet, mediakirjaston indeksointi, kansioiden seuranta tai uusimman tallenteen lataus käynnistyksessä. Seuranta ei käynnistä automaattista vientiä. Avaa ohjattu käyttöönotto uudelleen **Ohje → Ohjattu käyttöönotto…**.
 
 Avaa **Ohje → Pikaopas…**, jos haluat ohjeet FFmpeg-asennukseen ja ensimmäisen leikkeen tekoon ilman internetyhteyttä. **Ohje → Opastettu kierros…** korostaa editorin painikkeita vaihe kerrallaan. Kierroksen voi keskeyttää tai aloittaa alusta milloin vain. Se ei muokkaa tallenteita eikä käynnistä vientiä.
 
@@ -18,11 +22,13 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 
 ## Aloita tästä
 
-1. Lataa Windows-paketti [Releases-sivulta](https://github.com/Janicxz/JVT/releases) ja pura se kansioon, johon voit kirjoittaa tiedostoja.
+1. Avaa [uusin julkaisu](https://github.com/Janicxz/JVT/releases/latest). Jos julkaisussa on `JVT-Windows-Setup.exe`, voit asentaa sen omalle käyttäjätilillesi ilman järjestelmänvalvojan oikeuksia. Vaihtoehtoisesti pura `JVT-Windows-Portable.zip` kansioon, johon voit kirjoittaa tiedostoja.
 2. Asenna FFmpeg alla olevan ohjeen mukaan ja käynnistä `JVTWpf.exe`.
 3. Ota suomi käyttöön valitsemalla **View → Language → Suomi**. Tallenna mahdolliset keskeneräiset työt ja käynnistä JVT uudelleen. Voit palata englantiin samasta valikosta.
 4. Vedä tallenne esikatseluun. Merkitse leikkeen alku näppäimellä **I** ja loppu näppäimellä **O**. Lisää leike jonoon näppäimellä **X**. Toista tarvittaessa.
 5. Valitse vientiesiasetus ja vie leikkeet. **Ctrl+Enter** käynnistää pikaviennin nykyisillä asetuksilla. Voit yhdistää useita leikkeitä valitsemalla ne yhdistettäviksi jonossa.
+
+**Päivitys ja asennuksen poisto:** Sulje JVT ennen päivitystä ja suorita uusi asennusohjelma samaan kansioon. Voit poistaa asennetun sovelluksen Windowsin **Asennetut sovellukset** -näkymästä. Asetukset, projektit, videot, viennit sekä ladatut FFmpeg-tiedostot säilyvät. Asennetun sovelluksen oletusvientikansio on **Videot → JVT**. Asennusohjelma ei ole allekirjoitettu, joten SmartScreen voi varoittaa siitä. Tarkista latauksen SHA-256 julkaisun `SHA256SUMS.txt`-tiedostosta.
 
 ## Mistä löydän toiminnot?
 
@@ -152,6 +158,8 @@ H.264 säilyy oletusvalintana jakamista varten. HEVC- ja AV1-viennissä voi käy
 
 ## Erävienti
 
+Valitse vientiesiasetuksen vierestä **WebM (.webm)**, jos haluat viedä yksittäisen leikkeen, koko tallenteen tai koosteen WebM-tiedostoksi. WebM on valittavissa myös eräviennissä. Vienti käyttää ohjelmistokoodausta (VP9 ja Opus) ja vaatii FFmpeg-versiolta WebM-paketoinnin sekä `libvpx-vp9`- ja `libopus`-koodaimet. WebM-viennissä ei voi käyttää kokorajaa tai pikakopiointia. Valitse MP4, jos tarvitset Discordin kokorajan.
+
 Valitse tallenteet viimeisimpien tallenteiden luettelosta ja avaa **Erävienti…**. Leikejonosta voit viedä valitun leikkeen useassa muodossa valitsemalla **Useita tiedostomuotoja…**. MP4 käyttää valittua vientiesiasetusta, ja GIF- ja WebP-animaatioilla on omat asetuksensa. Tiedostot nimetään yksilöllisesti, eikä aiempia vientejä korvata.
 
 ## Tallennekansioiden seuranta
@@ -163,3 +171,5 @@ Voit keskeyttää uusien tallenteiden seurannan tai peruuttaa myös automaattise
 ### Päivitysten tarkistus
 
 Valitse **Ohje → Tarkista päivitykset…**. Käynnistyksen automaattinen tarkistus on oletuksena pois päältä. JVT voi ladata ja tarkistaa siirrettävän ZIP-paketin erilliseen kansioon, mutta se ei pura, suorita tai asenna sitä. Sulje JVT ja pura paketti uuteen kansioon. Säilytä vanha kansio palautusta varten.
+
+<sub>JVT on itsenäinen projekti. Se ei ole sidoksissa Discord Inc. -yhtiöön, eikä yhtiö ole hyväksynyt tai suositellut sitä. Discord ja Discord Nitro mainitaan vain kuvaamaan käyttöä ja yhteensopivuutta.</sub>

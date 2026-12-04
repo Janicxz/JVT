@@ -28,3 +28,13 @@ Windows CI also exercises capped and unlimited exports, exact byte limits, retri
 ## Playback proxy qualification
 
 The Windows suite uses generated fixed- and variable-frame-rate clips, compares packet timestamps via FFprobe, validates two decoded seeks, then opens the actual proxy and original in Flyleaf. This is not a performance result for real recordings. To qualify performance on a physical Windows system, use copies of a long 4K OBS capture and a 4K ShadowPlay capture. Record the original codec, pixel size, nominal FPS, video timing (constant or variable), audio layout and storage medium. Generate the 360p/540p/720p H.264 proxies on the same drive, noting generation time, output size and any rejection. With playback paused, repeat the same ten short and long seeks in each Original and Proxy mode, under comparable cold and warm cache conditions; record median and slowest seek to the correct displayed frame and compare resulting in/out timestamps. Verify separately that exporting those marks still reads the original. Do not compare positions alone or infer a speedup from proxy size.
+
+## Windows installer and release packaging
+
+The portable ZIP and the optional per-user installer use the same validated, self-contained Windows x64 publish output. An installer release also needs a pinned NSIS toolchain. See [the installer build instructions](packaging/installer/README.md).
+
+1. Set `packaging/installer/VERSION` to the intended stable release version before merging release changes.
+2. Use the exact master push run of **JVT Windows build and smoke tests**. Both the Windows application test and the `installer` job must pass. Use only its `JVT-Windows-Portable` and `JVT-Windows-Installer` artifacts.
+3. On `release/publish-vX.Y.Z`, call the reusable `publish-verified-windows.yml` workflow with that commit, workflow run, both artifact IDs and SHA-256 digests, and the release notes. The workflow verifies the package identities and checksums, publishes both artifacts in one stable release, and adds a shared `SHA256SUMS.txt`.
+
+The portable ZIP remains the in-app updater's package. The unsigned installer creates a separate per-user copy and does not bundle native FFmpeg. Use isolated Windows profiles or CI to test install, upgrade, and uninstall.
