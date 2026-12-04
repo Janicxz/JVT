@@ -263,10 +263,10 @@ namespace JVTWpf
                 throw new InvalidDataException("FFmpeg and FFprobe do not match the reviewed build.");
             string clip = Path.Combine(scratch, "encoder-check.mp4");
             RecentRecordings.Run(ffmpeg, "-nostdin -v error -f lavfi -i color=c=black:s=128x128:r=25 -frames:v 2 -an -c:v libx264 -f mp4 \"" + clip + "\"",
-                4096, token, payload, 15000);
+                4096, token, scratch, 15000);
             if (!File.Exists(clip)) throw new InvalidDataException("The staged encoder could not create the test clip.");
             var probe = RecentRecordings.Run(ffprobe, "-v error -select_streams v:0 -show_entries stream=codec_name,nb_frames -of default=nw=1 \"" + clip + "\"",
-                4096, token, payload, 15000);
+                4096, token, scratch, 15000);
             string output = Encoding.UTF8.GetString(probe);
             if (!output.Contains("codec_name=h264") || !output.Contains("nb_frames=2"))
                 throw new InvalidDataException("FFprobe could not verify the staged encoder's two-frame test clip.");
@@ -320,22 +320,40 @@ namespace JVTWpf
                 var setupNote = Path.Combine(destination, SetupNote);
                 if (File.Exists(setupNote)) File.Copy(setupNote, Path.Combine(payload, SetupNote));
                 backup = destination + ".backup-" + Guid.NewGuid().ToString("N");
-                Directory.Move(destination, backup);
+                MoveDirectoryAfterProbe(destination, backup);
             }
             bool activated = false;
             try
             {
-                Directory.Move(payload, destination); // only the complete validated pair becomes visible
+                MoveDirectoryAfterProbe(payload, destination); // only the complete validated pair becomes visible
                 activated = true;
                 afterActivation(destination);
                 return backup;
             }
             catch
             {
-                if (activated) Directory.Move(destination, payload);
-                if (backup != null) Directory.Move(backup, destination);
+                if (activated) MoveDirectoryAfterProbe(destination, payload);
+                if (backup != null) MoveDirectoryAfterProbe(backup, destination);
                 throw;
             }
+        }
+
+        // A scanner can briefly hold the freshly verified executables after the
+        // child has exited. Keep the same atomic move and rethrow permanent errors.
+        private static void MoveDirectoryAfterProbe(string source, string destination)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { Directory.Move(source, destination); return; }
+                catch (Exception ex) when (attempt < 5 && IsTemporaryMoveError(ex))
+                { Thread.Sleep(200 * (attempt + 1)); }
+            }
+        }
+
+        private static bool IsTemporaryMoveError(Exception ex)
+        {
+            int code = ex.HResult & 0xFFFF;
+            return (ex is IOException || ex is UnauthorizedAccessException) && (code == 5 || code == 32 || code == 33);
         }
 
         internal static void Clean(string stage)
