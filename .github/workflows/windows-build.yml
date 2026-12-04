@@ -47,6 +47,11 @@ jobs:
           if ($env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Missing exact build commit.' }
           $env:GITHUB_SHA | Set-Content -Encoding ascii package/JVT-BUILD.txt
           Compress-Archive -Path 'package/*' -DestinationPath JVT-Windows-Portable.zip
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path JVT-Windows-Portable.zip).Path)
+          try {
+            Write-Host "Portable ZIP entries: $($archive.Entries.Count)"
+            if ($archive.Entries.Count -gt 500) { throw 'The portable ZIP exceeds the existing updater entry limit.' }
+          } finally { $archive.Dispose() }
           $hash = (Get-FileHash JVT-Windows-Portable.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  JVT-Windows-Portable.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
       - name: Check startup and exercise the real preview and software encoder
