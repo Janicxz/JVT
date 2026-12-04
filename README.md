@@ -72,7 +72,7 @@ Nobody needs a film degree to share 20 seconds of their friend walking off a cli
 - CPU-based encoding as an alternative.
 - Custom resolution, frame rate, bitrate and quality settings.
 - Background export queue with progress tracking.
-- Import WebM recordings and export MP4. Batch jobs can also produce GIF and animated WebP.
+- Import WebM recordings or export them as MP4 or WebM. Batch jobs can also produce GIF and animated WebP.
 - Automatic output naming and export history.
 
 ### Discord's final boss: file size
@@ -178,6 +178,12 @@ Creating your first clip takes only a few steps:
 
 To create multiple clips, press **X** after marking each range
 to add it to the clip queue.
+
+**Need WebM?** Pick **WebM (.webm)** next to the export preset for individual
+clips, full recordings, or reels. Batch export can produce WebM alongside
+other formats. It uses VP9 and Opus in software and requires FFmpeg with
+`libvpx-vp9`, `libopus`, and the WebM muxer. Fast stream copy and size caps
+are unavailable for WebM; use MP4 for a size-capped Discord export.
 
 Choose an export preset, arrange your clips and export them
 individually or as a combined video.
