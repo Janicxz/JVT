@@ -1,3 +1,5 @@
+> Historical evaluation. The old comparison projects and flags described below are no longer part of the editor. See [the current developer guide](../../DEVELOPMENT.md).
+
 # Staged player and platform evaluation (#59)
 
 **Production remains .NET Framework 4.7.2, x86, FFME 4.1.** The original solution, packager, layout defaults, session schema, export queue and standalone encoder remain the release path. The adapter owns legacy native command dispatch, clock/state reads, sequence readiness/seek confirmation and open/close/dispose. WPF still hosts the legacy FFME visual. This is intentionally a seam, not a claim that two playback controls are already interchangeable or that the underlying FFmpeg ABI was upgraded.

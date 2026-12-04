@@ -43,7 +43,6 @@ namespace JVTWpf
             target["FFmpeg setup assistant"] = "FFmpegin asennusavustaja";
             target["Check the tools JVT uses for preview, export, and media details."] = "Tarkista JVT:n esikatselussa, viennissä ja mediatiedoissa tarvittavat työkalut.";
             target["Playback runtime"] = "Esikatselun ajonaikaiset kirjastot";
-            target["32-bit FFmpeg 4.1 shared DLLs"] = "FFmpeg 4.1:n 32-bittiset DLL-tiedostot";
             target["Standalone FFmpeg"] = "Erillinen FFmpeg";
             target["Standalone Windows ffmpeg.exe"] = "Erillinen Windowsin ffmpeg.exe";
             target["FFprobe"] = "FFprobe";
@@ -61,7 +60,6 @@ namespace JVTWpf
             target["Selected folder (inspection only):"] = "Valittu kansio (vain tarkistus):";
             target["Files found · startup verifies loading"] = "Tiedostot löytyivät · lataus tarkistetaan käynnistyksessä";
             target["Missing {0}"] = "Puuttuu: {0}";
-            target["Incompatible x86 DLL: {0}"] = "Yhteensopimaton x86-DLL: {0}";
             target["Version {0} differs from FFmpeg. Use the same package."] = "Versio {0} ei vastaa FFmpegiä. Käytä samaa pakettia.";
             target["Incompatible Windows executable: {0}"] = "Yhteensopimaton Windows-ohjelma: {0}";
             target["File found · not executed"] = "Tiedosto löytyi · ei käynnistetty";
@@ -277,7 +275,6 @@ namespace JVTWpf
             target["Folder with playable recordings"] = "Kansio, jossa on toistettavia tallenteita";
             target["New recording available: {0}"] = "Uusi tallenne saatavilla: {0}";
             target["Incompatible x64 DLL: {0}"] = "Yhteensopimaton x64-kirjasto: {0}";
-            target["64-bit FFmpeg 4.1 shared DLLs"] = "64-bittiset FFmpeg 4.1 -kirjastot";
             target["Existing media library folder"] = "Aiemmin lisätty mediakirjaston kansio";
             target["Quick-start guide…"] = "Pikaopas…";
             target["Quick-start guide"] = "Pikaopas";

@@ -1,47 +1,47 @@
 name: JVT Windows build and smoke tests
 on:
   push:
-    branches: [master, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend, feature/unified-workspace, feature/modern-ui-localization, "feature/issue-*"]
+    branches: [master, feature/flyleaf-default, fix/ffmpeg-runtime-compatibility, feature/verified-export-size, feature/fast-stream-copy, feature/export-presets, feature/hardware-encoders, feature/recent-recordings, feature/highlight-shortcuts, feature/editing-sessions, feature/clip-edit-history, feature/output-filename-templates, feature/audio-mixer, feature/sequence-preview, feature/visual-timeline, feature/background-export-queue, feature/aspect-crop, feature/clip-effects, feature/animated-exports, feature/portable-package, research/hybrid-smart-render, research/playback-backend, feature/unified-workspace, feature/modern-ui-localization, "feature/issue-*"]
   pull_request:
-    branches: [master, feature/issue-59-flyleaf]
+    branches: [master]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
     runs-on: windows-2022
-    timeout-minutes: 18
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: microsoft/setup-msbuild@v2
-      - name: Build clean Release
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish the Windows x64 portable editor
         shell: pwsh
         run: |
-          $nuget = Get-Command nuget.exe -ErrorAction SilentlyContinue
-          if ($nuget) { $nugetPath = $nuget.Source }
-          else {
-            $nugetPath = Join-Path $env:RUNNER_TEMP 'nuget.exe'
-            Invoke-WebRequest 'https://dist.nuget.org/win-x86-commandline/v8.0.0/nuget.exe' -OutFile $nugetPath -MaximumRetryCount 3
+          dotnet publish JVTWpf/JVTWpf.csproj -c Release -r win-x64 --self-contained true -o package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in @('JVTWpf.exe','hostfxr.dll','coreclr.dll','FlyleafLib.dll','PresentationCore.dll')) {
+            if (!(Test-Path "package/$file")) { throw "Missing self-contained file: $file" }
           }
-          & $nugetPath restore JVT.sln -NonInteractive
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          msbuild JVTWpf/JVTWpf.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Package clean application build
-        shell: pwsh
-        run: |
-          $bin = 'JVTWpf/bin/Release'
-          New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item "$bin/JVTWpf.exe","$bin/*.dll","$bin/*.config",README.md,README.fi.md,DEVELOPMENT.md package
+          if (Test-Path 'package/ffme.win.dll') { throw 'The retired preview engine is present.' }
+          Copy-Item README.md,README.fi.md,DEVELOPMENT.md package
           Copy-Item -Recurse packaging/* package
           Copy-Item -Recurse licenses package/licenses
-          $autogenSource = 'package/licenses/FFmpeg.AutoGen-4.1.0.5-source.zip'
-          Invoke-WebRequest 'https://codeload.github.com/Ruslan-B/FFmpeg.AutoGen/zip/a326a3f83edfbd582e66b75c8f9091ba4ba79598' -OutFile $autogenSource -MaximumRetryCount 3
-          if ((Get-FileHash $autogenSource -Algorithm SHA256).Hash.ToLowerInvariant() -ne '456231d218a5171ddfad4512e9d8dbfc99cb871b9c8e2b23e5af16ca417c1be1') {
-            throw 'Unexpected AutoGen source archive checksum.'
+          $dest = New-Item -ItemType Directory -Force package/licenses/runtime
+          $assets = Get-Content JVTWpf/obj/project.assets.json -Raw | ConvertFrom-Json
+          $packages = @($assets.packageFolders.PSObject.Properties.Name)
+          foreach ($lib in $assets.libraries.PSObject.Properties) {
+            if ($lib.Value.type -ne 'package') { continue }
+            foreach ($folder in $packages) {
+              $path = Join-Path $folder $lib.Value.path
+              if (!(Test-Path $path)) { continue }
+              Get-ChildItem $path -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|THIRD-PARTY-NOTICES)([._-].*)?$' } |
+                ForEach-Object { Copy-Item $_.FullName (Join-Path $dest ($lib.Name.Replace('/', '-') + '-' + $_.Name)) }
+              break
+            }
           }
           if (Get-ChildItem package/ffmpeg -Recurse -File -Include '*.dll','*.exe') { throw 'Native FFmpeg must not be in the portable distribution.' }
           if ($env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Missing exact build commit.' }
@@ -50,8 +50,8 @@ jobs:
           $hash = (Get-FileHash JVT-Windows-Portable.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  JVT-Windows-Portable.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
       - name: Check startup and exercise the real preview and software encoder
-        timeout-minutes: 10
-        shell: powershell
+        timeout-minutes: 19
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           function Invoke-JvtDependencyCheck($executable, $label) {
@@ -63,27 +63,36 @@ jobs:
             }
             return $process.ExitCode
           }
-          $bin = (Resolve-Path JVTWpf/bin/Release).Path
+          $env:JVT_FLYLEAF_SOFTWARE_TEST = '1'
+          $bin = (Resolve-Path package).Path
           $app = Join-Path $bin 'JVTWpf.exe'
-          $playback = Join-Path $bin 'ffmpeg/playback'
+          $playback = Join-Path $bin 'ffmpeg/playback-flyleaf-x64'
           $encode = Join-Path $bin 'ffmpeg/encoder'
           New-Item -ItemType Directory -Force $playback,$encode | Out-Null
-          # Marker with the newer ABI's actual filename. The full newer build was
-          # exercised against the unpatched loader on the reproduction branch.
-          New-Item -ItemType File -Path (Join-Path $playback 'avcodec-63.dll') | Out-Null
-          $bad = Invoke-JvtDependencyCheck $app 'reject an incompatible playback ABI'
-          if ($bad -ne 2) { throw "Invalid DLL set should exit 2, got $bad" }
-          Remove-Item (Join-Path $playback 'avcodec-63.dll')
-          git restore --source 985437c2fd821df6a5a0df2450cd3c71ec0d34ba -- JVTWpf/ffmpeg
+          $bad = Invoke-JvtDependencyCheck $app 'reject missing FFmpeg 9 playback libraries'
+          if ($bad -ne 2) { throw "Missing DLL set should exit 2, got $bad" }
+          $archive = Join-Path $env:RUNNER_TEMP 'jvt-flyleaf.7z'
+          Invoke-WebRequest 'https://github.com/SuRGeoNix/Flyleaf/releases/download/v3.11.3/Flyleaf_v3.11.3.7z' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine '1280cb89c6c5bc6d7d776152274167651c92a0b83fc1507e7106c6cdee3b1d18') { throw 'Unexpected playback test archive checksum.' }
+          & 7z x $archive "-o$env:RUNNER_TEMP/jvt-playback" 'FFmpeg/*.dll' -y | Out-Null
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Copy-Item 'JVTWpf/ffmpeg/*.dll' $playback
-          Write-Host 'Downloading pinned FFmpeg test build'
-          & curl.exe --location --fail --silent --show-error --retry 2 --retry-max-time 85 --connect-timeout 10 --max-time 40 --output modern.7z 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z'
-          if ($LASTEXITCODE) { throw "Could not download the FFmpeg test build: curl exit $LASTEXITCODE" }
-          Write-Host 'Extracting FFmpeg test build'
-          & 7z x modern.7z -omodern -y | Out-Null
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $ffmpeg = Get-ChildItem modern -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          Copy-Item "$env:RUNNER_TEMP/jvt-playback/FFmpeg/*.dll" $playback
+          # Give an otherwise valid PE fixture the wrong architecture without loading it.
+          $codec = Join-Path $playback 'avcodec-63.dll'
+          $valid = [IO.File]::ReadAllBytes($codec)
+          $wrong = $valid.Clone()
+          $offset = [BitConverter]::ToInt32($wrong, 60)
+          $wrong[$offset + 4] = 0x4c
+          $wrong[$offset + 5] = 0x01
+          [IO.File]::WriteAllBytes($codec, $wrong)
+          if ((Invoke-JvtDependencyCheck $app 'reject x86 architecture behind FFmpeg 9 filename') -ne 2) { throw 'Wrong-machine playback DLL was accepted.' }
+          [IO.File]::WriteAllBytes($codec, $valid)
+          $archive = Join-Path $env:RUNNER_TEMP 'jvt-encoder.zip'
+          & curl.exe --fail --silent --show-error --retry 2 --max-time 90 --output $archive 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip'
+          if ($LASTEXITCODE) { throw "Could not download the encoder test build." }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd') { throw 'Unexpected encoder test archive checksum.' }
+          Expand-Archive $archive "$env:RUNNER_TEMP/jvt-encoder" -Force
+          $ffmpeg = Get-ChildItem "$env:RUNNER_TEMP/jvt-encoder" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
           if (!$ffmpeg) { throw 'Standalone encoder missing' }
           Copy-Item $ffmpeg.FullName $encode
           Copy-Item (Join-Path $ffmpeg.DirectoryName 'ffprobe.exe') $encode
@@ -98,7 +107,8 @@ jobs:
           if (!(Test-Path (Join-Path $portable 'JVT.portable')) -or !(Test-Path (Join-Path $portable 'THIRD-PARTY-NOTICES.md'))) {
             throw 'Portable package is missing its marker or notices.'
           }
-          Copy-Item (Join-Path $playback '*.dll') (Join-Path $portable 'ffmpeg/playback')
+          New-Item -ItemType Directory -Force (Join-Path $portable 'ffmpeg/playback-flyleaf-x64') | Out-Null
+          Copy-Item (Join-Path $playback '*.dll') (Join-Path $portable 'ffmpeg/playback-flyleaf-x64')
           Copy-Item (Join-Path $encode 'ffmpeg.exe') (Join-Path $portable 'ffmpeg/encoder')
           $missingProbe = Invoke-JvtDependencyCheck $portableApp 'reject a missing ffprobe.exe'
           if ($missingProbe -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }
@@ -167,18 +177,15 @@ jobs:
             if (!$gui.HasExited) { Stop-Process -Id $gui.Id -Force }
           }
           ./tests/WindowsRecoverySmoke.ps1 -Portable $portable -Sample $spaced
-          $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework/v4.0.30319/csc.exe'
-          $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Framework/.NETFramework/v4.7.2'
-          $smoke = Join-Path $bin 'WindowsFFmpegSmoke.exe'
-          $source = (Resolve-Path 'tests/WindowsFFmpegSmoke.cs').Path
-          & $csc /nologo /target:exe /platform:x86 "/out:$smoke" "/reference:$app" "/reference:$bin/ffme.win.dll" "/reference:$refs/PresentationFramework.dll" "/reference:$refs/PresentationCore.dll" "/reference:$refs/WindowsBase.dll" "/reference:$refs/System.Xaml.dll" "/reference:$refs/System.IO.Compression.dll" $source
+          dotnet publish tests/WindowsFFmpegSmoke.csproj -c Release -r win-x64 --self-contained false -o smoke
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item smoke/WindowsFFmpegSmoke.* $bin
+          Remove-Item (Join-Path $bin "JVT.portable")
+          $smoke = Join-Path $bin 'WindowsFFmpegSmoke.exe'
           Push-Location $env:RUNNER_TEMP
           try {
             $env:JVT_PRESET_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "preset-screenshots"
-            if ($env:GITHUB_REF -eq 'refs/heads/feature/issue-110-verified-setup' -or $env:GITHUB_HEAD_REF -eq 'feature/issue-110-verified-setup') {
-              $env:JVT_INSTALLER_ONLINE = '1'
-            }
+            $env:JVT_INSTALLER_ONLINE = '1'
             Write-Host 'Running Windows WPF and encoding smoke suite'
             & $smoke $sample
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -189,64 +196,19 @@ jobs:
         timeout-minutes: 3
         shell: pwsh
         run: |
-          $bin = (Resolve-Path JVTWpf/bin/Release).Path
+          $bin = (Resolve-Path package).Path
           python research/hybrid_render.py --ffmpeg (Join-Path $bin 'ffmpeg/encoder/ffmpeg.exe') --ffprobe (Join-Path $bin 'ffmpeg/encoder/ffprobe.exe') | Tee-Object -FilePath hybrid-render-results.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/setup-dotnet@v4
-        if: github.ref == 'refs/heads/research/playback-backend' || github.head_ref == 'research/playback-backend' || github.ref == 'refs/heads/feature/issue-59' || github.head_ref == 'feature/issue-59' || contains(github.ref, 'feature/issue-59-flyleaf') || github.head_ref == 'feature/issue-59-flyleaf' || github.ref == 'refs/heads/feature/issue-110-verified-setup' || github.head_ref == 'feature/issue-110-verified-setup'
-        with:
-          dotnet-version: '10.0.x'
-      - name: Evaluate SDK x86 and x64 hosts without switching production
-        if: github.ref == 'refs/heads/feature/issue-59' || github.head_ref == 'feature/issue-59'
-        timeout-minutes: 8
+      - name: Verify decoded frame identity and native Flyleaf playback
+        timeout-minutes: 4
         shell: pwsh
-        run: ./research/playback-platform/Test-Platform.ps1
+        run: ./tests/Test-Flyleaf.ps1
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/feature/issue-59' || github.head_ref == 'feature/issue-59'
+        if: always()
         with:
-          name: playback-platform-results
-          path: playback-platform-results.json
-          if-no-files-found: error
-      - name: Test Flyleaf in the isolated x64 JVT editor
-        if: github.ref == 'refs/heads/feature/issue-59-flyleaf' || github.head_ref == 'feature/issue-59-flyleaf' || github.ref == 'refs/heads/feature/issue-110-verified-setup' || github.head_ref == 'feature/issue-110-verified-setup'
-        timeout-minutes: 8
-        shell: pwsh
-        run: ./research/playback-platform/Test-Flyleaf.ps1
-      - uses: actions/upload-artifact@v4
-        if: always() && (github.ref == 'refs/heads/feature/issue-59-flyleaf' || github.head_ref == 'feature/issue-59-flyleaf' || github.ref == 'refs/heads/feature/issue-110-verified-setup' || github.head_ref == 'feature/issue-110-verified-setup')
-        with:
-          name: flyleaf-x64-evaluation
-          path: flyleaf-evaluation/*
+          name: flyleaf-x64-playback
+          path: flyleaf-playback/*
           if-no-files-found: warn
-      - name: Measure optional playback backend prototype
-        if: github.ref == 'refs/heads/research/playback-backend' || github.head_ref == 'research/playback-backend'
-        timeout-minutes: 6
-        shell: pwsh
-        run: |
-          $errorActionPreference = 'Stop'
-          $bin = (Resolve-Path JVTWpf/bin/Release).Path
-          $ffmpeg = Join-Path $bin 'ffmpeg/encoder/ffmpeg.exe'
-          $multi = Join-Path $env:RUNNER_TEMP 'two audio tracks.mp4'
-          $av1 = Join-Path $env:RUNNER_TEMP 'modern AV1 fixture.mkv'
-          & $ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=320x240:r=25' -f lavfi -i 'sine=f=330:r=48000' -f lavfi -i 'sine=f=660:r=48000' -t 4 -map '0:v:0' -map '1:a:0' -map '2:a:0' -c:v libx264 -g 25 -c:a aac $multi
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & $ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=320x180:r=25' -t 2 -c:v libaom-av1 -cpu-used 8 -g 25 -an $av1
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          dotnet build research/playback-backend/PlaybackProbe.csproj -c Release
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $probe = (Resolve-Path 'research/playback-backend/bin/Release/net10.0-windows/win-x64/PlaybackProbe.dll').Path
-          $result = Join-Path $env:GITHUB_WORKSPACE 'playback-backend-results.json'
-          Push-Location $env:RUNNER_TEMP
-          try {
-            & dotnet $probe $multi $av1 | Tee-Object -FilePath $result
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          } finally { Pop-Location }
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/research/playback-backend' || github.head_ref == 'research/playback-backend'
-        with:
-          name: playback-backend-results
-          path: playback-backend-results.json
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: hybrid-render-results

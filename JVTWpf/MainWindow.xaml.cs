@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -41,7 +41,7 @@ namespace JVTWpf
             InitializeComponent();
             sourcePlayback = EditorPlayback.Create(false);
             sourceVideoSurface.Child = sourcePlayback.View;
-            RegisterName("ffmePlayer", sourcePlayback.View);
+            RegisterName("sourcePlayer", sourcePlayback.View);
             sourcePlayback.BindNativeInput(MainWindow_PreviewKeyDown, MainWindow_Drop, () =>
             {
                 detachedSourcePlaceholder.Visibility = Visibility.Collapsed;
@@ -50,7 +50,6 @@ namespace JVTWpf
             InitializeVisualTimeline();
             InitializeSourceScrubbing();
             InitializePrecision();
-            explorerSetupButton.IsEnabled = !AppPaths.IsX64Evaluation;
             InitializeProxy();
             explorerSetupButton.Click += (sender, args) => new ExplorerSetupWindow { Owner = this }.ShowDialog();
             videoClips = new EditingQueue(editHistory, Enumerable.Empty<VideoClip>());
@@ -138,9 +137,9 @@ namespace JVTWpf
             Console.SetError(sw);
 #endif
 */
-            sourcePlayback.Opening += FfmePlayer_MediaOpening;
-            sourcePlayback.Ready += FfmePlayer_MediaReady;
-            sourcePlayback.PositionChanged += FfmePlayer_PositionChanged;
+            sourcePlayback.Opening += SourcePlayback_MediaOpening;
+            sourcePlayback.Ready += SourcePlayback_MediaReady;
+            sourcePlayback.PositionChanged += SourcePlayback_PositionChanged;
             sourcePlayback.Failed += (source, failure) => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (closing) return;
@@ -933,7 +932,7 @@ namespace JVTWpf
             }
         }
 
-        private void FfmePlayer_MediaOpening(object sender, EventArgs e)
+        private void SourcePlayback_MediaOpening(object sender, EventArgs e)
         {
             Console.WriteLine("Opening media");
             mediaReadyToPlay = false;
@@ -1064,7 +1063,7 @@ namespace JVTWpf
                 sourcePlayback.PauseAsync();
         }
 
-        private void FfmePlayer_PositionChanged(TimeSpan position)
+        private void SourcePlayback_PositionChanged(TimeSpan position)
         {
             //Console.WriteLine("Current pos: " + position.TotalMilliseconds);
             double currentPosition = 0;
@@ -1092,7 +1091,7 @@ namespace JVTWpf
             managerWindow?.UpdateStoryboardSource(currentClip?.filePath, position);
         }
 
-        private void FfmePlayer_MediaReady(object sender, EventArgs e)
+        private void SourcePlayback_MediaReady(object sender, EventArgs e)
         {
             if (HandleProxyMediaReady()) return;
             Console.WriteLine("Media ready to play");
@@ -1259,7 +1258,7 @@ namespace JVTWpf
             currentClip.Encode = true;
             currentStartThumbnail = null;
 
-            // FFME's LoadedBehavior=Play starts playback after opening. Queuing another
+            // The backend starts playback after opening. Queuing another
             // Play while the source change is opening races its native command worker.
             sourcePlayback.OpenSource(videoPath, pauseOnLoad);
         }

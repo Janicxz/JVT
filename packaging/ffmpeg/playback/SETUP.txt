@@ -1,5 +1,0 @@
-JVT preview runtime (not bundled)
-
-Place one complete matching set of 32-bit FFmpeg 4.1 shared DLLs here.
-Do not mix major versions and do not copy current shared DLLs into this folder.
-See the README beside JVTWpf.exe for the dependency links and setup check.

@@ -1,13 +1,10 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-#if !JVT_FLYLEAF_EVALUATION
-using Unosquare.FFME;
-#endif
 
 namespace JVTWpf
 {
@@ -17,35 +14,8 @@ namespace JVTWpf
         {
             base.OnStartup(e);
             bool checkOnly = e.Args.Length == 1 && e.Args[0] == "--check-ffmpeg";
-#if JVT_FLYLEAF_EVALUATION
-            bool flyleafSmoke = e.Args.Length == 3 && e.Args[0] == "--smoke-flyleaf";
-#endif
-#if JVT_X64_EVALUATION
-            if (e.Args.Length == 1 && e.Args[0] == "--check-evaluation-host")
-            {
-                Shutdown(Environment.Is64BitProcess && AppPaths.IsX64Evaluation ? 0 : 2);
-                return;
-            }
-            // Never opt into this host by double-clicking or registering it in Explorer.
-            // Evaluation can read an exported session, but cannot use production settings/output.
-            bool allowed = checkOnly || e.Args.Length > 0 && e.Args[0] == "--evaluate-playback";
-#if JVT_FLYLEAF_EVALUATION
-            allowed |= flyleafSmoke;
-#endif
-            if (!allowed)
-            {
-                MessageBox.Show(UiText.Get("This is an isolated playback evaluation. Use --evaluate-playback."),
-                    UiText.Get("FFmpeg setup"), MessageBoxButton.OK, MessageBoxImage.Information);
-                Shutdown(3);
-                return;
-            }
-            var recordingArgs = checkOnly ? e.Args : Array.FindAll(e.Args, value => value != "--evaluate-playback");
-#if JVT_FLYLEAF_EVALUATION
-            if (flyleafSmoke) recordingArgs = new[] { e.Args[1] };
-#endif
-#else
-            var recordingArgs = e.Args;
-#endif
+            bool flyleafSmoke = FlyleafRuntime.SoftwareTest && e.Args.Length == 3 && e.Args[0] == "--smoke-flyleaf";
+            var recordingArgs = flyleafSmoke ? new[] { e.Args[1] } : e.Args;
             if (!checkOnly) UiText.LoadPreference();
             string initialRecording = null;
             if (!checkOnly)
@@ -60,26 +30,13 @@ namespace JVTWpf
             }
             try
             {
-#if JVT_FLYLEAF_EVALUATION
-                FlyleafEvaluationRuntime.Initialize();
-#else
-                Library.FFmpegDirectory = FFmpegRuntime.GetPlaybackDirectory();
-                Library.LoadFFmpeg();
-#endif
+                FlyleafRuntime.Initialize();
                 if (checkOnly) Task.Run((Action)FFmpegRuntime.CheckEncoder).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
                 string details = UiText.Get("JVT could not initialize FFmpeg.\n\n") + ex.Message;
-                if (!checkOnly
-#if JVT_FLYLEAF_EVALUATION
-                    && !flyleafSmoke
-#endif
-                    )
-                {
-                    if (AppPaths.IsX64Evaluation) new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot, details).ShowDialog();
-                    else new RecordingSetupWizard(details).ShowDialog();
-                }
+                if (!checkOnly && !flyleafSmoke) new RecordingSetupWizard(details).ShowDialog();
                 Console.Error.WriteLine(details);
                 Shutdown(2);
                 return;
@@ -99,7 +56,7 @@ namespace JVTWpf
             WorkspaceMode mode = WorkspaceMode.Advanced;
             bool setupShown = false;
             bool allowModePicker = true;
-            if (!AppPaths.IsX64Evaluation && ShouldOfferRecordingSetup())
+            if (!flyleafSmoke && ShouldOfferRecordingSetup())
             {
                 setupShown = true;
                 var previousShutdownMode = ShutdownMode;
@@ -119,7 +76,7 @@ namespace JVTWpf
                 }
                 finally { ShutdownMode = previousShutdownMode; }
             }
-            if (!AppPaths.IsX64Evaluation)
+            if (!flyleafSmoke)
             {
                 string preferencePath = Path.Combine(AppPaths.Settings, "workspace-mode.txt");
                 var preferred = WorkspaceModePreference.Load(preferencePath);
@@ -138,13 +95,11 @@ namespace JVTWpf
                     finally { ShutdownMode = previousShutdownMode; }
                 }
             }
-            var window = new MainWindow(null, mode) { InitialRecording = initialRecording, EncoderWarning = encoderWarning, StartupRecoveryEnabled = !AppPaths.IsX64Evaluation };
+            var window = new MainWindow(null, mode) { InitialRecording = initialRecording, EncoderWarning = encoderWarning, StartupRecoveryEnabled = !flyleafSmoke };
             MainWindow = window;
-#if JVT_FLYLEAF_EVALUATION
             if (flyleafSmoke) window.AttachFlyleafSmoke(e.Args[2]);
-#endif
             window.Show();
-            if (encoderWarning != null && !setupShown && FFmpegSetupWindow.TakeEncoderSetupHint())
+            if (!flyleafSmoke && encoderWarning != null && !setupShown && FFmpegSetupWindow.TakeEncoderSetupHint())
             {
                 var guide = new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot,
                     UiText.Get("You can close this assistant and use playback without the export tools."))
@@ -166,32 +121,6 @@ namespace JVTWpf
     internal static class FFmpegRuntime
     {
         internal static readonly string InstallationRoot = Path.Combine(AppPaths.Root, "ffmpeg");
-        internal static readonly string[] PlaybackDlls =
-        {
-            "avcodec-58.dll", "avdevice-58.dll", "avfilter-7.dll", "avformat-58.dll",
-            "avutil-56.dll", "postproc-55.dll", "swresample-3.dll", "swscale-5.dll"
-        };
-
-        internal static string GetPlaybackDirectory()
-        {
-            bool x64 = AppPaths.IsX64Evaluation;
-            string directory = x64 ? Path.Combine(InstallationRoot, "playback-x64-evaluation") : PlaybackPath(InstallationRoot);
-            if (Environment.Is64BitProcess != x64)
-                throw new InvalidDataException(UiText.Get("The JVT host does not match the expected playback architecture."));
-            foreach (string dll in PlaybackDlls)
-            {
-                string path = Path.Combine(directory, dll);
-                if (!File.Exists(path))
-                    throw new FileNotFoundException(UiText.Format(
-                        "Preview needs matching {0} FFmpeg 4.1 shared DLLs in {1}. Missing {2}. The encoder executable belongs in the encoder folder.",
-                        x64 ? "x64" : "x86", directory, dll));
-                if (!PlaybackMachineMatches(path, x64))
-                    throw new InvalidDataException(UiText.Format("Playback DLL {0} does not match the required {1} architecture.",
-                        dll, x64 ? "x64" : "x86"));
-            }
-            return directory;
-        }
-
         internal static bool PlaybackMachineMatches(string path, bool x64)
         {
             using (var stream = File.OpenRead(path))
@@ -227,12 +156,6 @@ namespace JVTWpf
             var fields = output.Substring(prefix.Length).Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             if (fields.Length == 0) throw new InvalidDataException("Missing version details from " + program + ".");
             return fields[0];
-        }
-
-        internal static string PlaybackPath(string root)
-        {
-            string separate = Path.Combine(root, "playback");
-            return Directory.Exists(separate) ? separate : root;
         }
 
         internal static string EncoderPath(string root)

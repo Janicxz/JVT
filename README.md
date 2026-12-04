@@ -79,7 +79,7 @@ A fresh layout gives most of the window to the video. The playhead and transport
 
 Drag the dividers to resize the queue and inspector. **View** can hide either panel, reveal the detailed queue columns, or reset to the video-first layout. Choose **View → Workspace layout → Separate windows** for the classic player and Clip Manager. Switch back to **Unified workspace** from the same menu. JVT remembers the layout and panel sizes. If a sequence preview, clip tool or export is still active, finish it before switching.
 
-Choose **View → Undock source preview…** to move the active source preview to another display while editing in the main window. The separate window shares the editor's playback, audio and playhead. **Dock back**, Escape, or closing the window returns it to the editor. Switching to Sequence preview docks the source again. Rendered Preview continues to open its own window.
+Choose **View → Undock source preview…** to move the active source preview to another display while editing in the main window. The separate window shares the editor's playback, audio and playhead. **Dock source preview**, Escape, or closing the window returns it to the editor. Switching to Sequence preview docks the source again. Rendered Preview continues to open its own window.
 
 ## Split, remove a range, or duplicate a clip
 
@@ -252,14 +252,14 @@ For optional per-user integration, open **Explorer…** in JVT and choose **Add 
 
 ## FFmpeg setup
 
-JVT uses two separate parts of FFmpeg. **Do not** replace your playback DLLs with the latest shared FFmpeg archive.
+The standard editor runs on Windows x64 with .NET 10 included in the portable ZIP. Double-click `JVTWpf.exe` once playback is set up. JVT uses two separate FFmpeg sets:
 
 | Folder beside `JVTWpf.exe` | What goes there |
 | --- | --- |
-| `ffmpeg/playback/` | A matching set of **32-bit FFmpeg 4.1 shared DLLs**. If you have an older working JVT install, copy its DLLs together. The [original DLL set](https://github.com/Janicxz/JVT/tree/985437c2fd821df6a5a0df2450cd3c71ec0d34ba/JVTWpf/ffmpeg) is also in the repository’s history. |
-| `ffmpeg/encoder/` | A current **standalone (static)** Windows `ffmpeg.exe` with `libx264`, from a build listed on [FFmpeg’s download page](https://ffmpeg.org/download.html#build-windows). On 64-bit Windows the encoder can be 64-bit even though preview is 32-bit. |
+| `ffmpeg/playback-flyleaf-x64/` | Copy the seven matching **x64 FFmpeg 9 shared DLLs** from the `FFmpeg` folder of the [Flyleaf 3.11.3 archive](https://github.com/SuRGeoNix/Flyleaf/releases/tag/v3.11.3). The archive SHA-256 is `1280cb89c6c5bc6d7d776152274167651c92a0b83fc1507e7106c6cdee3b1d18`. Do not copy the upstream player, plugins, or old 32-bit DLLs. |
+| `ffmpeg/encoder/` | Standalone Windows x64 `ffmpeg.exe` and `ffprobe.exe` from the same package, with `libx264`. The app can install the verified pair on request. |
 
-An existing flat `ffmpeg/` folder still works if it contains the compatible old DLLs. You can add the standalone encoder in `ffmpeg/encoder/` without moving them. If JVT reports a missing DLL, check the exact directory in the message and confirm it contains the older, matching DLL set.
+Upgrading from an older portable JVT? Extract the new ZIP to a fresh folder and copy your existing `settings` and `videos` folders if you want to keep them. The old playback DLLs are not compatible; install the Flyleaf set above. You can reuse a working standalone encoder pair. The shared libraries and standalone tools aren't bundled with the editor.
 
 ![JVT video preview and clip controls](https://github.com/user-attachments/assets/b47825cf-9d6f-4971-bd3e-dd2d130b4e1f)
 

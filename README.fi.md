@@ -91,8 +91,10 @@ Windows x64: **Lataa ja asenna koodaustyökalut** hakee puuttuvat erilliset FFmp
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:
 
-- `ffmpeg/playback/`: keskenään yhteensopivat **32-bittiset FFmpeg 4.1 -DLL-tiedostot**. Uusimmat DLL-tiedostot eivät käy tähän kansioon. Käytä aiemmin toimineita tiedostoja tai [alkuperäistä DLL-sarjaa](https://github.com/Janicxz/JVT/tree/985437c2fd821df6a5a0df2450cd3c71ec0d34ba/JVTWpf/ffmpeg).
-- `ffmpeg/encoder/`: erilliset `ffmpeg.exe` ja `ffprobe.exe` samasta staattisesta Windows-paketista. Valitse esimerkiksi [FFmpegin lataussivulla](https://ffmpeg.org/download.html#build-windows) listattu paketti, joka sisältää `libx264`:n. 64-bittinen vientiohjelma käy 64-bittisessä Windowsissa.
+- `ffmpeg/playback-flyleaf-x64/`: kopioi seitsemän yhteensopivaa **64-bittistä FFmpeg 9 -DLL-tiedostoa** [Flyleaf 3.11.3 -paketin](https://github.com/SuRGeoNix/Flyleaf/releases/tag/v3.11.3) `FFmpeg`-kansiosta. Paketin SHA-256 on `1280cb89c6c5bc6d7d776152274167651c92a0b83fc1507e7106c6cdee3b1d18`. Älä kopioi Flyleaf-soitinta, lisäosia tai vanhoja 32-bittisiä kirjastoja.
+- `ffmpeg/encoder/`: erilliset `ffmpeg.exe` ja `ffprobe.exe` samasta 64-bittisestä Windows-paketista, joka sisältää `libx264`:n. Voit asentaa varmennetun työkalupaketin myös asennusavustajasta.
+
+JVT vaatii 64-bittisen Windowsin. .NET 10 sisältyy ZIP-pakettiin. Kun esikatselukirjastot ovat paikallaan, käynnistä `JVTWpf.exe` normaalisti. Päivittäessäsi pura uusi paketti omaan kansioonsa. Voit kopioida `settings`- ja `videos`-kansiot vanhasta asennuksesta, mutta älä kopioi vanhoja esikatselukirjastoja.
 
 [Muut toiminnot ja tarkemmat ohjeet englanniksi](README.md).
 

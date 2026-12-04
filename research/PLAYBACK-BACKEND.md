@@ -1,3 +1,5 @@
+> Historical backend comparison. See [the current developer guide](../DEVELOPMENT.md) for the promoted editor.
+
 # Playback backend and WPF modernization (issue #22)
 
 **Decision:** Keep the working x86 FFME 4.1 playback package for production today. Plan an x64 .NET 10 WPF migration behind a playback adapter, not a rewrite. Keep the standalone FFmpeg encoder separate: moving preview need not change export commands, queue snapshots, or size verification.

@@ -14,8 +14,9 @@ using FlyleafLib.MediaPlayer;
 
 namespace JVTWpf
 {
-    internal static class FlyleafEvaluationRuntime
+    internal static class FlyleafRuntime
     {
+        internal const string FolderName = "playback-flyleaf-x64";
         internal static readonly string[] NativeLibraries =
         {
             "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll", "avfilter-12.dll",
@@ -25,9 +26,9 @@ namespace JVTWpf
 
         internal static void Initialize()
         {
-            if (!Environment.Is64BitProcess || !AppPaths.IsX64Evaluation)
-                throw new InvalidDataException("Flyleaf requires the isolated x64 evaluation host.");
-            var folder = Path.Combine(FFmpegRuntime.InstallationRoot, "playback-flyleaf-x64");
+            if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
+                throw new InvalidDataException("Flyleaf requires 64-bit Windows on x64.");
+            var folder = Path.Combine(FFmpegRuntime.InstallationRoot, FolderName);
             foreach (var name in NativeLibraries)
             {
                 string path = Path.Combine(folder, name);
@@ -38,7 +39,7 @@ namespace JVTWpf
             FlyleafLib.Engine.Start(new EngineConfig
             {
                 FFmpegPath = folder,
-                PluginsPath = Path.Combine(AppPaths.Root, "evaluation-flyleaf-plugins-disabled"),
+                PluginsPath = Path.Combine(AppPaths.Root, "flyleaf-plugins-disabled"),
                 DisableAudio = SoftwareTest,
                 LogOutput = ":console",
                 LogLevel = FlyleafLib.LogLevel.Warn,
@@ -68,8 +69,8 @@ namespace JVTWpf
             config.Player.AutoPlay = false;
             config.Player.SeekAccurate = true;
             config.Player.UICurTime = UIRefreshType.PerFrame;
-            config.Video.VideoAcceleration = !FlyleafEvaluationRuntime.SoftwareTest;
-            if (FlyleafEvaluationRuntime.SoftwareTest) config.Video.GPUAdapter = "WARP";
+            config.Video.VideoAcceleration = !FlyleafRuntime.SoftwareTest;
+            if (FlyleafRuntime.SoftwareTest) config.Video.GPUAdapter = "WARP";
             player = new Player(config);
             host = new FlyleafHost
             {

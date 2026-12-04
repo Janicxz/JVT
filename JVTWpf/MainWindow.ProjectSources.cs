@@ -59,7 +59,7 @@ namespace JVTWpf
                 sourceScrub == null && ReferenceEquals(currentClip, draft);
             try
             {
-                // FFME schedules autoplay after MediaReady. Let that initial native command
+                // The playback backend schedules autoplay after MediaReady. Let that initial native command
                 // settle before requesting a paused position on the reopened source.
                 await System.Threading.Tasks.Task.Delay(250);
                 if (!current()) return;

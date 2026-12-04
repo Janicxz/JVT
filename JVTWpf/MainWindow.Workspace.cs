@@ -240,7 +240,7 @@ namespace JVTWpf
                 SaveWorkspaceLayout();
             };
 
-            // Instantiate only the wanted host. The source FFME control never moves.
+            // Instantiate only the wanted host. The source playback surface never moves.
             if (workspaceLayout.Unified)
             {
                 ResizeWorkspaceWindow(true);

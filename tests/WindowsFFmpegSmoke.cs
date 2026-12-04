@@ -16,7 +16,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using JVTWpf;
-using Unosquare.FFME;
 
 internal static class WindowsFFmpegSmoke
 {
@@ -31,8 +30,7 @@ internal static class WindowsFFmpegSmoke
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             { Source = new Uri("/JVTWpf;component/Styles/Modern.xaml", UriKind.Relative) });
-            Library.FFmpegDirectory = Path.Combine(dir, @"ffmpeg\playback");
-            Library.LoadFFmpeg();
+            FlyleafRuntime.Initialize();
             TestPortableSetup(sample);
             TestPortableUpdates();
             TestFFmpegSetupAssistant(dir);
@@ -883,19 +881,19 @@ internal static class WindowsFFmpegSmoke
         const BindingFlags staticInternal = BindingFlags.Static | BindingFlags.NonPublic;
         var runtime = typeof(VideoClip).Assembly.GetType("JVTWpf.FFmpegRuntime", true);
         var matches = runtime.GetMethod("PlaybackMachineMatches", staticInternal);
-        var dll = Path.Combine(dir, "ffmpeg", "playback", "avcodec-58.dll");
-        if (!(bool)matches.Invoke(null, new object[] { dll, false }) ||
-            (bool)matches.Invoke(null, new object[] { dll, true }))
-            throw new Exception("Playback ABI guard did not distinguish the original x86 DLL from x64.");
+        var dll = Path.Combine(dir, "ffmpeg", FlyleafRuntime.FolderName, "avcodec-63.dll");
+        if (!(bool)matches.Invoke(null, new object[] { dll, true }) ||
+            (bool)matches.Invoke(null, new object[] { dll, false }))
+            throw new Exception("Playback ABI guard did not distinguish the x64 DLL from x86.");
         string invalid = Path.Combine(Environment.CurrentDirectory, "test-not-a-pe.dll");
         File.WriteAllBytes(invalid, new byte[64]);
         try
         {
-            if ((bool)matches.Invoke(null, new object[] { invalid, false }))
+            if ((bool)matches.Invoke(null, new object[] { invalid, true }))
                 throw new Exception("Playback ABI guard accepted a non-PE file.");
         }
         finally { File.Delete(invalid); }
-        Console.WriteLine("Playback architecture gate accepted x86 and rejected wrong or invalid native binaries.");
+        Console.WriteLine("Playback architecture gate accepted x64 and rejected wrong or invalid native binaries.");
     }
 
     private static void TestPortableSetup(string sample)
@@ -1798,7 +1796,7 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Background queue verified: single worker, machine-readable progress, pending and running cancellation, snapshots, failure, retry and output protection.");
     }
 
-    private static void TestPrecision(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)
+    private static void TestPrecision(MainWindow window, IEditorPlayback player, string dir, string sample)
     {
         const BindingFlags own = BindingFlags.Instance | BindingFlags.NonPublic;
         const BindingFlags shared = BindingFlags.Static | BindingFlags.NonPublic;
@@ -1861,7 +1859,7 @@ internal static class WindowsFFmpegSmoke
         presetField.SetValue(window, presetsForTest[0]);
         toggle.IsChecked = true;
         WaitForDispatcher(() => snap.IsEnabled, "keyframe indexing in the source timeline");
-        var raw = player.Seek(TimeSpan.FromSeconds(1.34));
+        var raw = player.SeekReadyAsync(TimeSpan.FromSeconds(1.34), () => player.IsOpen);
         WaitForDispatcher(() => raw.GetAwaiter().IsCompleted && Math.Abs(player.Position.TotalSeconds - 1.34) < 0.13,
             "an off-keyframe seek before precision marking");
         snap.IsChecked = false;
@@ -1883,12 +1881,12 @@ internal static class WindowsFFmpegSmoke
         CheckPausedLoop(player);
         ClickHistoryButton(window, "previousKey");
         WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - 1) < 0.13, "Previous Key navigation");
-        var play = player.Play();
+        var play = player.PlayAsync();
         WaitForDispatcher(() => play.GetAwaiter().IsCompleted && player.IsPlaying && player.Position.TotalSeconds > 1.65,
             "playback moving toward the loop endpoint");
         WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds >= 0.94 && player.Position.TotalSeconds < 1.4,
             "real playback returning to the loop in-point");
-        var pause = player.Pause();
+        var pause = player.PauseAsync();
         WaitForDispatcher(() => pause.GetAwaiter().IsCompleted && player.IsPaused, "pause after verifying the loop");
         CapturePresetWindow(window, "jvt-issue-45.png");
         loop.IsChecked = snap.IsChecked = toggle.IsChecked = false;
@@ -1896,7 +1894,7 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Precision controls: long VFR index/cache, missing probe, cancellation, exact vs snapped cuts, Fast fallback, and playback loop passed.");
     }
 
-    private static void CheckPausedLoop(Unosquare.FFME.MediaElement player)
+    private static void CheckPausedLoop(IEditorPlayback player)
     {
         var clock = Stopwatch.StartNew();
         WaitForDispatcher(() => clock.ElapsedMilliseconds >= 180, "idle time with loop enabled while paused");
@@ -2383,7 +2381,7 @@ internal static class WindowsFFmpegSmoke
         task.GetAwaiter().GetResult();
     }
 
-    private static void TestPlaybackProxies(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)
+    private static void TestPlaybackProxies(MainWindow window, IEditorPlayback player, string dir, string sample)
     {
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         const BindingFlags methods = BindingFlags.Static | BindingFlags.NonPublic;
@@ -2419,17 +2417,17 @@ internal static class WindowsFFmpegSmoke
         string path = (string)find.Invoke(null, new object[] { sample, options });
         if (path == null || !File.Exists(path) || !status.Text.Contains("validated proxy"))
             throw new Exception("The validated preview proxy was not published.");
-        var seek = player.Seek(TimeSpan.FromSeconds(1.31));
+        var seek = player.SeekReadyAsync(TimeSpan.FromSeconds(1.31), () => player.IsOpen);
         WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && player.IsPaused && !player.IsSeeking &&
-            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.31) < 0.10,
+            Math.Abs((player.ActualPosition).TotalSeconds - 1.31) < 0.10,
             "a known decoded original frame before opening the proxy");
         seek.GetAwaiter().GetResult();
-        var originalPosition = player.ActualPosition ?? player.Position;
+        var originalPosition = player.ActualPosition;
         ClickHistoryButton(dialog, "proxySwitch");
         WaitForDispatcher(() => status.Text.Contains("Proxy · exports") && player.IsPaused && !player.IsSeeking &&
-            Math.Abs(((player.ActualPosition ?? player.Position) - originalPosition).TotalSeconds) <= 0.11,
+            Math.Abs(((player.ActualPosition) - originalPosition).TotalSeconds) <= 0.11,
             "the proxy switch preserving the original decoded playhead and paused state");
-        if (!string.Equals(player.MediaInfo.MediaSource, path, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(player.MediaPath, path, StringComparison.OrdinalIgnoreCase))
             throw new Exception("The validated preview proxy was not the file opened.");
         if (!object.ReferenceEquals(current, typeof(MainWindow).GetField("currentClip", members).GetValue(window)) ||
             current.filePath != sample)
@@ -2445,7 +2443,7 @@ internal static class WindowsFFmpegSmoke
         CapturePresetWindow(dialog, "jvt-issue-62.png");
         ClickHistoryButton(dialog, "proxySwitch");
         WaitForDispatcher(() => !status.Text.Contains("Switching") && player.IsPaused &&
-            string.Equals(player.MediaInfo.MediaSource, sample, StringComparison.OrdinalIgnoreCase),
+            string.Equals(player.MediaPath, sample, StringComparison.OrdinalIgnoreCase),
             "restoring the original source after preview");
         dialog.Close();
         originalOptions.SetValue(window, previousOptions);
@@ -2503,7 +2501,7 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Proxy preview verified: actual source swap and resume position, export references retained, VFR seek validation, rejection, cancellation and safe clear.");
     }
 
-    private static void TestVisualTimeline(MainWindow window, Unosquare.FFME.MediaElement player, string dir, string sample)
+    private static void TestVisualTimeline(MainWindow window, IEditorPlayback player, string dir, string sample)
     {
         const BindingFlags nonpublic = BindingFlags.Instance | BindingFlags.NonPublic;
         var toggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle");
@@ -2647,9 +2645,9 @@ internal static class WindowsFFmpegSmoke
         finally { Directory.Delete(folder, true); }
     }
 
-    private static void TestFrameCaptureDialog(MainWindow window, Unosquare.FFME.MediaElement player)
+    private static void TestFrameCaptureDialog(MainWindow window, IEditorPlayback player)
     {
-        var before = player.ActualPosition ?? player.Position;
+        var before = player.ActualPosition;
         Exception error = null;
         bool passed = false;
         int visits = 0;
@@ -2688,7 +2686,7 @@ internal static class WindowsFFmpegSmoke
         try { ClickHistoryButton(window, "captureFrameButton"); }
         finally { timer.Stop(); }
         if (error != null) throw error;
-        if (!passed || (player.ActualPosition ?? player.Position) != before || !player.IsPaused)
+        if (!passed || (player.ActualPosition) != before || !player.IsPaused)
             throw new Exception("Frame capture did not open or changed the source playhead.");
     }
 
@@ -2765,8 +2763,8 @@ internal static class WindowsFFmpegSmoke
             ClickHistoryButton(dialog, "renderedPreviewRender");
             var status = (TextBlock)dialog.FindName("renderedPreviewStatus");
             WaitForDispatcher(() => status.Text.StartsWith("Ready"), "the rendered preview's actual video decoder");
-            var player = (Unosquare.FFME.MediaElement)dialog.FindName("renderedPreviewPlayer");
-            if (player.NaturalVideoWidth != 320 || !player.HasAudio || queue.Count != 1 || clip.End != TimeSpan.FromSeconds(2))
+            var player = PlaybackOf(dialog, "player");
+            if (player.VideoWidth != 320 || !player.HasAudio || queue.Count != 1 || clip.End != TimeSpan.FromSeconds(2))
                 throw new Exception("Rendered preview did not decode supported settings or changed the queue.");
             CapturePresetWindow(dialog, "jvt-issue-61.png");
             clip.End = TimeSpan.FromSeconds(1.75);
@@ -2934,7 +2932,7 @@ internal static class WindowsFFmpegSmoke
             RaiseShortcut((Button)window.FindName("buttonClipStart"), Key.I);
             var positionBeforeOut = player.Position;
             typeof(MainWindow).GetMethod("SeekClamped", hidden).Invoke(window, new object[] { TimeSpan.FromSeconds(0.9) });
-            WaitForDispatcher(() => Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 0.9) < 0.15,
+            WaitForDispatcher(() => Math.Abs((player.ActualPosition).TotalSeconds - 0.9) < 0.15,
                 "the keyboard workflow playhead to reach the out-point");
             RaiseShortcut((Button)window.FindName("buttonClipEnd"), Key.O);
             RaiseShortcut((Button)window.FindName("buttonClipAdd"), Key.X);
@@ -3082,9 +3080,9 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => window.Title.EndsWith("second video.mp4"), "the second project source");
             drop.Invoke(window, new object[] { new[] { dropped } });
             if (!TryWaitForDispatcher(() => window.Title.EndsWith("dropped video.mp4") && player.IsPaused &&
-                Math.Abs(((player.ActualPosition ?? player.Position) - markedRange.End).TotalSeconds) < 0.18, 25000))
+                Math.Abs(((player.ActualPosition) - markedRange.End).TotalSeconds) < 0.18, 25000))
                 throw new Exception("Restored draft did not settle. Title: " + window.Title +
-                    ", paused: " + player.IsPaused + ", playhead: " + (player.ActualPosition ?? player.Position) + ", expected near: " + markedRange.End);
+                    ", paused: " + player.IsPaused + ", playhead: " + (player.ActualPosition) + ", expected near: " + markedRange.End);
             var resumedDraft = (VideoClip)typeof(MainWindow).GetMethod("MarkedRangeForQuickExport", hidden).Invoke(window, null);
             if (resumedDraft == null || resumedDraft.Start != markedRange.Start || resumedDraft.End != markedRange.End || queue.Count != 0)
                 throw new Exception("Switching sources lost the earlier draft marks or changed the queue.");
@@ -3215,9 +3213,9 @@ internal static class WindowsFFmpegSmoke
             (bool)canSplit.Invoke(null, new object[] { original, TimeSpan.FromSeconds(3) }))
             throw new Exception("Invalid endpoint splits were accepted.");
 
-        var seek = player.Seek(TimeSpan.FromSeconds(1.5));
+        var seek = player.SeekReadyAsync(TimeSpan.FromSeconds(1.5), () => player.IsOpen);
         WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && !player.IsSeeking &&
-            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.5) <= 0.15, "interior source playhead");
+            Math.Abs((player.ActualPosition).TotalSeconds - 1.5) <= 0.15, "interior source playhead");
         var splitMenu = (MenuItem)manager.FindName("splitClipMenu");
         splitMenu.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         if (queue.Count != 2) throw new Exception("Queue context menu did not split at the source playhead.");
@@ -3438,10 +3436,10 @@ internal static class WindowsFFmpegSmoke
             if (missing.Length != 3 || !missing[0].StartsWith("Missing") ||
                 missing[1] != "Missing ffmpeg.exe" || missing[2] != "Missing ffprobe.exe")
                 throw new Exception("Clean setup did not identify each missing FFmpeg component.");
-            File.WriteAllText(Path.Combine(scratch, "avcodec-58.dll"), "not a PE file");
+            File.WriteAllText(Path.Combine(scratch, "avcodec-63.dll"), "not a PE file");
             File.WriteAllText(Path.Combine(scratch, "ffmpeg.exe"), "not a PE file");
             var corrupt = (string[])inspect.Invoke(null, new object[] { scratch, false, System.Threading.CancellationToken.None });
-            if (!corrupt[0].StartsWith("Incompatible x86 DLL") || !corrupt[1].StartsWith("Incompatible Windows executable"))
+            if (!corrupt[0].StartsWith("Incompatible x64 DLL") || !corrupt[1].StartsWith("Incompatible Windows executable"))
                 throw new Exception("Setup did not identify incompatible local binaries.");
 
             string imported = Path.Combine(scratch, "bin");
@@ -3540,7 +3538,7 @@ internal static class WindowsFFmpegSmoke
             if (Directory.GetFiles(payload).Length != 4) throw new Exception("Approved extraction did not retain both source notices.");
             var validate = type.GetMethod("ValidatePair", hidden);
             ExpectInstallFailure(() => validate.Invoke(null, new object[] { payload, root, token }), typeof(InvalidDataException));
-            File.Copy(Path.Combine(bin, "ffmpeg", "playback", "avcodec-58.dll"), Path.Combine(payload, "ffmpeg.exe"), true);
+            File.Copy(Path.Combine(bin, "ffmpeg", FlyleafRuntime.FolderName, "avcodec-63.dll"), Path.Combine(payload, "ffmpeg.exe"), true);
             ExpectInstallFailure(() => validate.Invoke(null, new object[] { payload, root, token }), typeof(InvalidDataException));
 
             var old = Path.Combine(root, "encoder");
@@ -3846,7 +3844,7 @@ internal static class WindowsFFmpegSmoke
         var seek = typeof(ClipsManager).GetMethod("SeekStoryboard", internals);
         var sourceSeek = (Task)seek.Invoke(manager, new[] { point });
         WaitForDispatcher(() => sourceSeek.IsCompleted && !player.IsSeeking &&
-            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.5) <= 0.15, "storyboard strip source seek");
+            Math.Abs((player.ActualPosition).TotalSeconds - 1.5) <= 0.15, "storyboard strip source seek");
         sourceSeek.GetAwaiter().GetResult();
         CapturePresetWindow(window, "jvt-issue-52.png");
 
@@ -4005,7 +4003,7 @@ internal static class WindowsFFmpegSmoke
         }
     }
 
-    private static void TestSourceScrubbing(MainWindow main, Unosquare.FFME.MediaElement player, bool unified)
+    private static void TestSourceScrubbing(MainWindow main, IEditorPlayback player, bool unified)
     {
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         var begin = typeof(MainWindow).GetMethod("BeginSourceScrub", members);
@@ -4018,11 +4016,11 @@ internal static class WindowsFFmpegSmoke
         var inMark = start.Value;
         var outMark = end.Value;
         Func<double, bool> near = seconds => !player.IsSeeking &&
-            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - seconds) < 0.15;
+            Math.Abs((player.ActualPosition).TotalSeconds - seconds) < 0.15;
         Action<string> waitForScrub = description =>
             WaitForDispatcher(() => session.GetValue(main) == null, description);
 
-        // Don't overlap the first native pause with FFME's autoplay initialization.
+        // Don't overlap the first native pause with Flyleaf's autoplay initialization.
         WaitForDispatcher(() => player.IsPlaying && player.Position.TotalSeconds > 0.4,
             "the source to settle into steady playback before a drag");
         // Exercise the gesture controller wired to the slider and the real decoder.
@@ -4268,13 +4266,19 @@ internal static class WindowsFFmpegSmoke
             BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { path }, null);
     }
 
+    private static IEditorPlayback PlaybackOf(Window owner, string field = "sourcePlayback")
+    {
+        var type = owner is MainWindow ? typeof(MainWindow) : owner.GetType();
+        return (IEditorPlayback)type.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(owner);
+    }
+
     private static void CloseSourceWindow(MainWindow window)
     {
         bool closed = false;
         window.Closed += (sender, args) => { closed = true; };
         window.Close();
         WaitForDispatcher(() => closed, "native source playback release and window close");
-        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        var player = PlaybackOf(window);
         if (player.IsOpen) throw new Exception("Closing the editor left the native source open.");
     }
 
@@ -4286,44 +4290,44 @@ internal static class WindowsFFmpegSmoke
         finally { File.Delete(path); }
     }
 
-    private static Unosquare.FFME.MediaElement ShowFixtureSource(Window window, string label)
+    private static IEditorPlayback ShowFixtureSource(Window window, string label)
     {
-        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        var player = PlaybackOf(window);
         bool ready = false;
         EventHandler observed = (sender, args) => { ready = true; };
-        player.MediaReady += observed;
+        player.Ready += observed;
         try
         {
             window.Show();
-            WaitForDispatcher(() => ready && player.IsOpen && player.NaturalVideoWidth > 0, label + " MediaReady and decoded video format");
+            WaitForDispatcher(() => ready && player.IsOpen && player.VideoWidth > 0, label + " Ready and decoded video format");
             Func<bool> advancing = () => player.IsPlaying && player.Position >= TimeSpan.FromMilliseconds(120);
             if (!TryWaitForDispatcher(advancing, 1600))
             {
-                Console.WriteLine(label + ": autoplay did not advance after MediaReady; playing explicitly. " +
+                Console.WriteLine(label + ": autoplay did not advance after Ready; playing explicitly. " +
                     "Paused=" + player.IsPaused + ", playing=" + player.IsPlaying + ", position=" + player.Position);
-                // MediaReady can precede FFME's native startup command. Never
+                // Ready can precede Flyleaf's native startup command. Never
                 // enqueue Play during open; give automatic playback time to run.
-                if (!player.IsPlaying || player.HasMediaEnded)
+                if (!player.IsPlaying || player.HasEnded)
                 {
-                    var play = player.Play();
-                    WaitForDispatcher(() => play.GetAwaiter().IsCompleted, label + " explicit FFME Play");
+                    var play = player.PlayAsync();
+                    WaitForDispatcher(() => play.GetAwaiter().IsCompleted, label + " explicit Flyleaf Play");
                 }
             }
             WaitForDispatcher(advancing, label + " real playback to advance");
-            Console.WriteLine(label + ": decoded " + player.NaturalVideoWidth + "px video and advanced to " + player.Position);
+            Console.WriteLine(label + ": decoded " + player.VideoWidth + "px video and advanced to " + player.Position);
             return player;
         }
-        finally { player.MediaReady -= observed; }
+        finally { player.Ready -= observed; }
     }
 
     private static void CloseFixtureSource(Window window)
     {
         var main = window as MainWindow;
         if (main != null) { CloseSourceWindow(main); return; }
-        var player = (Unosquare.FFME.MediaElement)window.FindName("ffmePlayer");
+        var player = PlaybackOf(window);
         if (player.IsOpen)
         {
-            var close = player.Close();
+            var close = player.CloseAsync();
             WaitForDispatcher(() => close.GetAwaiter().IsCompleted && !player.IsOpen,
                 "native fixture playback to close before opening another source");
         }
@@ -4333,51 +4337,31 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => closed, "the source fixture window to close");
     }
 
-    private static void TestDetachedPreview(MainWindow window, Unosquare.FFME.MediaElement player)
+    private static void TestDetachedPreview(MainWindow window, IEditorPlayback player)
     {
-        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         var item = (MenuItem)window.FindName("detachSourceMenu");
-        var field = typeof(MainWindow).GetField("detachedPreview", members);
-        var originalHost = player.Parent;
+        var originalHost = player.View.Parent;
         if (!item.IsEnabled) throw new Exception("Source preview could not be undocked after opening video.");
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
-        var preview = (Window)field.GetValue(window);
-        if (preview == null || !preview.IsVisible || player.Parent != originalHost)
-            throw new Exception("Undocking replaced or moved the native playback surface.");
-        var previewType = preview.GetType();
-        var seek = (Slider)previewType.GetField("Playhead", members).GetValue(preview);
-        var video = (Border)previewType.GetField("Video", members).GetValue(preview);
-        var readout = (TextBlock)previewType.GetField("Readout", members).GetValue(preview);
-        seek.Value = 1250;
-        WaitForDispatcher(() => player.IsPaused && !player.IsSeeking &&
-            Math.Abs((player.ActualPosition ?? player.Position).TotalMilliseconds - 1250) < 150 &&
-            Math.Abs(seek.Value - 1250) < 150 && readout.Text.StartsWith("0:01.", StringComparison.Ordinal),
+        if (!player.IsNativeDetached || player.View.Parent != originalHost || !player.IsOpen)
+            throw new Exception("Undocking replaced or lost the native playback surface.");
+        var seek = player.SeekReadyAsync(TimeSpan.FromSeconds(1.25), () => player.IsOpen);
+        WaitForDispatcher(() => seek.IsCompleted && player.IsPaused &&
+            Math.Abs(player.ActualPosition.TotalMilliseconds - 1250) < 150,
             "a detached preview seek to reach the original decoder");
-        preview.UpdateLayout();
-        var bitmap = new RenderTargetBitmap(Math.Max(1, (int)video.ActualWidth), Math.Max(1, (int)video.ActualHeight),
-            96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(video);
-        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
-        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
-        bool hasSourceColors = false;
-        for (int p = 0; p < pixels.Length - 3; p += 4)
-            if (Math.Max(pixels[p], Math.Max(pixels[p + 1], pixels[p + 2])) > 150 &&
-                Math.Min(pixels[p], Math.Min(pixels[p + 1], pixels[p + 2])) < 50)
-            { hasSourceColors = true; break; }
-        if (!hasSourceColors) throw new Exception("Detached preview did not display the real decoder's color-bar fixture.");
-        CapturePresetWindow(preview, "jvt-issue-76.png");
-
-        preview.Close();
-        if (field.GetValue(window) != null || player.Parent != originalHost || !player.IsPaused ||
-            Math.Abs((player.ActualPosition ?? player.Position).TotalMilliseconds - 1250) >= 150)
+        if (!seek.GetAwaiter().GetResult() || player.Snapshot() == null)
+            throw new Exception("The detached decoder could not produce a frame.");
+        var native = (FlyleafLib.Controls.WPF.FlyleafHost)player.View;
+        native.Surface.Close();
+        WaitForDispatcher(() => !player.IsNativeDetached, "closing the native window redocks it");
+        if (player.View.Parent != originalHost || !player.IsPaused ||
+            Math.Abs(player.ActualPosition.TotalMilliseconds - 1250) >= 150)
             throw new Exception("Closing detached preview lost or restarted the source.");
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
-        preview = (Window)field.GetValue(window);
-        if (preview == null) throw new Exception("Could not reopen the detached preview.");
-        var dock = (Button)previewType.GetField("DockBack", members).GetValue(preview);
-        dock.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, dock));
-        if (field.GetValue(window) != null || !player.IsPaused) throw new Exception("Dock back did not restore the main preview.");
-        Console.WriteLine("Detached source preview rendered decoded pixels, sought with one player, saved placement and docked without losing playback.");
+        if (!player.IsNativeDetached) throw new Exception("Could not reopen the detached preview.");
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+        if (player.IsNativeDetached || !player.IsPaused) throw new Exception("Dock back did not restore the main preview.");
+        Console.WriteLine("Detached Flyleaf preview sought with one player and docked without losing playback.");
     }
 
     private static void TestVideoFirstLayout(MainWindow window)
@@ -4446,7 +4430,7 @@ internal static class WindowsFFmpegSmoke
         WaitForDispatcher(() => player.IsPaused, "unified source pause");
         TestDetachedPreview(window, player);
         TestFrameCaptureDialog(window, player);
-        var parent = player.Parent;
+        var parent = player.View.Parent;
         var mgrField = typeof(MainWindow).GetField("managerWindow", nonpublic);
         var manager = (ClipsManager)mgrField.GetValue(window);
         var grid = (DataGrid)manager.FindName("dataGridClips");
@@ -4518,18 +4502,18 @@ internal static class WindowsFFmpegSmoke
         CapturePresetWindow(window, "jvt-unified-source.png");
         ClickHistoryButton(manager, "sequencePreviewButton");
         var sequence = (Window)typeof(MainWindow).GetField("dockedSequence", nonpublic).GetValue(window);
-        var sequencePlayer = (Unosquare.FFME.MediaElement)sequence.FindName("sequencePlayer");
-        if (sequence.IsVisible || Window.GetWindow(sequencePlayer) != window || player.Parent != parent)
+        var sequencePlayer = PlaybackOf(sequence, "playback");
+        if (sequence.IsVisible || Window.GetWindow(sequencePlayer.View) != window || player.View.Parent != parent)
             throw new Exception("Sequence preview launched a window or moved the native source control.");
         ClickHistoryButton(sequence, "sequenceJump");
-        WaitForDispatcher(() => sequencePlayer.NaturalVideoWidth == 320 && !sequencePlayer.IsSeeking &&
+        WaitForDispatcher(() => sequencePlayer.VideoWidth == 320 && !sequencePlayer.IsSeeking &&
             ((TextBlock)sequence.FindName("sequenceActive")).Text.Contains("Best moment"), "docked sequence decoding and seeking");
         CapturePresetWindow(window, "jvt-unified-sequence.png");
         ((RadioButton)window.FindName("sourceTab")).IsChecked = true;
         var released = (Task)typeof(MainWindow).GetField("sequenceRelease", nonpublic).GetValue(window);
         WaitForDispatcher(() => released.IsCompleted && !sequencePlayer.IsOpen, "docked sequence cleanup");
         released.GetAwaiter().GetResult();
-        if (player.Parent != parent || !player.IsOpen) throw new Exception("Changing preview destroyed the source.");
+        if (player.View.Parent != parent || !player.IsOpen) throw new Exception("Changing preview destroyed the source.");
 
         var preset = (ComboBox)manager.FindName("presetPicker");
         preset.SelectedItem = "Discord Free";
@@ -4539,7 +4523,7 @@ internal static class WindowsFFmpegSmoke
         if (!(bool)switchLayout.Invoke(window, new object[] { true, true }) || manager.IsVisible ||
             !object.ReferenceEquals(manager, mgrField.GetValue(window)) || Window.GetWindow(grid) != window ||
             !object.ReferenceEquals(grid.SelectedItem, second) || !((string)preset.SelectedItem).Equals("Discord Free") ||
-            player.Parent != parent || !player.IsOpen)
+            player.View.Parent != parent || !player.IsOpen)
             throw new Exception("Round-trip switch replaced the queue/preset/source.");
         ClickHistoryButton(window, "undoEditButton");
         if (queue[0] != first) throw new Exception("Layout switching lost undo history.");
@@ -4608,27 +4592,27 @@ internal static class WindowsFFmpegSmoke
             System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Sequence preview");
         var rows = (ListBox)preview.FindName("sequenceRows");
         var seek = (Slider)preview.FindName("sequenceSeek");
-        var player = (Unosquare.FFME.MediaElement)preview.FindName("sequencePlayer");
+        var player = PlaybackOf(preview, "playback");
         var active = (TextBlock)preview.FindName("sequenceActive");
         var status = (TextBlock)preview.FindName("sequenceStatus");
         if (rows.Items.Count != 3 || Math.Abs(seek.Maximum - 3.4) > 0.01 || !status.Text.Contains("1 missing"))
             throw new Exception("Sequence did not list merge cuts, compute duration, or report a missing recording.");
         ClickHistoryButton(preview, "sequenceJump");
         WaitForDispatcher(() => active.Text.Contains("ranked opener"), "the first real sequence recording (" + status.Text + ")");
-        WaitForDispatcher(() => player.NaturalVideoWidth == 320 && !player.IsSeeking &&
-            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 0.25) <= 0.15, "the first sequence frame at the source in-point");
+        WaitForDispatcher(() => player.VideoWidth == 320 && !player.IsSeeking &&
+            Math.Abs((player.ActualPosition).TotalSeconds - 0.25) <= 0.15, "the first sequence frame at the source in-point");
         CapturePresetWindow(preview, "jvt-sequence-preview.png");
 
         ClickHistoryButton(preview, "sequencePlay");
         WaitForDispatcher(() => active.Text.Contains("second angle") && player.IsPlaying && player.Position.TotalSeconds > 0.52,
             "automatic playback across the missing clip to the second source");
-        if (player.NaturalVideoWidth != 384 || !status.Text.Contains("Skipped"))
+        if (player.VideoWidth != 384 || !status.Text.Contains("Skipped"))
             throw new Exception("Cross-source playback did not keep resolution or report the skipped clip.");
         ClickHistoryButton(preview, "sequencePlay");
         WaitForDispatcher(() => !player.IsPlaying, "sequence pause");
         seek.Value = 1.8;
         WaitForDispatcher(() => active.Text.Contains("second angle") && !player.IsSeeking &&
-            Math.Abs((player.ActualPosition ?? player.Position).TotalSeconds - 1.0) < 0.15, "combined timeline seek into the second source");
+            Math.Abs((player.ActualPosition).TotalSeconds - 1.0) < 0.15, "combined timeline seek into the second source");
 
         rows.SelectedIndex = 2;
         ClickHistoryButton(preview, "sequenceUp");
@@ -4993,7 +4977,7 @@ internal static class WindowsFFmpegSmoke
         return (string)item.GetType().GetProperty("Path").GetValue(item);
     }
 
-    private static void TestHighlightUi(MainWindow window, Unosquare.FFME.MediaElement player, string dir)
+    private static void TestHighlightUi(MainWindow window, IEditorPlayback player, string dir)
     {
         var flags = BindingFlags.Static | BindingFlags.NonPublic;
         var utility = typeof(VideoClip).Assembly.GetType("JVTWpf.HighlightSelection", true);
@@ -5015,14 +4999,14 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("An unloaded highlight did not show a useful message.");
         unloaded.Close();
 
-        var pause = player.Pause();
-        WaitForDispatcher(() => pause.GetAwaiter().IsCompleted, "the FFME Pause command");
-        if (!pause.GetAwaiter().GetResult()) throw new Exception("FFME rejected Pause.");
-        WaitForDispatcher(() => player.IsPaused, "FFME paused state");
+        var pause = player.PauseAsync();
+        WaitForDispatcher(() => pause.GetAwaiter().IsCompleted, "the Flyleaf Pause command");
+        if (!pause.GetAwaiter().GetResult()) throw new Exception("Flyleaf rejected Pause.");
+        WaitForDispatcher(() => player.IsPaused, "Flyleaf paused state");
         Console.WriteLine("Highlight preview paused after playback advanced.");
-        var seek = player.Seek(TimeSpan.FromSeconds(1.75));
+        var seek = player.SeekReadyAsync(TimeSpan.FromSeconds(1.75), () => player.IsOpen);
         WaitForDispatcher(() => seek.GetAwaiter().IsCompleted, "the highlight seek command");
-        if (!seek.GetAwaiter().GetResult()) throw new Exception("FFME rejected the highlight seek.");
+        if (!seek.GetAwaiter().GetResult()) throw new Exception("Flyleaf rejected the highlight seek.");
         WaitForDispatcher(() => Math.Abs(player.Position.TotalSeconds - 1.75) < 0.15,
             "the highlight preview frame at 1.75 seconds");
         Console.WriteLine("Highlight preview reached the requested in-point.");
@@ -5036,9 +5020,9 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("The actual player did not mark and clamp the highlight to its playhead.");
         var speed = typeof(MainWindow).GetMethod("ChangeSpeed", fields);
         speed.Invoke(window, new object[] { 1 });
-        if (Math.Abs(player.SpeedRatio - 1.25) > 0.02) throw new Exception("Playback speed did not change.");
+        if (Math.Abs(player.Speed - 1.25) > 0.02) throw new Exception("Playback speed did not change.");
         speed.Invoke(window, new object[] { 0 });
-        if (Math.Abs(player.SpeedRatio - 1) > 0.02) throw new Exception("Playback speed did not reset.");
+        if (Math.Abs(player.Speed - 1) > 0.02) throw new Exception("Playback speed did not reset.");
         TimeSpan position = player.Position;
         window.Dispatcher.BeginInvoke(new Action(() => typeof(MainWindow).GetMethod("StepFrame", fields)
             .Invoke(window, new object[] { true })));
@@ -5082,7 +5066,7 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Incorrect clamped highlight range.");
     }
 
-    private static void TestClipEditingHistory(MainWindow window, Unosquare.FFME.MediaElement player, string sample)
+    private static void TestClipEditingHistory(MainWindow window, IEditorPlayback player, string sample)
     {
         const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
         var queue = (IList)typeof(MainWindow).GetField("videoClips", fields).GetValue(window);
@@ -5101,7 +5085,7 @@ internal static class WindowsFFmpegSmoke
 
         var current = (VideoClip)typeof(MainWindow).GetField("currentClip", fields).GetValue(window);
         var priorEnd = current.End;
-        var seek = player.Seek(TimeSpan.FromSeconds(1.25));
+        var seek = player.SeekReadyAsync(TimeSpan.FromSeconds(1.25), () => player.IsOpen);
         WaitForDispatcher(() => seek.GetAwaiter().IsCompleted && Math.Abs(player.Position.TotalSeconds - 1.25) < 0.12);
         ClickHistoryButton(window, "buttonClipEnd");
         var trimmedEnd = current.End;
@@ -5176,7 +5160,7 @@ internal static class WindowsFFmpegSmoke
         control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
-    private static void TestEditingSessions(MainWindow window, Unosquare.FFME.MediaElement player, string sample)
+    private static void TestEditingSessions(MainWindow window, IEditorPlayback player, string sample)
     {
         var fields = BindingFlags.Instance | BindingFlags.NonPublic;
         var queueField = typeof(MainWindow).GetField("videoClips", fields);
