@@ -39,7 +39,14 @@ namespace JVTWpf
         internal MainWindow(string layoutSettingsPath, WorkspaceMode initialMode)
         {
             InitializeComponent();
-            sourcePlayback = new FfmeEditorPlayback(ffmePlayer);
+            sourcePlayback = EditorPlayback.Create(false);
+            sourceVideoSurface.Child = sourcePlayback.View;
+            RegisterName("ffmePlayer", sourcePlayback.View);
+            sourcePlayback.BindNativeInput(MainWindow_PreviewKeyDown, MainWindow_Drop, () =>
+            {
+                detachedSourcePlaceholder.Visibility = Visibility.Collapsed;
+                RefreshDetachMenu();
+            });
             InitializeVisualTimeline();
             InitializeSourceScrubbing();
             InitializePrecision();
@@ -134,7 +141,7 @@ namespace JVTWpf
             sourcePlayback.Opening += FfmePlayer_MediaOpening;
             sourcePlayback.Ready += FfmePlayer_MediaReady;
             sourcePlayback.PositionChanged += FfmePlayer_PositionChanged;
-            ffmePlayer.MediaFailed += (source, failure) => Dispatcher.BeginInvoke(new Action(() =>
+            sourcePlayback.Failed += (source, failure) => Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (closing) return;
                 recordingStatus.Text = UiText.Get("Preview could not open this recording. The older playback runtime may not support its codec.");
@@ -997,14 +1004,15 @@ namespace JVTWpf
         private BitmapSource CapturePlayerThumbnail()
         {
             if (activeProxy != null || proxySwitching != null) return null;
-            Size playerSize = ffmePlayer.RenderSize;
+            if (!sourcePlayback.CanMirrorVisual) return sourcePlayback.Snapshot(320);
+            Size playerSize = sourcePlayback.View.RenderSize;
             if (playerSize.Width < 1 || playerSize.Height < 1) return null;
             double scale = Math.Min(1, 200 / playerSize.Width);
             var bmp = new RenderTargetBitmap(Math.Max(1, (int)(playerSize.Width * scale)),
                 Math.Max(1, (int)(playerSize.Height * scale)), 96, 96, PixelFormats.Pbgra32);
             var thumbnailVisual = new DrawingVisual();
             using (var drawing = thumbnailVisual.RenderOpen())
-                drawing.DrawRectangle(new VisualBrush(ffmePlayer), null,
+                drawing.DrawRectangle(new VisualBrush(sourcePlayback.View), null,
                     new Rect(0, 0, bmp.PixelWidth, bmp.PixelHeight));
             bmp.Render(thumbnailVisual);
             bmp.Freeze();
@@ -1071,7 +1079,7 @@ namespace JVTWpf
             // Add a thumbnail from start of the file if we don't have a thumbnail yet
             // FIXME: Find a way to check if the player is showing any video frames yet, this method is unreliable. (results in gray/empty previews sometimes)
             //  within 10-100 ms
-            if(currentPosition >= 10 && currentPosition < 100 && ffmePlayer.RenderSize.Width > 0 && ffmePlayer.RenderSize.Height > 0)
+            if(currentPosition >= 10 && currentPosition < 100 && sourcePlayback.View.RenderSize.Width > 0 && sourcePlayback.View.RenderSize.Height > 0)
             {
                 if(currentStartThumbnail == null && currentClip != null)
                 {
@@ -1253,9 +1261,7 @@ namespace JVTWpf
 
             // FFME's LoadedBehavior=Play starts playback after opening. Queuing another
             // Play while the source change is opening races its native command worker.
-            ffmePlayer.LoadedBehavior = pauseOnLoad
-                ? Unosquare.FFME.Common.MediaPlaybackState.Pause : Unosquare.FFME.Common.MediaPlaybackState.Play;
-            sourcePlayback.OpenSource(videoPath);
+            sourcePlayback.OpenSource(videoPath, pauseOnLoad);
         }
     }
 }

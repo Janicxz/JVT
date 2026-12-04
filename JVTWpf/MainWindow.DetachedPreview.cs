@@ -21,6 +21,14 @@ namespace JVTWpf
 
         private void ToggleDetachedPreview()
         {
+            if (!sourcePlayback.CanMirrorVisual)
+            {
+                if (sourcePlayback.IsNativeDetached) sourcePlayback.DockNative();
+                else if (CanScrubSource() && sourcePlayback.HasVideo) sourcePlayback.UndockNative();
+                detachedSourcePlaceholder.Visibility = sourcePlayback.IsNativeDetached ? Visibility.Visible : Visibility.Collapsed;
+                RefreshDetachMenu();
+                return;
+            }
             if (detachedPreview != null)
             {
                 DockSourcePreview();
@@ -28,7 +36,7 @@ namespace JVTWpf
             }
             if (!CanScrubSource() || !sourcePlayback.HasVideo) return;
             string placement = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(workspaceSettingsPath)), "preview-window.txt");
-            var window = new DetachedPreviewWindow(ffmePlayer, placement) { Owner = this };
+            var window = new DetachedPreviewWindow(sourcePlayback.View, placement) { Owner = this };
             detachedPreview = window;
             window.DockBack.Click += (sender, args) => DockSourcePreview();
             window.PlayPause.Click += (sender, args) => togglePlayerPause(false);
@@ -111,12 +119,18 @@ namespace JVTWpf
         private void DockSourcePreview()
         {
             detachedPreview?.Close();
+            if (sourcePlayback.IsNativeDetached)
+            {
+                sourcePlayback.DockNative();
+                detachedSourcePlaceholder.Visibility = Visibility.Collapsed;
+                RefreshDetachMenu();
+            }
         }
 
         private void RefreshDetachMenu()
         {
-            detachSourceMenu.Header = UiText.Get(detachedPreview == null ? "Undock source preview…" : "Dock source preview");
-            detachSourceMenu.IsEnabled = detachedPreview != null || (CanScrubSource() && sourcePlayback.HasVideo);
+            detachSourceMenu.Header = UiText.Get(detachedPreview == null && !sourcePlayback.IsNativeDetached ? "Undock source preview…" : "Dock source preview");
+            detachSourceMenu.IsEnabled = detachedPreview != null || sourcePlayback.IsNativeDetached || (CanScrubSource() && sourcePlayback.HasVideo);
         }
 
         private void RefreshDetachedPreview()
@@ -127,8 +141,8 @@ namespace JVTWpf
             window.PlayPause.IsEnabled = window.Playhead.IsEnabled = window.MarkIn.IsEnabled = window.MarkOut.IsEnabled = available;
             window.PlayPause.Content = UiText.Get(sourcePlayback.IsPlaying ? "⏸ Pause" : "▶️ Resume");
             window.Title = UiText.Get("Detached source preview") + (currentClip?.filePath == null ? "" : " · " + Path.GetFileName(currentClip.filePath));
-            window.UpdateViewport(ffmePlayer.ActualWidth, ffmePlayer.ActualHeight,
-                ffmePlayer.NaturalVideoWidth, ffmePlayer.NaturalVideoHeight);
+            window.UpdateViewport(sourcePlayback.View.ActualWidth, sourcePlayback.View.ActualHeight,
+                sourcePlayback.VideoWidth, sourcePlayback.VideoHeight);
             SyncDetachedPlayhead(sourceScrub?.Target ?? (sourcePlayback.IsPaused ? sourcePlayback.ActualPosition : sourcePlayback.Position));
         }
 

@@ -9,6 +9,7 @@
     <PlatformTarget Condition="'$(EvaluateX64)' == 'true'">x64</PlatformTarget>
     <RuntimeIdentifier Condition="'$(EvaluateX64)' == 'true'">win-x64</RuntimeIdentifier>
     <DefineConstants Condition="'$(EvaluateX64)' == 'true'">$(DefineConstants);JVT_X64_EVALUATION</DefineConstants>
+    <DefineConstants Condition="'$(EvaluateX64)' == 'true' and '$(EvaluateFlyleaf)' == 'true'">$(DefineConstants);JVT_FLYLEAF_EVALUATION</DefineConstants>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
@@ -29,8 +30,10 @@
     <ApplicationDefinition Include="$(JvtSource)/App.xaml" Link="App.xaml" />
     <Page Include="$(JvtSource)/*.xaml" Exclude="$(JvtSource)/App.xaml" Link="%(Filename)%(Extension)" />
     <Page Include="$(JvtSource)/Styles/*.xaml" Link="Styles/%(Filename)%(Extension)" />
-    <PackageReference Include="FFME.Windows" Version="4.1.310" />
-    <PackageReference Include="FFmpeg.AutoGen" Version="4.1.0.5" />
+    <PackageReference Condition="'$(EvaluateFlyleaf)' != 'true'" Include="FFME.Windows" Version="4.1.310" />
+    <PackageReference Condition="'$(EvaluateFlyleaf)' != 'true'" Include="FFmpeg.AutoGen" Version="4.1.0.5" />
+    <PackageReference Condition="'$(EvaluateX64)' == 'true' and '$(EvaluateFlyleaf)' == 'true'" Include="FlyleafLib" Version="3.11.3" />
+    <Compile Condition="'$(EvaluateX64)' == 'true' and '$(EvaluateFlyleaf)' == 'true'" Include="Flyleaf*.cs" />
     <PackageReference Include="gong-wpf-dragdrop" Version="2.0.6" />
     <PackageReference Condition="'$(TargetFramework)' == 'net472'" Include="Microsoft.NETFramework.ReferenceAssemblies"
                       Version="1.0.3" PrivateAssets="all" />
@@ -40,4 +43,7 @@
     <Reference Include="System.Drawing" />
     <Reference Include="System.IO.Compression" />
   </ItemGroup>
+  <Target Name="ValidateFlyleafEvaluation" BeforeTargets="PrepareForBuild" Condition="'$(EvaluateFlyleaf)' == 'true' and '$(EvaluateX64)' != 'true'">
+    <Error Text="Flyleaf is limited to the isolated .NET 10 x64 evaluation host." />
+  </Target>
 </Project>

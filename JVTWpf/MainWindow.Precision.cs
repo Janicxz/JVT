@@ -20,7 +20,7 @@ namespace JVTWpf
 
         private void InitializePrecision()
         {
-            loopRange.Checked += (s, e) => { loopWasPlaying = ffmePlayer.IsPlaying; loopTimer.Start(); };
+            loopRange.Checked += (s, e) => { loopWasPlaying = sourcePlayback.IsPlaying; loopTimer.Start(); };
             loopRange.Unchecked += (s, e) => { loopWasPlaying = false; loopTimer.Stop(); };
             loopTimer.Tick += async (s, e) => await ReadLoopAsync();
             previousKey.Click += (s, e) => NavigateKey(false);
@@ -39,21 +39,22 @@ namespace JVTWpf
         private async Task ReadLoopAsync()
         {
             if (!mediaReadyToPlay || currentClip == null || closing || movingLoop ||
-                Mouse.LeftButton == MouseButtonState.Pressed || !ffmePlayer.IsOpen || stepping) return;
+                Mouse.LeftButton == MouseButtonState.Pressed || !sourcePlayback.IsOpen || stepping) return;
             var clip = currentClip;
-            var position = ffmePlayer.ActualPosition ?? ffmePlayer.Position;
-            var ended = loopWasPlaying && ffmePlayer.HasMediaEnded;
-            loopWasPlaying = ffmePlayer.IsPlaying;
-            long duration = ffmePlayer.MediaInfo?.Duration.Ticks ?? 0;
+            var position = sourcePlayback.ActualPosition;
+            var ended = loopWasPlaying && sourcePlayback.HasEnded;
+            loopWasPlaying = sourcePlayback.IsPlaying;
+            long duration = sourcePlayback.Duration.Ticks;
             if (!ShouldLoop(loopRange.IsChecked == true, loopWasPlaying || ended, position.Ticks,
                 clip.Start.Ticks, Math.Min(clip.End.Ticks, duration))) return;
             movingLoop = true;
             try
             {
-                bool sought = await ffmePlayer.Seek(clip.Start);
+                Func<bool> current = () => !closing && ReferenceEquals(clip, currentClip);
+                bool sought = await sourcePlayback.SeekAsync(clip.Start, current).ConfigureAwait(false);
                 var play = await Dispatcher.InvokeAsync(() => !closing && sought && ended && loopRange.IsChecked == true &&
-                    ReferenceEquals(clip, currentClip) && !ffmePlayer.IsPlaying
-                    ? ffmePlayer.Play() : Task.FromResult(true).ConfigureAwait(false)).Task.ConfigureAwait(false);
+                    ReferenceEquals(clip, currentClip) && !sourcePlayback.IsPlaying
+                    ? sourcePlayback.PlayAsync(current) : Task.FromResult(true)).Task.ConfigureAwait(false);
                 await play;
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is OperationCanceledException)
@@ -91,7 +92,7 @@ namespace JVTWpf
         {
             ResetPrecision();
             var path = currentClip?.filePath;
-            long sourceDuration = ffmePlayer.MediaInfo?.Duration.Ticks ?? 0;
+            long sourceDuration = sourcePlayback.Duration.Ticks;
             if (closing || string.IsNullOrEmpty(path) || !mediaReadyToPlay || sourceDuration <= 0) return;
             var request = new CancellationTokenSource();
             keyRequest = request;
@@ -108,7 +109,7 @@ namespace JVTWpf
                 {
                     // FFME can clear MediaInfo before the WPF window's Closing event runs.
                     // Publish only while the same source remains open; use its captured duration.
-                    if (closing || !ffmePlayer.IsOpen || ffmePlayer.MediaInfo == null ||
+                    if (closing || !sourcePlayback.IsOpen || sourcePlayback.Duration <= TimeSpan.Zero ||
                         !string.Equals(path, currentClip?.filePath, StringComparison.OrdinalIgnoreCase) ||
                         !ReferenceEquals(keyRequest, request) || token.IsCancellationRequested) return;
                     verifiedKeys = indexed.Where(ticks => ticks < sourceDuration).ToArray();
@@ -143,7 +144,7 @@ namespace JVTWpf
         private void NavigateKey(bool forward)
         {
             if (currentClip == null || verifiedKeys == null) return;
-            var ticks = KeyframeIndex.Adjacent(verifiedKeys, ffmePlayer.Position.Ticks, forward);
+            var ticks = KeyframeIndex.Adjacent(verifiedKeys, sourcePlayback.Position.Ticks, forward);
             if (ticks.HasValue) SeekClamped(TimeSpan.FromTicks(ticks.Value));
         }
 
@@ -153,7 +154,7 @@ namespace JVTWpf
             if (snapKeys.IsChecked == true && verifiedKeys != null)
             {
                 long minimum = start ? 0 : currentClip.Start.Ticks + 1;
-                long maximum = start ? currentClip.End.Ticks - 1 : ffmePlayer.MediaInfo.Duration.Ticks;
+                long maximum = start ? currentClip.End.Ticks - 1 : sourcePlayback.Duration.Ticks;
                 var value = KeyframeIndex.Nearest(verifiedKeys, requested.Ticks, minimum, maximum);
                 if (value.HasValue) resolved = TimeSpan.FromTicks(value.Value);
             }

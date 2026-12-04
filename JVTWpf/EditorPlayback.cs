@@ -3,7 +3,12 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Input;
+#if !JVT_FLYLEAF_EVALUATION
 using Unosquare.FFME;
+#endif
 
 namespace JVTWpf
 {
@@ -13,9 +18,20 @@ namespace JVTWpf
     {
         event EventHandler Opening;
         event EventHandler Ready;
+        event EventHandler Failed;
+        FrameworkElement View { get; }
+        bool CanMirrorVisual { get; }
+        int VideoWidth { get; }
+        int VideoHeight { get; }
+        BitmapSource Snapshot(int width = 0);
+        bool UndockNative();
+        void DockNative();
+        bool IsNativeDetached { get; }
+        void BindNativeInput(KeyEventHandler keys, DragEventHandler dropped, Action docked);
         event Action<TimeSpan> PositionChanged;
         bool IsOpen { get; }
         bool IsPaused { get; }
+        bool IsSeeking { get; }
         bool IsPlaying { get; }
         bool HasVideo { get; }
         bool HasAudio { get; }
@@ -30,9 +46,10 @@ namespace JVTWpf
         double Speed { get; set; }
         double Volume { get; set; }
         void EnableSourceLoop();
-        void OpenSource(string path);
+        void OpenSource(string path, bool paused = false);
         void RequestSeek(TimeSpan target);
         Task<bool> OpenReadyAsync(string path);
+        Task<bool> SeekAsync(TimeSpan target, Func<bool> isCurrent);
         Task<bool> SeekReadyAsync(TimeSpan target, Func<bool> isCurrent);
         Task<bool> PauseAsync(Func<bool> isCurrent = null);
         Task<bool> PlayAsync(Func<bool> isCurrent = null);
@@ -41,6 +58,24 @@ namespace JVTWpf
         Task ReleaseAsync();
     }
 
+    internal static class EditorPlayback
+    {
+        internal static IEditorPlayback Create(bool startPaused)
+        {
+#if JVT_FLYLEAF_EVALUATION
+            return new FlyleafEditorPlayback(startPaused);
+#else
+            return new FfmeEditorPlayback(new MediaElement
+            {
+                LoadedBehavior = startPaused ? Unosquare.FFME.Common.MediaPlaybackState.Pause : Unosquare.FFME.Common.MediaPlaybackState.Play,
+                UnloadedBehavior = Unosquare.FFME.Common.MediaPlaybackState.Manual,
+                Stretch = System.Windows.Media.Stretch.Uniform
+            });
+#endif
+        }
+    }
+
+#if !JVT_FLYLEAF_EVALUATION
     internal sealed class FfmeEditorPlayback : IEditorPlayback
     {
         private readonly MediaElement player;
@@ -55,15 +90,27 @@ namespace JVTWpf
             dispatcher = player.Dispatcher;
             player.MediaOpening += OnOpening;
             player.MediaReady += OnReady;
+            player.MediaFailed += (s, e) => { if (!retiring) Failed(this, EventArgs.Empty); };
             player.PositionChanged += OnPositionChanged;
         }
 
         public event EventHandler Opening = delegate { };
         public event EventHandler Ready = delegate { };
+        public event EventHandler Failed = delegate { };
+        public FrameworkElement View { get { return player; } }
+        public bool CanMirrorVisual { get { return true; } }
+        public int VideoWidth { get { return (int)player.NaturalVideoWidth; } }
+        public int VideoHeight { get { return (int)player.NaturalVideoHeight; } }
+        public BitmapSource Snapshot(int width = 0) { return null; }
+        public bool UndockNative() { return false; }
+        public void DockNative() { }
+        public bool IsNativeDetached { get { return false; } }
+        public void BindNativeInput(KeyEventHandler keys, DragEventHandler dropped, Action docked) { }
         public event Action<TimeSpan> PositionChanged = delegate { };
 
         public bool IsOpen { get { return player.IsOpen; } }
         public bool IsPaused { get { return player.IsPaused; } }
+        public bool IsSeeking { get { return player.IsSeeking; } }
         public bool IsPlaying { get { return player.IsPlaying; } }
         public bool HasVideo { get { return player.HasVideo; } }
         public bool HasAudio { get { return player.HasAudio; } }
@@ -80,11 +127,13 @@ namespace JVTWpf
 
         public void EnableSourceLoop() { player.LoopingBehavior = Unosquare.FFME.Common.MediaPlaybackState.Play; }
 
-        public void OpenSource(string path)
+        public void OpenSource(string path, bool paused = false)
         {
             // In FFME 4.1 the Source setter opens asynchronously. LoadedBehavior=Play
             // owns autoplay; posting Play here races source open on some Windows hosts.
-            if (!retiring) player.Source = new Uri(path, UriKind.Absolute);
+            if (retiring) return;
+            player.LoadedBehavior = paused ? Unosquare.FFME.Common.MediaPlaybackState.Pause : Unosquare.FFME.Common.MediaPlaybackState.Play;
+            player.Source = new Uri(path, UriKind.Absolute);
         }
 
         public void RequestSeek(TimeSpan target)
@@ -143,6 +192,8 @@ namespace JVTWpf
             }
         }
 
+        public Task<bool> SeekAsync(TimeSpan target, Func<bool> isCurrent) { return Command(() => player.Seek(target), isCurrent); }
+
         public async Task<bool> SeekReadyAsync(TimeSpan target, Func<bool> isCurrent)
         {
             if (dispatcher.HasShutdownStarted) return false;
@@ -194,4 +245,5 @@ namespace JVTWpf
             }
         }
     }
+#endif
 }

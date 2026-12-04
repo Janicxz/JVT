@@ -207,18 +207,18 @@ namespace JVTWpf
     {
         private void OpenFrameCapture()
         {
-            if (!mediaReadyToPlay || !ffmePlayer.IsOpen || currentClip == null)
+            if (!mediaReadyToPlay || !sourcePlayback.IsOpen || currentClip == null)
             {
                 recordingStatus.Text = UiText.Get("Open a recording before capturing a frame.");
                 return;
             }
-            if (!ffmePlayer.IsPaused || ffmePlayer.IsSeeking)
+            if (!sourcePlayback.IsPaused || sourcePlayback.IsSeeking)
             {
                 recordingStatus.Text = UiText.Get("Pause the recording and wait for seeking to finish before capturing.");
                 return;
             }
             var source = currentClip.CopyForEditingOrExport();
-            var at = ffmePlayer.ActualPosition ?? ffmePlayer.Position;
+            var at = sourcePlayback.ActualPosition;
             var dialog = new FrameCaptureWindow(source, at, () =>
             {
                 var preset = managerWindow == null ? sessionPreset : managerWindow.SessionPreset();
