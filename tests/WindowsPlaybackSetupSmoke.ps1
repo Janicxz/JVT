@@ -4,6 +4,9 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $root = Join-Path $Portable 'ffmpeg/playback-flyleaf-x64'
 $app = Join-Path $Portable 'JVTWpf.exe'
+$encoder = Join-Path $Portable 'ffmpeg/encoder'
+$playbackNote = (Get-FileHash (Join-Path $root 'SETUP.txt')).Hash
+$encoderNote = (Get-FileHash (Join-Path $encoder 'SETUP.txt')).Hash
 $native = @('avcodec-63.dll','avformat-63.dll','avutil-61.dll','avfilter-12.dll','avdevice-63.dll','swresample-7.dll','swscale-10.dll')
 if (Test-Path (Join-Path $root 'avcodec-63.dll')) { throw 'Fixture must begin without native playback files.' }
 $setupError = Join-Path $env:RUNNER_TEMP 'jvt-one-click-setup.stderr.log'
@@ -59,7 +62,7 @@ try {
         }
         Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $deadline)
-    $expected = $native + @('UPSTREAM-LICENSE.txt','JVT-PLAYBACK-SOURCE.txt')
+    $expected = $native + @('UPSTREAM-LICENSE.txt','JVT-PLAYBACK-SOURCE.txt','SETUP.txt')
     $entries = @(Get-ChildItem -LiteralPath $root -Force)
     if ($entries.Count -ne $expected.Count) { throw "Unexpected playback files after setup: $($entries.Name -join ', ')." }
     foreach ($file in $expected) {
@@ -68,7 +71,28 @@ try {
     if ((Get-FileHash (Join-Path $root 'avcodec-63.dll') -Algorithm SHA256).Hash -ine '853bb9cdc32aac0798e622f764d4cdd974f1b5642fc5c9b6e55ff67c6439fa1a') {
         throw 'Setup installed an unexpected avcodec.dll.'
     }
-    Write-Host 'One-click setup preserved files on declined consent and installed only the pinned DLLs and notices after explicit consent.'
+    if ((Get-FileHash (Join-Path $root 'SETUP.txt')).Hash -ne $playbackNote) { throw 'Playback help file changed during setup.' }
+    Write-Host 'Playback setup installed only the pinned DLLs and notices after explicit consent.'
+
+    Invoke-Control Id 'downloadFfmpegTools'
+    Invoke-Control Name 'Yes'
+    Write-Host 'Confirmed the separate encoder download.'
+    $deadline = (Get-Date).AddMinutes(4)
+    do {
+        if ($process.HasExited) { throw "Setup exited during encoder install ($($process.ExitCode))." }
+        if (Test-Path (Join-Path $encoder 'JVT-ENCODER-SOURCE.txt')) { break }
+        $report = Find-Control Name 'Setup results'
+        if ($null -ne $report) {
+            $detail = $report.Current.HelpText
+            if ($detail -like 'Automatic encoder setup failed*') { throw $detail }
+        }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $deadline)
+    foreach ($file in @('ffmpeg.exe','ffprobe.exe','UPSTREAM-LICENSE.txt','UPSTREAM-README.txt','JVT-ENCODER-SOURCE.txt','SETUP.txt')) {
+        if (!(Test-Path (Join-Path $encoder $file) -PathType Leaf)) { throw "Verified setup did not install $file." }
+    }
+    if ((Get-FileHash (Join-Path $encoder 'SETUP.txt')).Hash -ne $encoderNote) { throw 'Encoder help file changed during setup.' }
+    Write-Host 'Both installers work in the clean portable ZIP and preserve their setup notes.'
 } finally {
     if (!$process.HasExited) { [void]$process.CloseMainWindow() }
     if (!$process.WaitForExit(6000)) { Stop-Process -Id $process.Id -Force }

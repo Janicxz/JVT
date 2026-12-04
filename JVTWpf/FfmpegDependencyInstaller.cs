@@ -26,6 +26,7 @@ namespace JVTWpf
         internal const string LicenseUrl = "https://ffmpeg.org/legal.html";
         internal const string Digest = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd";
         internal const long DownloadBytes = 119467219;
+        internal const string SetupNote = "SETUP.txt";
         private const long ExpandedLimit = 400L * 1024 * 1024;
         private const string Prefix = "ffmpeg-9.1-essentials_build/";
         private static readonly Dictionary<string, string> Selected = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -286,7 +287,7 @@ namespace JVTWpf
         {
             if (!Directory.Exists(destination)) return;
             EnsureOrdinaryDirectory(destination);
-            var allowed = new HashSet<string>(Selected.Values, StringComparer.OrdinalIgnoreCase) { "JVT-ENCODER-SOURCE.txt" };
+            var allowed = new HashSet<string>(Selected.Values, StringComparer.OrdinalIgnoreCase) { "JVT-ENCODER-SOURCE.txt", SetupNote };
             foreach (var name in Directory.EnumerateFileSystemEntries(destination))
             {
                 if (!allowed.Contains(Path.GetFileName(name)) ||
@@ -306,6 +307,10 @@ namespace JVTWpf
             string backup = null;
             if (Directory.Exists(destination))
             {
+                // Both portable dependency folders ship with this help file.
+                // Keep it in the active directory and in the retained backup.
+                var setupNote = Path.Combine(destination, SetupNote);
+                if (File.Exists(setupNote)) File.Copy(setupNote, Path.Combine(payload, SetupNote));
                 backup = destination + ".backup-" + Guid.NewGuid().ToString("N");
                 Directory.Move(destination, backup);
             }

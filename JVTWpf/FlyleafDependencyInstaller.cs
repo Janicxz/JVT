@@ -232,7 +232,7 @@ namespace JVTWpf
         {
             if (!Directory.Exists(destination)) return;
             FfmpegDependencyInstaller.EnsureOrdinaryDirectory(destination);
-            var allowed = new HashSet<string>(Approved.Values, StringComparer.OrdinalIgnoreCase) { SourceRecord };
+            var allowed = new HashSet<string>(Approved.Values, StringComparer.OrdinalIgnoreCase) { SourceRecord, FfmpegDependencyInstaller.SetupNote };
             foreach (var name in Directory.EnumerateFileSystemEntries(destination))
                 if (!allowed.Contains(Path.GetFileName(name)) ||
                     (File.GetAttributes(name) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
