@@ -44,6 +44,8 @@ and export them. It's that simple.**
 
 <img width="1186" height="733" alt="kuva" src="https://github.com/user-attachments/assets/785eccae-fb3a-4bdb-8662-4fffd40b59ec" />
 
+![JVT demo: open a recording, mark a clip, and export it](docs/demo.gif)
+
 
 ## Features
 
