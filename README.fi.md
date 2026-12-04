@@ -48,6 +48,8 @@ JVT tallentaa keskeneräiset muokkaukset oletuksena paikallisesti. Käynnistykse
 
 ## Valmiiden vientitiedostojen jakaminen
 
+Pikaviennin jälkeen voit kopioida tai vetää uusimmat tiedostot toiseen sovellukseen suoraan vientiriviltä. Jos otat käyttöön asetuksen **Kopioi viety video leikepöydälle**, onnistunut pikavienti kopioi kaikki valmistuneet tiedostot automaattisesti. Asetus on oletuksena pois päältä eikä koske tausta- tai erävientejä tai keskeytyneitä vientejä.
+
 Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shift-näppäimellä. **Kopioi videotiedosto** tai **Ctrl+C** tulosluettelossa kopioi leikepöydälle Windowsin tiedostoluettelon lataamatta videoita muistiin. Voit myös vetää valitut tiedostot toiseen sovellukseen. Liittäminen ja pudottaminen toimivat vain sovelluksissa, jotka tukevat Windowsin tiedostomuotoista leikepöytää tai pudotusta. **Kopioi tiedostopolku** kopioi polun tekstinä, ja **Avaa kohdekansio** avaa tiedostot Resurssienhallinnassa.
 
 ## Työtila

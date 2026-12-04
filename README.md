@@ -172,6 +172,13 @@ Creating your first clip takes only a few steps:
 To create multiple clips, press **X** after marking each range
 to add it to the clip queue.
 
+After a successful quick export, use the latest-export row to copy the files,
+open the first output folder, or drag the files into an app that accepts them.
+Turn on **Copy exported video to clipboard** near the presets to copy the
+published files automatically, including all outputs when the quick export
+creates more than one file. It is off by default and does not apply to
+background, batch, or unsuccessful exports.
+
 Choose an export preset, arrange your clips and export them
 individually or as a combined video.
 

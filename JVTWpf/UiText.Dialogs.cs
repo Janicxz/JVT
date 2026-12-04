@@ -40,6 +40,16 @@ namespace JVTWpf
             target["_Help"] = "_Ohje";
             target["Checking…"] = "Tarkistetaan…";
             target["FFmpeg setup and repair…"] = "FFmpegin asennus ja korjaus…";
+            target["Copy exported video to clipboard"] = "Kopioi viety video leikepöydälle";
+            target["Only after a successful quick export. Copies all completed files, not paths."] = "Vain onnistuneen pikaviennin jälkeen. Kopioi kaikki valmistuneet tiedostot, ei tiedostopolkuja.";
+            target["Latest quick export"] = "Uusin pikavienti";
+            target["{0} · {1:N2} MiB"] = "{0} · {1:N2} MiB";
+            target["{0} files · {1:N2} MiB"] = "{0} tiedostoa · {1:N2} MiB";
+            target["Drag the latest exported files to an app that accepts files."] = "Vedä uusimman viennin tiedostot sovellukseen, joka ottaa vastaan tiedostoja.";
+            target["Copy video files"] = "Kopioi videotiedostot";
+            target["Open first file’s folder"] = "Avaa ensimmäisen tiedoston kansio";
+            target["Output folder is unavailable."] = "Vientikansio ei ole käytettävissä.";
+            target["Could not save the clipboard preference."] = "Leikepöytäasetusta ei voitu tallentaa.";
             target["FFmpeg setup assistant"] = "FFmpegin asennusavustaja";
             target["Check the tools JVT uses for preview, export, and media details."] = "Tarkista JVT:n esikatselussa, viennissä ja mediatiedoissa tarvittavat työkalut.";
             target["Playback runtime"] = "Esikatselun ajonaikaiset kirjastot";

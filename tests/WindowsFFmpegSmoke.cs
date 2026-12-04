@@ -97,6 +97,7 @@ internal static class WindowsFFmpegSmoke
             TestVerifiedRetries(typeof(VideoClip).Assembly);
             TestCopyPath(typeof(VideoClip).Assembly, results);
             TestShareExportFiles(typeof(VideoClip).Assembly, results);
+            TestQuickClipboardPreference();
 
             foreach (var name in new[] { "segment-1.mp4", "segment-2.mp4", "segment-1.mp4_merged.mp4" })
             {
@@ -200,6 +201,43 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Copy output path copied the selected file to the Windows clipboard.");
     }
 
+
+    private static void TestQuickClipboardPreference()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "JVT quick share " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string pref = Path.Combine(root, "copy-quick-exports.txt");
+            if (QuickExportClipboardPreference.Load(pref)) throw new Exception("New installations must not replace the clipboard.");
+            QuickExportClipboardPreference.Save(pref, true);
+            if (!QuickExportClipboardPreference.Load(pref)) throw new Exception("Clipboard opt-in did not persist.");
+            QuickExportClipboardPreference.Save(pref, false);
+            if (QuickExportClipboardPreference.Load(pref)) throw new Exception("Clipboard opt-out did not persist.");
+
+            string one = Path.Combine(root, "First ä.mp4"), two = Path.Combine(root, "Second file.mp4");
+            File.WriteAllBytes(one, new byte[10]);
+            File.WriteAllBytes(two, new byte[20]);
+            var files = new[] { new ExportResult(one, 10, 1), new ExportResult(two, 20, 1) };
+            var row = new QuickExportShareRow();
+            Clipboard.SetText("Keep this clipboard value");
+            row.ShowOutputs(files, false);
+            if (Clipboard.GetText() != "Keep this clipboard value") throw new Exception("Disabled automatic copy changed the clipboard.");
+            row.ShowOutputs(files, true);
+            AssertFileClipboard(new[] { one, two });
+            row.Copy(_ => throw new System.Runtime.InteropServices.ExternalException("busy"));
+            AssertFileClipboard(new[] { one, two });
+            File.AppendAllText(two, "changed");
+            bool copiedChanged = false;
+            row.Copy(_ => copiedChanged = true);
+            if (copiedChanged) throw new Exception("A changed result was published to the clipboard.");
+            File.Delete(two);
+            row.Copy(_ => copiedChanged = true);
+            if (copiedChanged) throw new Exception("A missing result was published to the clipboard.");
+            Console.WriteLine("Quick sharing: default-off persistence, opt-out, actual Windows FileDrop with multiple paths, busy clipboard, and stale/missing results passed.");
+        }
+        finally { Directory.Delete(root, true); }
+    }
 
     private static void TestShareExportFiles(Assembly assembly, IList results)
     {
@@ -4801,7 +4839,17 @@ internal static class WindowsFFmpegSmoke
         var cmd = (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command;
         string[] names = { "Ranked_Final (2).mp4", "Ranked_Final (3).mp4", "Ranked_Final_merged (2).mp4" };
         var state = (TextBlock)manager.FindName("presetStatus");
-        RunQuickCommand(manager, cmd, () => state.Text.Contains("3 output(s) saved"));
+        var sharePreference = (CheckBox)manager.FindName("copyQuickExports");
+        if (sharePreference.IsChecked == true) throw new Exception("Quick sharing must be opt-in.");
+        sharePreference.IsChecked = true;
+        try
+        {
+            RunQuickCommand(manager, cmd, () => state.Text.Contains("3 output(s) saved") &&
+                manager.LatestQuickExport.Outputs.Count == 3);
+            AssertFileClipboard(names.Select(name => Path.Combine(folder, name)).ToArray());
+            CapturePresetWindow(manager, "jvt-issue-129.png");
+        }
+        finally { sharePreference.IsChecked = false; }
         foreach (var name in names)
             RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
                 "-i \"" + Path.Combine(folder, name) + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
@@ -4817,23 +4865,8 @@ internal static class WindowsFFmpegSmoke
 
     private static void RunQuickCommand(ClipsManager manager, RoutedUICommand command, Func<bool> finished)
     {
-        bool sawResults = false;
-        var frame = new DispatcherFrame();
-        var due = DateTime.UtcNow.AddSeconds(35);
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        timer.Tick += (s, e) =>
-        {
-            var results = System.Linq.Enumerable.FirstOrDefault(
-                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export results");
-            if (results != null) { sawResults = true; results.Close(); }
-            if ((finished() && (sawResults || ((TextBlock)manager.FindName("presetStatus")).Text.Contains("already exists"))) ||
-                DateTime.UtcNow >= due) frame.Continue = false;
-        };
-        timer.Start();
         command.Execute(null, manager);
-        Dispatcher.PushFrame(frame);
-        timer.Stop();
-        if (!finished()) throw new Exception("Quick export did not finish: " + ((TextBlock)manager.FindName("presetStatus")).Text);
+        WaitForDispatcher(finished, "quick export completion");
     }
 
     private static void CapturePresetWindow(Window window, string name)
@@ -5115,24 +5148,14 @@ internal static class WindowsFFmpegSmoke
 
         var queue = (IList)typeof(MainWindow).GetField("videoClips", fields).GetValue(window);
         int size = queue.Count;
-        string output = null;
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        timer.Tick += (s, e) =>
+        ClipsManager shareManager = null;
+        ((Button)window.FindName("exportHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitForDispatcher(() =>
         {
-            var results = System.Linq.Enumerable.FirstOrDefault(
-                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export results");
-            if (results == null) return;
-            var rows = (ListBox)results.GetType().GetField("Outputs", fields).GetValue(results);
-            if (rows.Items.Count == 1) output = (string)rows.Items[0].GetType().GetProperty("Path").GetValue(rows.Items[0]);
-            results.Close();
-        };
-        timer.Start();
-        try
-        {
-            ((Button)window.FindName("exportHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            WaitForDispatcher(() => output != null, "the isolated-highlight export results window");
-        }
-        finally { timer.Stop(); }
+            shareManager = (ClipsManager)typeof(MainWindow).GetField("highlightManager", fields).GetValue(window);
+            return shareManager?.LatestQuickExport.Outputs.Count == 1;
+        }, "the isolated-highlight latest export row");
+        string output = shareManager.LatestQuickExport.Outputs[0].Path;
         if (!File.Exists(output) || queue.Count != size) throw new Exception("Highlight export should save one file without changing the queue.");
         RunFfmpeg(Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe"),
             "-i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
