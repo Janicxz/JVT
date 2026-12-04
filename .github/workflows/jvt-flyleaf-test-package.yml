@@ -1,0 +1,91 @@
+name: Package the verified JVT Flyleaf x64 test build
+on:
+  push:
+    branches: [test/flyleaf-preview-c672812]
+permissions:
+  contents: read
+jobs:
+  test-zip:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c672812feec2f40b1b7855b0d521f36a3710a426
+          path: verified-source
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish the exact tested x64 source
+        shell: pwsh
+        run: |
+          $expected = 'c672812feec2f40b1b7855b0d521f36a3710a426'
+          if ((git -C verified-source rev-parse HEAD).Trim() -ne $expected) { throw 'Incorrect application source commit.' }
+          $dir = Join-Path $env:RUNNER_TEMP 'Flyleaf x64 published'
+          dotnet publish verified-source/research/playback-platform/JVTWpf.PlatformEvaluation.csproj -c Release -r win-x64 --self-contained true -p:EvaluateX64=true -p:EvaluateFlyleaf=true -o $dir
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in @('JVTWpf.exe','hostfxr.dll','coreclr.dll','FlyleafLib.dll','PresentationCore.dll')) {
+            if (!(Test-Path (Join-Path $dir $file))) { throw "Missing self-contained file: $file" }
+          }
+          if (Test-Path (Join-Path $dir 'ffme.win.dll')) { throw 'Legacy player should not ship in this test build.' }
+          Copy-Item packaging/flyleaf-test/* $dir
+          $expected | Set-Content -Encoding ascii (Join-Path $dir 'JVT-FLYLEAF-TEST.txt')
+          Copy-Item verified-source/licenses (Join-Path $dir 'licenses') -Recurse
+          $publishLicenses = Join-Path $dir 'licenses/published-libraries'
+          New-Item $publishLicenses -ItemType Directory -Force | Out-Null
+          $packages = Join-Path $env:USERPROFILE '.nuget/packages'
+          foreach ($package in @('microsoft.netcore.app.runtime.win-x64','microsoft.windowsdesktop.app.runtime.win-x64','flyleaflib','flyleaf.ffmpeg.bindings','gong-wpf-dragdrop','vortice.direct3d11','vortice.directcomposition','vortice.d3dcompiler','vortice.mathematics','vortice.mediafoundation','vortice.xaudio2')) {
+            if (!(Test-Path (Join-Path $packages $package))) { continue }
+            Get-ChildItem (Join-Path $packages $package) -Recurse -File |
+              Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|THIRD-PARTY-NOTICES)(\..*)?$' } |
+              ForEach-Object { Copy-Item $_.FullName (Join-Path $publishLicenses "$package-$($_.Name)") }
+          }
+          $flyleafLicense = Join-Path $publishLicenses 'FlyleafLib-LGPL-3.0.txt'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/SuRGeoNix/Flyleaf/6f68a695bac7c5b6cf56af34189bdcbb4193193d/LICENSE.txt' -OutFile $flyleafLicense
+          Set-Content -Encoding ascii (Join-Path $dir 'SHA256-JVTWpf.txt') ((Get-FileHash (Join-Path $dir 'JVTWpf.exe')).Hash.ToLowerInvariant() + '  JVTWpf.exe')
+          "JVT_FLYLEAF_PACKAGE=$dir" >> $env:GITHUB_ENV
+      - name: Check packaged host and first-run native setup
+        shell: pwsh
+        run: |
+          $source = $env:JVT_FLYLEAF_PACKAGE
+          $test = Join-Path $env:RUNNER_TEMP 'Moved Flyleaf evaluation'
+          Copy-Item $source $test -Recurse
+          $exe = Join-Path $test 'JVTWpf.exe'
+          function Check-Host([string]$arg, [int]$expected) {
+            $p = Start-Process $exe -ArgumentList $arg -PassThru -WorkingDirectory $env:RUNNER_TEMP
+            try {
+              if (!$p.WaitForExit(30000)) { throw "$arg did not exit." }
+              if ($p.ExitCode -ne $expected) { throw "$arg exited $($p.ExitCode), expected $expected." }
+            } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id -Force } }
+          }
+          $env:JVT_FLYLEAF_SOFTWARE_TEST = '1'
+          Check-Host '--check-evaluation-host' 0
+          Check-Host '--check-ffmpeg' 2
+          $env:JVT_FLYLEAF_NO_PAUSE = '1'
+          & (Join-Path $test 'Setup-Flyleaf.cmd')
+          if ($LASTEXITCODE) { throw 'The packaged setup script failed.' }
+          if ((Get-ChildItem (Join-Path $test 'ffmpeg/playback-flyleaf-x64') -File).Count -ne 7) { throw 'Setup did not install exactly seven libraries.' }
+          $archive = Join-Path $env:RUNNER_TEMP 'test-encoder.7z'
+          & curl.exe -fsSL --retry 2 --max-time 45 -o $archive 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z'
+          if ($LASTEXITCODE) { throw 'Standalone encoder download failed.' }
+          $unpack = Join-Path $env:RUNNER_TEMP 'test-encoder'
+          & 7z x $archive "-o$unpack" -y | Out-Null
+          if ($LASTEXITCODE) { throw 'Standalone encoder extraction failed.' }
+          $encoder = New-Item -ItemType Directory -Force (Join-Path $test 'ffmpeg/encoder')
+          foreach ($file in @('ffmpeg.exe','ffprobe.exe')) {
+            Copy-Item (Get-ChildItem $unpack -Filter $file -Recurse |
+              Select-Object -First 1 -ExpandProperty FullName) $encoder.FullName
+          }
+          Check-Host '--check-ffmpeg' 0
+          if (Test-Path (Join-Path $source 'ffmpeg')) { throw 'Native libraries leaked into the downloadable package.' }
+          Write-Host 'Moved self-contained editor, packaged setup, FFmpeg 9 playback and standalone encoder preflight passed.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JVT-Flyleaf-x64-Setup-Test-c672812
+          path: ${{ env.JVT_FLYLEAF_PACKAGE }}
+          if-no-files-found: error
+          retention-days: 30
