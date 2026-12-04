@@ -79,7 +79,7 @@ jobs:
           }
           if (Test-Path 'package/ffme.win.dll') { throw 'The retired preview engine is present.' }
           Copy-Item README.md,README.fi.md,DEVELOPMENT.md package
-          Copy-Item -Recurse packaging/* package
+          Get-ChildItem packaging | Where-Object Name -ne 'installer' | Copy-Item -Recurse -Destination package
           Copy-Item -Recurse licenses package/licenses
           $dest = New-Item -ItemType Directory -Force package/licenses/runtime
           $assets = Get-Content JVTWpf/obj/project.assets.json -Raw | ConvertFrom-Json
@@ -168,16 +168,28 @@ jobs:
           if (!(Test-Path (Join-Path $portable 'JVT.portable')) -or !(Test-Path (Join-Path $portable 'THIRD-PARTY-NOTICES.md'))) {
             throw 'Portable package is missing its marker or notices.'
           }
-          New-Item -ItemType Directory -Force (Join-Path $portable 'ffmpeg/playback-flyleaf-x64') | Out-Null
-          ./tests/WindowsPlaybackSetupSmoke.ps1 -Portable $portable
+          $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
+          Copy-Item $sample $spaced
+          # Let the first-run restart write settings in its own clean extraction.
+          # Reuse the two verified dependency payloads, not its settings, for normal startup checks.
+          $setupPortable = Join-Path $env:RUNNER_TEMP 'JVT Setup Restart Smoke'
+          Expand-Archive -Path JVT-Windows-Portable.zip -DestinationPath $setupPortable -Force
+          ./tests/WindowsPlaybackSetupSmoke.ps1 -Portable $setupPortable -Sample $spaced
+          $installedEncoder = Join-Path $setupPortable 'ffmpeg/encoder'
+          $oneClickExport = Join-Path $env:RUNNER_TEMP 'jvt-one-click-test-export.mp4'
+          & (Join-Path $installedEncoder 'ffmpeg.exe') -hide_banner -loglevel error -i $sample -t 1 -c:v libx264 -c:a aac -y $oneClickExport
+          if ($LASTEXITCODE -or !(Test-Path $oneClickExport)) { throw 'The encoder installed by the combined action failed to export.' }
+          $video = & (Join-Path $installedEncoder 'ffprobe.exe') -v error -select_streams v:0 -show_entries stream=codec_name -of 'csv=p=0' $oneClickExport
+          if ($LASTEXITCODE -or $video -ne 'h264') { throw 'The installed probe could not verify the real H.264 export.' }
+          foreach ($folder in @('playback-flyleaf-x64', 'encoder')) {
+            Copy-Item -Path (Join-Path $setupPortable "ffmpeg/$folder/*") -Destination (Join-Path $portable "ffmpeg/$folder") -Force
+          }
           Remove-Item (Join-Path $portable 'ffmpeg/encoder/ffprobe.exe')
           $missingProbe = Invoke-JvtDependencyCheck $portableApp 'reject a missing ffprobe.exe'
           if ($missingProbe -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }
           Copy-Item (Join-Path $encode 'ffprobe.exe') (Join-Path $portable 'ffmpeg/encoder')
           $startup = Invoke-JvtDependencyCheck $portableApp 'start the extracted portable runtime'
           if ($startup -ne 0) { throw "Extracted portable dependency check failed: $startup" }
-          $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
-          Copy-Item $sample $spaced
           Write-Host 'Launching extracted app with normal playback settings on a spaced media path'
           Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
           $launchTimer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -741,6 +753,121 @@ jobs:
           git push origin HEAD:refs/heads/preview/jvt-portable-package
           git rev-parse HEAD
 
+
+  installer:
+    needs: test
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: JVT-Windows-Portable
+          path: validated-portable
+      - name: Verify the portable input and provision pinned NSIS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content 'packaging/installer/VERSION' -Raw).Trim()
+          if ($version -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -or
+              [Version]$version -lt [Version]'2.2.0' -or
+              @($version.Split('.') | Where-Object { [int]$_ -gt 65535 }).Count) {
+            throw 'Invalid installer version; expected at least 2.2.0 and three numeric PE version components.'
+          }
+          $zip = 'validated-portable/JVT-Windows-Portable.zip'
+          $checksum = (Get-Content 'validated-portable/SHA256SUMS.txt' -Raw).Trim()
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($checksum -cne "$actual  JVT-Windows-Portable.zip") { throw 'Portable artifact checksum mismatch.' }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'installer-payload'
+          $marker = (Get-Content 'installer-payload/JVT-BUILD.txt' -Raw).Trim()
+          if ($marker -cne $env:GITHUB_SHA) { throw 'Installer portable input is from a different commit.' }
+
+          # Official release SHA256: https://sourceforge.net/projects/nsis/files/NSIS%203/3.13/nsis-3.13.zip/download
+          $nsisVersion = '3.13'
+          $nsisHash = 'ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8'
+          $archive = Join-Path $env:RUNNER_TEMP "nsis-$nsisVersion.zip"
+          # The GitHub CI-friendly mirror is accepted only if it matches the project's exact official digest.
+          $sources = @(
+            "https://github.com/egoist/mygo/releases/download/nsis-$nsisVersion/nsis-$nsisVersion.zip",
+            "https://downloads.sourceforge.net/project/nsis/NSIS%203/$nsisVersion/nsis-$nsisVersion.zip"
+          )
+          $verified = $false
+          foreach ($url in $sources) {
+            Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+            & curl.exe --fail --location --silent --show-error --retry 1 --max-time 40 --output $archive $url
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $archive) -and
+                (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ieq $nsisHash) {
+              $verified = $true
+              break
+            }
+            Write-Warning "NSIS source returned no verified copy: $url"
+          }
+          if (!$verified) { throw 'Could not obtain the pinned NSIS archive with the official SHA-256.' }
+          $nsisDir = Join-Path $env:RUNNER_TEMP "jvt-nsis-$nsisVersion"
+          Expand-Archive -LiteralPath $archive -DestinationPath $nsisDir
+          # NSIS ships both the root executable and an internal Bin/makensis.exe.
+          $compiler = Join-Path $nsisDir "nsis-$nsisVersion\makensis.exe"
+          if (!(Test-Path -LiteralPath $compiler -PathType Leaf)) { throw 'The verified NSIS ZIP is missing its expected root makensis.exe.' }
+          $reported = (& $compiler '/VERSION' | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $reported -notmatch ('^v?' + [regex]::Escape($nsisVersion) + '$')) {
+            throw "Unexpected makensis version: $reported"
+          }
+          "JVT_NSIS_MAKENSIS=$compiler" | Add-Content -LiteralPath $env:GITHUB_ENV
+          "JVT_NSIS_VERSION=$nsisVersion" | Add-Content -LiteralPath $env:GITHUB_ENV
+          "JVT_INSTALLER_VERSION=$version" | Add-Content -LiteralPath $env:GITHUB_ENV
+      - name: Build the release installer and an older-version upgrade fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = (New-Item -ItemType Directory 'installer-release').FullName
+          $working = (Resolve-Path 'installer-payload').Path
+          $setup = Join-Path $package 'JVT-Windows-Setup.exe'
+          & 'packaging/installer/Build-Installer.ps1' -PublishDir $working -OutputFile $setup -Version $env:JVT_INSTALLER_VERSION -MakeNsisPath $env:JVT_NSIS_MAKENSIS
+          if (!(Test-Path -LiteralPath $setup -PathType Leaf)) { throw 'Release installer was not built.' }
+
+          # This private fixture reuses the tested payload but makes the prior build marker differ.
+          # It never goes to the artifact: only the new installer is shippable.
+          $fixture = Join-Path $env:RUNNER_TEMP 'jvt-older-version-installer.exe'
+          $marker = Join-Path $working 'JVT-BUILD.txt'
+          $original = [IO.File]::ReadAllBytes($marker)
+          try {
+            ('0' * 40) | Set-Content -LiteralPath $marker -Encoding ascii
+            & 'packaging/installer/Build-Installer.ps1' -PublishDir $working -OutputFile $fixture -Version '2.1.0' -MakeNsisPath $env:JVT_NSIS_MAKENSIS
+          } finally {
+            [IO.File]::WriteAllBytes($marker, $original)
+          }
+          if (!(Test-Path -LiteralPath $fixture -PathType Leaf)) { throw 'Upgrade fixture was not built.' }
+      - name: Smoke-test fresh install, running-app guard, upgrade and targeted uninstall
+        shell: powershell
+        timeout-minutes: 5
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP 'jvt-older-version-installer.exe'
+          .\tests\WindowsInstallerSmoke.ps1 -Installer 'installer-release/JVT-Windows-Setup.exe' -PreviousInstaller $fixture -PortableDirectory 'installer-payload' -Version $env:JVT_INSTALLER_VERSION -Commit $env:GITHUB_SHA
+      - name: Record the exact tested installer hash and version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-Item -LiteralPath 'installer-release/JVT-Windows-Setup.exe'
+          $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  JVT-Windows-Setup.exe" | Set-Content -Encoding ascii 'installer-release/JVT-Installer-SHA256.txt'
+          @{
+            file = $exe.Name
+            version = $env:JVT_INSTALLER_VERSION
+            commit = $env:GITHUB_SHA
+            bytes = $exe.Length
+            sha256 = $hash
+            nsis = $env:JVT_NSIS_VERSION
+          } | ConvertTo-Json -Compress | Set-Content -Encoding ascii 'installer-release/JVT-Installer-BUILD.json'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JVT-Windows-Installer
+          path: |
+            installer-release/JVT-Windows-Setup.exe
+            installer-release/JVT-Installer-SHA256.txt
+            installer-release/JVT-Installer-BUILD.json
+          if-no-files-found: error
 
   publish-unified-workspace-screenshots:
     if: github.event_name == 'push' && github.ref == 'refs/heads/feature/unified-workspace'

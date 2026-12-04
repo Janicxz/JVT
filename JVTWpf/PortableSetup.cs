@@ -11,12 +11,21 @@ namespace JVTWpf
     internal static class AppPaths
     {
         internal static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
-        internal static string Output { get { return Path.Combine(Root, "videos"); } }
+        private static bool IsPortable => File.Exists(Path.Combine(Root, "JVT.portable"));
+        internal static string Output
+        {
+            get
+            {
+                if (IsPortable) return Path.Combine(Root, "videos");
+                string videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+                return string.IsNullOrEmpty(videos) ? Path.Combine(Settings, "videos") : Path.Combine(videos, "JVT");
+            }
+        }
         internal static string Settings
         {
             get
             {
-                return File.Exists(Path.Combine(Root, "JVT.portable")) ? Path.Combine(Root, "settings")
+                return IsPortable ? Path.Combine(Root, "settings")
                     : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JVT");
             }
         }

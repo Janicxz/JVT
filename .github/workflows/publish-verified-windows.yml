@@ -1,0 +1,114 @@
+name: Publish verified Windows packages
+on:
+  workflow_call:
+    inputs:
+      version: { required: true, type: string }
+      target: { required: true, type: string }
+      run_id: { required: true, type: string }
+      portable_artifact: { required: true, type: string }
+      portable_digest: { required: true, type: string }
+      installer_artifact: { required: true, type: string }
+      installer_digest: { required: true, type: string }
+      notes: { required: true, type: string }
+
+permissions: {}
+concurrency: jvt-publish-${{ inputs.version }}
+
+jobs:
+  publish:
+    if: github.repository == 'Janicxz/JVT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Janiczx/JVT
+      VERSION: ${{ inputs.version }}
+      TARGET: ${{ inputs.target }}
+      RUN_ID: ${{ inputs.run_id }}
+      PORTABLE: ${{ inputs.portable_artifact }}
+      PORTABLE_DIGEST: ${{ inputs.portable_digest }}
+      INSTALLER: ${{ inputs.installer_artifact }}
+      INSTALLER_DIGEST: ${{ inputs.installer_digest }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - name: Verify the exact successful build and both artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$PORTABLE" =~ ^[0-9]+$ && "$INSTALLER" =~ ^[0-9]+$ ]]
+          [[ "$PORTABLE_DIGEST" =~ ^[0-9a-f]{64}$ && "$INSTALLER_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test "$GITHUB_REF" = "refs/heads/release/publish-v$VERSION"
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$TARGET" '
+            .head_sha == $sha and .head_branch == "master" and .event == "push" and
+            .path == ".github/workflows/windows-build.yml" and .conclusion == "success"'
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" | jq -e '
+            (.jobs | any(.name == "test" and .conclusion == "success")) and
+            (.jobs | any(.name == "installer" and .conclusion == "success"))'
+          fetch_artifact() {
+            local id="$1" name="$2" digest="$3"
+            gh api "repos/$GH_REPO/actions/artifacts/$id" | jq -e --arg sha "$TARGET" --argjson run "$RUN_ID" --arg name "$name" --arg digest "sha256:$digest" '
+              .workflow_run.id == $run and .workflow_run.head_sha == $sha and
+              .name == $name and .digest == $digest and (.expired | not)'
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.artifact.zip"
+            printf '%s  %s\n' "$digest" "$name.artifact.zip" | sha256sum -c
+          }
+          fetch_artifact "$PORTABLE" JVT-Windows-Portable "$PORTABLE_DIGEST"
+          fetch_artifact "$INSTALLER" JVT-Windows-Installer "$INSTALLER_DIGEST"
+          unzip -p JVT-Windows-Portable.artifact.zip JVT-Windows-Portable.zip > JVT-Windows-Portable.zip
+          unzip -p JVT-Windows-Portable.artifact.zip SHA256SUMS.txt | tr -d '\r' > portable.sums
+          unzip -p JVT-Windows-Installer.artifact.zip JVT-Windows-Setup.exe > JVT-Windows-Setup.exe
+          unzip -p JVT-Windows-Installer.artifact.zip JVT-Installer-SHA256.txt | tr -d '\r' > installer.sums
+          unzip -p JVT-Windows-Installer.artifact.zip JVT-Installer-BUILD.json > installer.json
+          python3 - <<'PY'
+          import hashlib, json, os, re, struct, zipfile
+          from pathlib import Path
+          expected = {
+              "portable.sums": "JVT-Windows-Portable.zip",
+              "installer.sums": "JVT-Windows-Setup.exe",
+          }
+          sums = {}
+          for manifest, asset in expected.items():
+              match = re.fullmatch(r"([0-9a-fA-F]{64})[ \t]+\*?([^\r\n]+)\n?", Path(manifest).read_text(encoding="utf-8-sig"))
+              assert match and match[2] == asset, (manifest, match)
+              with open(asset, "rb") as stream:
+                  digest = hashlib.file_digest(stream, "sha256").hexdigest()
+              assert digest == match[1].lower(), asset
+              sums[asset] = digest
+          digest = sums["JVT-Windows-Setup.exe"]
+          exe = Path("JVT-Windows-Setup.exe")
+          build = json.loads(Path("installer.json").read_text(encoding="utf-8-sig"))
+          assert build["commit"] == os.environ["TARGET"]
+          assert build["version"] == os.environ["VERSION"]
+          assert build["file"] == exe.name and build["sha256"].lower() == digest and int(build["bytes"]) == exe.stat().st_size
+          assert str(build["nsis"]).lstrip("v") == "3.13"
+          with exe.open("rb") as stream:
+              assert stream.read(2) == b"MZ"
+              stream.seek(0x3c)
+              stream.seek(struct.unpack("<I", stream.read(4))[0])
+              assert stream.read(4) == b"PE\x00\x00"
+          with zipfile.ZipFile("JVT-Windows-Portable.zip") as archive:
+              names = archive.namelist()
+              assert len(names) <= 500 and len(names) == len(set(names)) and archive.testzip() is None
+              assert {"JVTWpf.exe", "JVT.portable", "THIRD-PARTY-NOTICES.md", "FlyleafLib.dll", "Flyleaf.FFmpeg.ABI.dll",
+                      "licenses/Flyleaf-FFmpeg-ABI-MIT.txt", "hostfxr.dll", "JVT-BUILD.txt"}.issubset(names)
+              assert archive.read("JVT-BUILD.txt").decode("ascii").strip() == os.environ["TARGET"]
+              assert not any(n.lower().endswith("ffme.win.dll") or (n.lower().startswith("ffmpeg/") and n.lower().endswith((".exe", ".dll"))) for n in names)
+          Path("SHA256SUMS.txt").write_text("".join(f"{digest}  {name}\n" for name, digest in sums.items()), encoding="ascii")
+          PY
+      - name: Upload the tested packages and publish the stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
+          printf '%s\n\n[Windows build and installer tests](https://github.com/%s/actions/runs/%s).\n' "$NOTES" "$GH_REPO" "$RUN_ID" > notes.md
+          gh release create "$tag" JVT-Windows-Setup.exe JVT-Windows-Portable.zip SHA256SUMS.txt --draft --target "$TARGET" --title "JVT $VERSION" --notes-file notes.md
+          gh release view "$tag" --json isDraft,assets | jq -e '.isDraft and ([.assets[].name] | sort) == ["JVT-Windows-Portable.zip","JVT-Windows-Setup.exe","SHA256SUMS.txt"]'
+          gh release edit "$tag" --draft=false --latest
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$tag" --arg sha "$TARGET" '.tag_name == $tag and .target_commitish == $sha and (.draft | not)'
+          gh api "repos/$GH_REPO/git/ref/tags/$tag" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
