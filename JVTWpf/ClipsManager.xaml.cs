@@ -66,6 +66,10 @@ namespace JVTWpf
         private bool quickAfterProbe;
         private bool cpuReady = true; // Software is the default until detection reports otherwise.
         private H264EncoderOption[] detected = new H264EncoderOption[0];
+        private readonly QuickExportShareRow quickShare;
+        private bool updatingQuickSharePreference;
+        private string QuickClipboardPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(presetPath)), "copy-quick-exports.txt");
+        internal QuickExportShareRow LatestQuickExport => quickShare;
         internal static readonly RoutedUICommand QuickExportCommand = new RoutedUICommand("Quick export", "QuickExport", typeof(ClipsManager));
 
         public ClipsManager(ObservableCollection<VideoClip> videoClipsList) : this(videoClipsList, ExportPresets.DefaultPath)
@@ -193,6 +197,7 @@ namespace JVTWpf
             qualityMode.Checked += (sender, args) => RefreshEffectiveSettings();
             qualityMode.Unchecked += (sender, args) => RefreshEffectiveSettings();
             qualityValue.TextChanged += (sender, args) => RefreshEffectiveSettings();
+            videoFormatPicker.SelectionChanged += (sender, args) => RefreshEffectiveSettings();
             RefreshEffectiveSettings();
             codecPicker.SelectionChanged += (sender, args) =>
             {
@@ -227,6 +232,12 @@ namespace JVTWpf
             PreviewKeyDown += QueuePreviewKeyDown;
             ShortcutMap.Changed += RefreshShortcutLabels;
             Closed += (sender, args) => ShortcutMap.Changed -= RefreshShortcutLabels;
+            quickShare = new QuickExportShareRow();
+            exportPaneContent.Children.Add(quickShare);
+            copyQuickExports.IsChecked = QuickExportClipboardPreference.Load(QuickClipboardPath);
+            copyQuickExports.Checked += SaveQuickSharePreference;
+            copyQuickExports.Unchecked += SaveQuickSharePreference;
+            Activated += (sender, args) => RefreshQuickSharePreference();
             quickExportButton.Command = QuickExportCommand;
             videoClips.CollectionChanged += QuickScopeCollectionChanged;
             Closed += (s, e) =>
@@ -641,13 +652,26 @@ namespace JVTWpf
         private string encoderProblem;
         private string SelectedCodec() { return codecPicker.SelectedIndex == 2 ? "AV1" : codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264"; }
 
+        private bool ExportWebM => videoFormatPicker.SelectedIndex == 1;
+
         private void RefreshEffectiveSettings()
         {
             if (applyingPreset) return;
             qualityValue.IsEnabled = qualityMode.IsChecked == true;
+            codecPicker.IsEnabled = comboBoxFileSizeMax.IsEnabled = !ExportWebM;
+            mp4SizeOptions.Visibility = mp4CodecOptions.Visibility = mp4FastOptions.Visibility = mp4EncoderOptions.Visibility =
+                ExportWebM ? Visibility.Collapsed : Visibility.Visible;
             try
             {
                 var preset = ReadCurrentPreset();
+                if (ExportWebM)
+                {
+                    h264EncoderPicker.IsEnabled = retryH264OnCpu.IsEnabled = checkBoxFastExport.IsEnabled = false;
+                    qualityScale.Text = "CRF (1–51)";
+                    qualityStatus.Text = "";
+                    effectiveSettings.Text = UiText.Get("WebM · VP9 + Opus · software encoding · no size cap or Fast mode.");
+                    return;
+                }
                 bool h264 = preset.Codec == "H.264";
                 string cpu = H264EncoderProbe.Software(preset.Codec);
                 h264EncoderPicker.IsEnabled = !probing;
@@ -985,16 +1009,47 @@ namespace JVTWpf
             StartExport(true, new[] { clip });
         }
 
-        private async void StartExport(bool quick, IEnumerable<VideoClip> clips = null)
+        internal void ExportEntireSource(VideoClip clip)
+        {
+            StartExport(true, new[] { clip }, allowClipboard: false);
+        }
+
+        private void RefreshQuickSharePreference()
+        {
+            updatingQuickSharePreference = true;
+            copyQuickExports.IsChecked = QuickExportClipboardPreference.Load(QuickClipboardPath);
+            updatingQuickSharePreference = false;
+        }
+
+        private void SaveQuickSharePreference(object sender, RoutedEventArgs args)
+        {
+            if (updatingQuickSharePreference) return;
+            try { QuickExportClipboardPreference.Save(QuickClipboardPath, copyQuickExports.IsChecked == true); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                RefreshQuickSharePreference();
+                presetStatus.Text = UiText.Get("Could not save the clipboard preference.");
+            }
+        }
+
+        private async void StartExport(bool quick, IEnumerable<VideoClip> clips = null, bool allowClipboard = true)
         {
             if (loadingMixer || !CommitClipEdit()) return;
+            // Do not change clipboard behavior for an already queued job if the user later opts in.
+            bool copyOnFinish = quick && allowClipboard && QuickExportClipboardPreference.Load(QuickClipboardPath);
             try
             {
                 var results = await ExportClipsAsync(quick, clips ?? videoClips).ConfigureAwait(false);
                 if (results.Count > 0)
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (dockOwner != null && quick) presetStatus.Text = UiText.Format("{0} output(s) saved.", results.Count);
+                        if (quick)
+                        {
+                            presetStatus.Text = UiText.Format("{0} output(s) saved.", results.Count);
+                            if (!closed)
+                                quickShare.ShowOutputs(results, copyOnFinish && HostVisible &&
+                                    QuickExportClipboardPreference.Load(QuickClipboardPath));
+                        }
                         else if (HostVisible) new ExportResultsWindow(results) { Owner = DialogOwner }.Show();
                     }).Task.ConfigureAwait(false);
             }
@@ -1013,16 +1068,17 @@ namespace JVTWpf
         private async Task<List<ExportResult>> ExportClipsAsync(bool quick, IEnumerable<VideoClip> clips)
         {
             var preset = ReadCurrentPreset();
+            bool webm = ExportWebM;
             var exportClips = new ObservableCollection<VideoClip>(clips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
             if (enabled.Count == 0) throw new InvalidDataException(UiText.Get("Add a clip and select it for export or merge."));
             var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));
             if (missing != null)
                 throw new InvalidDataException(UiText.Format("Source is missing: {0}. Relink it in the main window.", missing.filePath));
-            string notice;
-            string hardwareCodec = ResolveEncoder(preset, out notice);
+            string notice = null;
+            string hardwareCodec = webm ? null : ResolveEncoder(preset, out notice);
             var snapshot = new ExportSnapshot(exportClips, preset, presets.Naming, hardwareCodec,
-                cpuReady && retryH264OnCpu.IsChecked == true, notice);
+                !webm && cpuReady && retryH264OnCpu.IsChecked == true, notice, webm);
             var queue = ExportQueue.Shared;
             var plan = snapshot.Plan(queue.Reservations, false);
             var existing = snapshot.AutomaticNames ? new List<string>() : plan.Paths.Where(File.Exists).ToList();

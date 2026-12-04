@@ -72,7 +72,7 @@ Nobody needs a film degree to share 20 seconds of their friend walking off a cli
 - CPU-based encoding as an alternative.
 - Custom resolution, frame rate, bitrate and quality settings.
 - Background export queue with progress tracking.
-- Import WebM recordings and export MP4. Batch jobs can also produce GIF and animated WebP.
+- Import WebM recordings or export them as MP4 or WebM. Batch jobs can also produce GIF and animated WebP.
 - Automatic output naming and export history.
 
 ### Discord's final boss: file size
@@ -148,8 +148,15 @@ No compilation or development tools are required.
 JVT uses FFmpeg for video playback, processing and encoding.
 
 The required native FFmpeg components are not bundled with the
-Windows packages. JVT includes a setup assistant that can download,
-verify and install the required components.
+Windows packages. In the setup wizard, select **Install FFmpeg** and
+confirm once. JVT downloads and verifies only the components that are missing
+or incompatible. If setup is interrupted, retry to install only what is
+still needed. When first-launch setup installs the playback libraries,
+finish the wizard or skip the optional steps. JVT restarts to load playback
+and reopens the recording you launched it with.
+
+Open **Advanced and offline setup** to repair playback or export separately,
+inspect an extracted folder, or set up FFmpeg without an internet connection.
 
 Open **Help → FFmpeg setup and repair** to manage or repair
 an existing installation.
@@ -171,6 +178,19 @@ Creating your first clip takes only a few steps:
 
 To create multiple clips, press **X** after marking each range
 to add it to the clip queue.
+
+After a successful quick export, use the latest-export row to copy the files,
+open the first output folder, or drag the files into an app that accepts them.
+Turn on **Copy exported video to clipboard** near the presets to copy the
+published files automatically, including all outputs when the quick export
+creates more than one file. It is off by default and does not apply to
+background, batch, or unsuccessful exports.
+
+**Need WebM?** Pick **WebM (.webm)** next to the export preset for individual
+clips, full recordings, or reels. Batch export can produce WebM alongside
+other formats. It uses VP9 and Opus in software and requires FFmpeg with
+`libvpx-vp9`, `libopus`, and the WebM muxer. Fast stream copy and size caps
+are unavailable for WebM; use MP4 for a size-capped Discord export.
 
 If a reel jumps between whisper-quiet and way too loud, mark its clips for
 **Merge** and choose **Normalize reel audio…** next to the export presets.

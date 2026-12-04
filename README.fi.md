@@ -12,7 +12,7 @@ Valitse ensimmäisellä käynnistyksellä **Yksinkertainen** nopeaan leikkaamise
 
 Jos jono on tyhjä, merkitse tallenteesta lyhyempi alue ja valitse **Vie merkitty alue** (tai Ctrl+Enter). JVT vie alueen valitulla esiasetuksella lisäämättä leikettä jonoon. Kun jonossa on leikkeitä, pikavienti käyttää vientiin tai yhdistämiseen valittuja leikkeitä. Merkitsemätöntä tallennetta ei viedä automaattisesti.
 
-Uusi asennus tarkistaa ensin toiston ja viennin työkalut. Voit ohittaa valinnaiset vaiheet tai valita tallennussovellukset ja hyväksyä ehdotetut kansiot. Levyn haku käynnistyy vain, jos valitset levyn ja käynnistät haun itse. Valitse erikseen viimeaikaiset tallenteet, mediakirjaston indeksointi, kansioiden seuranta tai uusimman tallenteen lataus käynnistyksessä. Seuranta ei käynnistä automaattista vientiä. Avaa ohjattu käyttöönotto uudelleen **Ohje → Ohjattu käyttöönotto…**.
+Uusi asennus tarkistaa ensin toiston ja viennin työkalut. Valitse **Asenna FFmpeg** ja vahvista kerran. JVT lataa ja tarkistaa vain puuttuvat tai yhteensopimattomat osat. Jos asennus keskeytyy, voit jatkaa yrittämällä uudelleen. Kun toistokirjastot on asennettu ensimmäisellä käynnistyskerralla, viimeistele käyttöönotto tai ohita valinnaiset vaiheet. JVT käynnistyy uudelleen ja avaa tallenteen, jolla käynnistit sen. Kohdassa **Lisäasetukset ja offline-asennus** voit asentaa toisto- tai vientityökalut erikseen tai tarkistaa itse purkamasi tiedostot. Voit ohittaa valinnaiset vaiheet tai valita tallennussovellukset ja hyväksyä ehdotetut kansiot. Levyn haku käynnistyy vain, jos valitset levyn ja käynnistät haun itse. Valitse erikseen viimeaikaiset tallenteet, mediakirjaston indeksointi, kansioiden seuranta tai uusimman tallenteen lataus käynnistyksessä. Seuranta ei käynnistä automaattista vientiä. Avaa ohjattu käyttöönotto uudelleen **Ohje → Ohjattu käyttöönotto…**.
 
 Avaa **Ohje → Pikaopas…**, jos haluat ohjeet FFmpeg-asennukseen ja ensimmäisen leikkeen tekoon ilman internetyhteyttä. **Ohje → Opastettu kierros…** korostaa editorin painikkeita vaihe kerrallaan. Kierroksen voi keskeyttää tai aloittaa alusta milloin vain. Se ei muokkaa tallenteita eikä käynnistä vientiä.
 
@@ -47,6 +47,8 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 JVT tallentaa keskeneräiset muokkaukset oletuksena paikallisesti. Käynnistyksen jälkeen **Palauta muokkaus** avaa tallenteen, rajausmerkit, pysäytetyn toistokohdan, jonon ja leikkeiden asetukset. **Ei nyt** säilyttää kopion kohdassa **Tiedosto → Palauta** ja keskeyttää automaattitallennuksen. Jos et halua automaattista palautuskopiota, poista **Tallenna palautuskopio automaattisesti** käytöstä muokkaustyökaluissa. Alkuperäinen video ja erikseen tallennettu istunto säilyvät ennallaan.
 
 ## Valmiiden vientitiedostojen jakaminen
+
+Pikaviennin jälkeen voit kopioida tai vetää uusimmat tiedostot toiseen sovellukseen suoraan vientiriviltä. Jos otat käyttöön asetuksen **Kopioi viety video leikepöydälle**, onnistunut pikavienti kopioi kaikki valmistuneet tiedostot automaattisesti. Asetus on oletuksena pois päältä eikä koske tausta- tai erävientejä tai keskeytyneitä vientejä.
 
 Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shift-näppäimellä. **Kopioi videotiedosto** tai **Ctrl+C** tulosluettelossa kopioi leikepöydälle Windowsin tiedostoluettelon lataamatta videoita muistiin. Voit myös vetää valitut tiedostot toiseen sovellukseen. Liittäminen ja pudottaminen toimivat vain sovelluksissa, jotka tukevat Windowsin tiedostomuotoista leikepöytää tai pudotusta. **Kopioi tiedostopolku** kopioi polun tekstinä, ja **Avaa kohdekansio** avaa tiedostot Resurssienhallinnassa.
 
@@ -157,6 +159,8 @@ Vientiasetuksissa voit valita **Laatuperusteinen koodaus** kiinteän bittinopeud
 H.264 säilyy oletusvalintana jakamista varten. HEVC- ja AV1-viennissä voi käyttää testattua NVIDIA-, AMD- tai Intel-laitteistokoodainta tai ohjelmistokoodausta. Jos laitteistokoodaus epäonnistuu, sallittu varakoodaus käyttää samaa koodekkia. Tulostiedosto on MP4, ja kokoraja tarkistetaan viennin jälkeen. Vanhemmat soittimet ja nykyinen JVT:n esikatselu eivät välttämättä toista kaikkia HEVC- tai AV1-tallenteita.
 
 ## Erävienti
+
+Valitse vientiesiasetuksen vierestä **WebM (.webm)**, jos haluat viedä yksittäisen leikkeen, koko tallenteen tai koosteen WebM-tiedostoksi. WebM on valittavissa myös eräviennissä. Vienti käyttää ohjelmistokoodausta (VP9 ja Opus) ja vaatii FFmpeg-versiolta WebM-paketoinnin sekä `libvpx-vp9`- ja `libopus`-koodaimet. WebM-viennissä ei voi käyttää kokorajaa tai pikakopiointia. Valitse MP4, jos tarvitset Discordin kokorajan.
 
 Valitse tallenteet viimeisimpien tallenteiden luettelosta ja avaa **Erävienti…**. Leikejonosta voit viedä valitun leikkeen useassa muodossa valitsemalla **Useita tiedostomuotoja…**. MP4 käyttää valittua vientiesiasetusta, ja GIF- ja WebP-animaatioilla on omat asetuksensa. Tiedostot nimetään yksilöllisesti, eikä aiempia vientejä korvata.
 

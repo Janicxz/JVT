@@ -33,6 +33,7 @@ namespace JVTWpf
     class FFmpegEncoder
     {
         private ObservableCollection<VideoClip> videoClips;
+        internal bool WebM { get; set; }
         internal string SoftwareCodec { get; set; } = "libx264";
         internal int? Quality { get; set; }
         internal string HardwareCodec { get; set; } = "h264_nvenc";
@@ -67,7 +68,15 @@ namespace JVTWpf
         {
             Cancellation.ThrowIfCancellationRequested();
             string outputFolder = OutputFolderOverride ?? ExportPlan.OutputFolder;
-            var plan = OutputPlan ?? ExportPlan.Create(videoClips, null, outputFolder, DateTime.Now);
+            if (WebM)
+            {
+                if (hwAccel || maxBytes != 0 || preferFast)
+                    throw new InvalidDataException(UiText.Get("WebM uses software encoding without a file-size cap or Fast mode."));
+                WebMExport.Require(Cancellation);
+            }
+            var plan = OutputPlan ?? ExportPlan.CreateVideo(videoClips, null, outputFolder, DateTime.Now, null, false, WebM);
+            if (WebM && plan.Paths.Any(path => !string.Equals(Path.GetExtension(path), WebMExport.Extension, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("A WebM output plan must use .webm files.");
             VideoEffectEntry.RequireSupported(videoClips.Where(clip => clip.Encode || clip.Merge)
                 .SelectMany(clip => clip.Effects?.Stack ?? new VideoEffectEntry[0]), Cancellation);
             Directory.CreateDirectory(outputFolder);
@@ -196,7 +205,7 @@ namespace JVTWpf
                 }
                 clip.Crop.ValidateFor(source.Width, source.Height);
             }
-            bool normalizeMerge = fast != null || merge.Any(clip => clip.Crop != null);
+            bool normalizeMerge = WebM || fast != null || merge.Any(clip => clip.Crop != null);
             stageCount = videoClips.Count(clip => clip.Encode || clip.Merge) + (merge.Count > 0 ? 1 : 0);
             totalSeconds = videoClips.Where(clip => clip.Encode || clip.Merge).Sum(ClipSeconds) + merge.Sum(ClipSeconds);
             completedSeconds = 0;
@@ -210,9 +219,9 @@ namespace JVTWpf
                 BeginStage(ClipSeconds(clip));
                 string destination = clip.Encode
                     ? plan.Clips[clip]
-                    : Path.Combine(staging, renderedPaths.Count.ToString(CultureInfo.InvariantCulture) + ".mp4");
+                    : Path.Combine(staging, renderedPaths.Count.ToString(CultureInfo.InvariantCulture) + (WebM ? WebMExport.Extension : ".mp4"));
                 renderedPaths.Add(clip, destination);
-                bool overwrite = clip.Encode && CanOverwrite(destination);
+                bool overwrite = !WebM && clip.Encode && CanOverwrite(destination);
                 long clipSizeLimit = clip.Encode ? maxBytes : 0;
                 AudioGraph graph;
                 graphs.TryGetValue(clip, out graph);
@@ -262,9 +271,9 @@ namespace JVTWpf
                 string outputSeek = PreviewRanges != null && PreviewRanges.TryGetValue(clip, out previewRange) && previewRange.Start > 0
                     ? " -ss " + VideoEffects.N(previewRange.Start) : "";
                 var rendered = WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(destination, overwrite, clipSizeLimit, duration.TotalSeconds,
-                    videoBitrate, audioTracks == 0 ? 0 : graph == null ? 384 : 192, Math.Max(1, audioTracks), (temporary, video, audio) =>
+                    videoBitrate, audioTracks == 0 ? 0 : (WebM || graph != null ? 192 : 384), Math.Max(1, audioTracks), (temporary, video, audio) =>
                     {
-                        string audioOptions = audio == 0 ? "-an" : "-ac 2 -c:a aac -b:a " + audio + "k";
+                        string audioOptions = audio == 0 ? "-an" : VideoAudioOptions(audio);
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
                             "{0}{1}{2}{3} -r {4} {5}{8} -t {6:c} -y \"{7}\"",
                             input, codec, videoFilter, RateOptions(video, clipSizeLimit, Quality, codec), videoFramerate, audioOptions, duration, temporary, outputSeek),
@@ -308,6 +317,8 @@ namespace JVTWpf
                 var inputs = new StringBuilder();
                 var silence = new StringBuilder();
                 var streams = new StringBuilder();
+                bool includeAudio = !WebM || merge.Any(clip => graphs.TryGetValue(clip, out AudioGraph graph)
+                    ? graph.Outputs > 0 : clip.HasAudio);
                 double seconds = 0;
                 for (int i = 0; i < merge.Count; i++)
                 {
@@ -324,6 +335,7 @@ namespace JVTWpf
                         streams.AppendFormat("[v{0}]", i);
                     }
                     else streams.AppendFormat("[{0}:v:0]", i);
+                    if (!includeAudio) continue;
                     AudioGraph graph;
                     bool hasAudio = graphs.TryGetValue(clip, out graph) ? graph.Outputs > 0 : clip.HasAudio;
                     if (hasAudio)
@@ -344,22 +356,30 @@ namespace JVTWpf
                         streams.AppendFormat("[silence{0}]", i);
                     }
                 }
-                string format =
-                    "{0}{1}{2} -c:a aac -b:a {3}k -filter_complex \"{4}{5}concat=n={6}:v=1:a=1[outv][outa]\"" +
-                    " -map \"[outv]\" -map \"[outa]\" {7} -y \"{8}\"";
+                string concatOutput = includeAudio ? ":v=1:a=1[outv][outa]" : ":v=1:a=0[outv]";
+                string maps = includeAudio ? " -map \"[outv]\" -map \"[outa]\"" : " -map \"[outv]\"";
                 string sync = GetVariableFrameRateOption();
                 Publish(results, WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(
-                    destination, CanOverwrite(destination), maxBytes, seconds, videoBitrate, 192, 1,
+                    destination, !WebM && CanOverwrite(destination), maxBytes, seconds, videoBitrate, includeAudio ? 192 : 0, 1,
                     (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                        format, inputs, codec, RateOptions(video, maxBytes, Quality, codec), audio, silence, streams, merge.Count, sync, temporary)),
+                        "{0}{1}{2}{3} -filter_complex \"{4}{5}concat=n={6}{7}\"{8} {9} -y \"{10}\"",
+                        inputs, codec, RateOptions(video, maxBytes, Quality, codec),
+                        includeAudio ? (WebM ? " " + VideoAudioOptions(audio) : " -c:a aac -b:a " + audio + "k") : " -an", silence, streams, merge.Count,
+                        concatOutput, maps, sync, temporary)),
                     Cancellation)));
                 FinishStage();
             }
             return results;
         }
 
+        private string VideoAudioOptions(int audio) => (WebM ? "-ar 48000 -ac 2 -c:a libopus -b:a " : "-ac 2 -c:a aac -b:a ") +
+            audio.ToString(CultureInfo.InvariantCulture) + "k";
+
         private ExportResult WithEncoder(bool hardware, string reason, Func<string, ExportResult> export)
         {
+            if (WebM)
+                return export("-c:v libvpx-vp9 -pix_fmt yuv420p -deadline good -cpu-used 4 -row-mt 1 ")
+                    .WithMode("Accurate · WebM VP9 / Opus");
             string mode = reason == null ? "Accurate" : "Accurate · " + reason;
             string cpu = "-c:v " + SoftwareCodec + " " + H264EncoderProbe.EncoderOptions(SoftwareCodec);
             if (!hardware)
@@ -403,6 +423,7 @@ namespace JVTWpf
                 case "libx264":
                 case "libx265":
                 case "libaom-av1": return "-crf " + q;
+                case "libvpx-vp9": return "-crf " + q + " -b:v 0";
                 case "h264_nvenc": return "-rc vbr -cq " + q + " -b:v 0";
                 case "h264_amf": return "-rc cqp -qp_i " + q + " -qp_p " + q + " -qp_b " + q;
                 case "h264_qsv": return "-global_quality " + q;
