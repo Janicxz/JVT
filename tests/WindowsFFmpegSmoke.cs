@@ -43,6 +43,7 @@ internal static class WindowsFFmpegSmoke
             TestPortableUpdates();
             TestFFmpegSetupAssistant(dir);
             TestVerifiedDependencyInstall(dir);
+            TestCombinedFfmpegSetup();
             TestPlaybackDependencyArchive();
             TestRecordingSetupWizard(dir, sample);
             TestShortcutPreferences(sample);
@@ -3450,6 +3451,54 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Recording setup verified: startup and upgrade gates, cancel, two apps, approved stores, no implicit scan, and protected traversal.");
     }
 
+    private static void TestCombinedFfmpegSetup()
+    {
+        var playback = FfmpegSetupSequence.Component.Playback;
+        var encoder = FfmpegSetupSequence.Component.Encoder;
+        var invoked = new List<FfmpegSetupSequence.Component>();
+        var totals = new List<int>();
+        var healthy = new HashSet<FfmpegSetupSequence.Component>();
+        var attempts = 0;
+        var result = FfmpegSetupSequence.RunAsync(true, true, (component, progress, token) =>
+        {
+            invoked.Add(component);
+            progress.Report(Tuple.Create("Downloading… {0}%", 50));
+            progress.Report(Tuple.Create("Verifying the archive checksum…", -1));
+            if (component == encoder && attempts++ == 0) throw new InvalidDataException("SHA-256 mismatch");
+            healthy.Add(component);
+            return Task.FromResult((string)null);
+        }, (_, _, _, overall) => totals.Add(overall), CancellationToken.None).GetAwaiter().GetResult();
+        if (!invoked.SequenceEqual(new[] { playback, encoder }) || !result.Completed.SequenceEqual(new[] { playback }) ||
+            result.StoppedAt != encoder || !(result.Error is InvalidDataException) || !totals.SequenceEqual(totals.OrderBy(n => n)) || totals.Max() >= 100)
+            throw new Exception("Combined setup did not retain playback after encoder checksum failure or completed before validation.");
+        invoked.Clear();
+        result = FfmpegSetupSequence.RunAsync(!healthy.Contains(playback), !healthy.Contains(encoder),
+            (component, _, _) => { invoked.Add(component); healthy.Add(component); return Task.FromResult((string)null); },
+            (_, _, _, _) => { }, CancellationToken.None).GetAwaiter().GetResult();
+        if (!invoked.SequenceEqual(new[] { encoder }) || !result.Completed.SequenceEqual(invoked) || healthy.Count != 2)
+            throw new Exception("Retry attempted to replace working playback, or did not finish the encoder.");
+        invoked.Clear();
+        using (var cancellation = new CancellationTokenSource())
+        {
+            result = FfmpegSetupSequence.RunAsync(true, true, (component, _, token) =>
+            {
+                invoked.Add(component);
+                cancellation.Cancel();
+                token.ThrowIfCancellationRequested();
+                return Task.FromResult((string)null);
+            }, (_, _, _, _) => { }, cancellation.Token).GetAwaiter().GetResult();
+        }
+        if (!invoked.SequenceEqual(new[] { playback }) || !result.Cancelled || result.StoppedAt != playback || result.Completed.Count != 0)
+            throw new Exception("Cancellation started another download or claimed to install an unfinished component.");
+        invoked.Clear();
+        result = FfmpegSetupSequence.RunAsync(true, false,
+            (component, _, _) => { invoked.Add(component); throw new System.Net.Http.HttpRequestException("offline"); },
+            (_, _, _, _) => { }, CancellationToken.None).GetAwaiter().GetResult();
+        if (!invoked.SequenceEqual(new[] { playback }) || !(result.Error is System.Net.Http.HttpRequestException) || result.Completed.Count != 0)
+            throw new Exception("Combined setup did not isolate a playback network failure with an already healthy encoder.");
+        Console.WriteLine("Combined FFmpeg setup: partial success, only-missing retry, checksum and network failures, cancellation, and monotonic progress.");
+    }
+
     private static void TestFFmpegSetupAssistant(string bin)
     {
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -3501,6 +3550,20 @@ internal static class WindowsFFmpegSmoke
                 throw new Exception("Expected compatible playback, encoder, and ffprobe: " + string.Join(" / ", runtime));
 
             var type = assembly.GetType("JVTWpf.FFmpegSetupWindow", true);
+            string empty = Path.Combine(scratch, "fresh");
+            Directory.CreateDirectory(empty);
+            var fresh = new FFmpegSetupWindow(empty);
+            fresh.Show();
+            try
+            {
+                var primary = (Button)type.GetField("installRequired", members).GetValue(fresh);
+                var separate = (Button)type.GetField("playbackInstallButton", members).GetValue(fresh);
+                WaitForDispatcher(() => primary.IsVisible && primary.IsEnabled, "combined install button");
+                if (separate.IsVisible) throw new Exception("Individual install button escaped the collapsed advanced controls.");
+                CapturePresetWindow(fresh, "jvt-issue-127.png");
+            }
+            finally { fresh.Close(); }
+
             var modal = (Window)Activator.CreateInstance(type, members, null, new object[] { root, null }, null);
             modal.Show();
             try

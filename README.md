@@ -148,8 +148,14 @@ No compilation or development tools are required.
 JVT uses FFmpeg for video playback, processing and encoding.
 
 The required native FFmpeg components are not bundled with the
-Windows packages. JVT includes a setup assistant that can download,
-verify and install the required components.
+Windows packages. In the setup wizard, select **Install FFmpeg** and
+confirm once. JVT downloads and verifies only the components that are missing
+or incompatible. If setup is interrupted, retry to install only what is
+still needed. When new playback libraries are installed, finish the wizard,
+then reopen JVT as prompted.
+
+Open **Advanced and offline setup** to repair playback or export separately,
+inspect an extracted folder, or set up FFmpeg without an internet connection.
 
 Open **Help → FFmpeg setup and repair** to manage or repair
 an existing installation.
