@@ -467,15 +467,21 @@ internal static class WindowsFFmpegSmoke
             new[] { typeof(string), typeof(Func<string, string, Tuple<int, string, string>>) }, null);
         Func<string, string, Tuple<int, string, string>> probeFixture = (file, args) =>
         {
-            if (args == "-encoders") return Tuple.Create(0, " V..... libx264\n V..... h264_amf\n", "");
+            if (args == "-encoders") return Tuple.Create(0, " V..... libx264\n V..... h264_amf\n V..... h264_nvenc\n", "");
+            if (args.Contains("-c:v h264_nvenc ") && !args.Contains("s=640x480:r=30"))
+                return Tuple.Create(1, "", "Frame Dimension less than the minimum supported value.");
             if (args.Contains("-rc cqp")) return Tuple.Create(1, "", "Quality mode unavailable");
             return Tuple.Create(0, "", "");
         };
         var detected = ProbeResults((Task)detect.Invoke(null, new object[] { "ffmpeg.exe", probeFixture }));
         if (!IsReady(detected, "h264_amf")) throw new Exception("Failed quality probe hid an otherwise working encoder.");
+        if (!IsReady(detected, "h264_nvenc")) throw new Exception("The hardware geometry probe hid a working NVENC encoder.");
         foreach (var option in detected)
         {
-            if ((string)option.GetType().GetProperty("Id").GetValue(option, null) != "h264_amf") continue;
+            var id = (string)option.GetType().GetProperty("Id").GetValue(option, null);
+            if (id == "h264_nvenc" && !(bool)option.GetType().GetProperty("QualityReady").GetValue(option, null))
+                throw new Exception("NVENC quality mode must use the same hardware-compatible probe geometry.");
+            if (id != "h264_amf") continue;
             if ((bool)option.GetType().GetProperty("QualityReady").GetValue(option, null))
                 throw new Exception("An encoder without working quality mode was flagged ready for quality.");
         }
