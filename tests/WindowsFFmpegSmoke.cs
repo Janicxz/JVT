@@ -51,6 +51,7 @@ internal static class WindowsFFmpegSmoke
             TestFrameCaptureDecode(dir);
             TestRenderedPreview(dir, sample);
             TestLocalizedWorkspace(sample);
+            TestTimelinePreferences(sample);
             TestWorkspaceModes(sample);
             TestUnifiedWorkspace(sample, dir);
             TestStoryboard(sample);
@@ -2876,6 +2877,64 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Localization verified: saved English/Finnish preferences, English fallback, actual Finnish WPF controls, modern styles and clip creation.");
     }
 
+    private static void TestTimelinePreferences(string sample)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        string folder = Path.Combine(Path.GetTempPath(), "jvt-timeline-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string layout = Path.Combine(folder, "workspace.txt");
+        File.WriteAllLines(layout, new[] { "JVT-workspace-1", "unified", "visible", "hidden", "250", "155" });
+        string legacy = File.ReadAllText(layout);
+        MainWindow window = null;
+        Action<WorkspaceMode> switchMode = mode =>
+            typeof(MainWindow).GetMethod("ChangeWorkspaceMode", members).Invoke(window, new object[] { mode });
+        Action<bool> toggle = show =>
+            ((System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle")).IsChecked = show;
+        Action<bool, string> assertTimeline = (show, label) =>
+        {
+            bool isChecked = ((System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle")).IsChecked == true;
+            var timeline = (FrameworkElement)window.FindName("visualTimelinePanel");
+            var slider = (FrameworkElement)window.FindName("playerTimeSliderCustom");
+            if (isChecked != show || (timeline.Visibility == Visibility.Visible) != show ||
+                (slider.Visibility == Visibility.Visible) == show)
+                throw new Exception("Wrong timeline or replaced slider: " + label);
+        };
+        try
+        {
+            window = new MainWindow(layout, WorkspaceMode.Simple) { InitialRecording = sample };
+            ShowFixtureSource(window, "timeline settings fixture");
+            assertTimeline(false, "Simple default");
+            switchMode(WorkspaceMode.Advanced);
+            assertTimeline(true, "Advanced default");
+            switchMode(WorkspaceMode.Simple);
+            assertTimeline(false, "Simple default after switching");
+            if (Directory.GetFiles(folder, "*-timeline-*.txt").Length != 0)
+                throw new Exception("Applying mode defaults wrote an explicit preference.");
+            toggle(true);
+            switchMode(WorkspaceMode.Advanced);
+            assertTimeline(true, "Advanced unchanged by Simple override");
+            toggle(false);
+            switchMode(WorkspaceMode.Simple);
+            assertTimeline(true, "Simple explicit preference");
+            switchMode(WorkspaceMode.Advanced);
+            assertTimeline(false, "Advanced explicit preference");
+            CloseFixtureSource(window);
+            window = null;
+            window = new MainWindow(layout, WorkspaceMode.Advanced) { InitialRecording = sample };
+            ShowFixtureSource(window, "reopened timeline settings fixture");
+            assertTimeline(false, "Advanced preference after reopening");
+            switchMode(WorkspaceMode.Simple);
+            assertTimeline(true, "Simple preference after reopening");
+            if (File.ReadAllText(layout) != legacy)
+                throw new Exception("Timeline preferences overwrote an existing workspace layout.");
+        }
+        finally
+        {
+            if (window != null) CloseFixtureSource(window);
+            Directory.Delete(folder, true);
+        }
+    }
+
     private static void TestWorkspaceModes(string sample)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -4082,6 +4141,7 @@ internal static class WindowsFFmpegSmoke
 
     private static void TestSourceScrubbing(MainWindow main, IEditorPlayback player, bool unified)
     {
+        ((System.Windows.Controls.Primitives.ToggleButton)main.FindName("visualTimelineToggle")).IsChecked = false;
         const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
         var begin = typeof(MainWindow).GetMethod("BeginSourceScrub", members);
         var move = typeof(MainWindow).GetMethod("MoveSourceScrub", members);
@@ -4450,6 +4510,10 @@ internal static class WindowsFFmpegSmoke
         var timelineToggle = (System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle");
         var transport = (Button)window.FindName("buttonClipAdd");
         var previewSize = (Grid)window.FindName("sourcePanel");
+        window.UpdateLayout();
+        if (timelineToggle.IsChecked != true || !timeline.IsVisible || slider.IsVisible)
+            throw new Exception("The Advanced workspace timeline did not replace the default slider.");
+        timelineToggle.IsChecked = false;
         window.UpdateLayout();
         if (((FrameworkElement)window.FindName("inspectorHost")).IsVisible ||
             ((FrameworkElement)window.FindName("queueHost")).IsVisible ||
