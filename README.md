@@ -42,7 +42,8 @@ without the complexity of a traditional video editing suite.
 **Open a recording, select the moments you want to keep,
 and export them. It's that simple.**
 
-![JVT video editor](https://github.com/user-attachments/assets/b47825cf-9d6f-4971-bd3e-dd2d130b4e1f)
+<img width="1186" height="733" alt="kuva" src="https://github.com/user-attachments/assets/785eccae-fb3a-4bdb-8662-4fffd40b59ec" />
+
 
 ## Features
 
