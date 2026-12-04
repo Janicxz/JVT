@@ -157,6 +157,10 @@
                     </ComboBox>
                     <Button x:Name="savePresetButton" Content="{local:UiTextExtension 'Save preset'}" Padding="10,3" Margin="0,0,12,0"/>
                     <ToggleButton x:Name="exportSettingsToggle" Content="{local:UiTextExtension 'Settings…'}" Visibility="Collapsed" Padding="10,3" Margin="0,0,8,0"/>
+                    <Button x:Name="normalizeReelButton" AutomationProperties.AutomationId="normalizeReelAudio"
+                            Content="{local:UiTextExtension 'Normalize reel audio…'}" Padding="10,3" Margin="0,0,8,0"
+                            IsEnabled="False" ToolTipService.ShowOnDisabled="True"
+                            ToolTip="{local:UiTextExtension 'Analyze the clips marked Merge. Nothing changes until you apply gain.'}"/>
                     <WrapPanel x:Name="clipTools">
                     <Button x:Name="audioMixerButton" Content="{local:UiTextExtension 'Audio mixer…'}" Padding="10,3" Margin="0,0,8,0"
                             IsEnabled="False" ToolTip="{local:UiTextExtension &quot;Mix the selected clip's audio tracks.&quot;}"/>

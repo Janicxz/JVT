@@ -172,6 +172,13 @@ Creating your first clip takes only a few steps:
 To create multiple clips, press **X** after marking each range
 to add it to the clip queue.
 
+If a reel jumps between whisper-quiet and way too loud, mark its clips for
+**Merge** and choose **Normalize reel audio…** next to the export presets.
+Analyze, review the estimated levels, then apply the gain if you want it.
+The defaults are −16 LUFS and −1 dBTP; silence and very short clips are left
+unchanged. Merge expects one audio mix per clip; use **Audio mixer** to mix
+separate tracks explicitly. Undo or clear the gain any time before export.
+
 Choose an export preset, arrange your clips and export them
 individually or as a combined video.
 

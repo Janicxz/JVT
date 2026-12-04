@@ -17,7 +17,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using JVTWpf;
 
-internal static class WindowsFFmpegSmoke
+internal static partial class WindowsFFmpegSmoke
 {
     [STAThread]
     private static int Main(string[] args)
@@ -56,6 +56,7 @@ internal static class WindowsFFmpegSmoke
             TestStoryboard(sample);
             TestClipRangeEdits(sample, dir);
             TestLoudness(dir);
+            TestNormalizeReelAudio();
             var window = LegacyMainWindow();
             typeof(MainWindow).GetProperty("InitialRecording", BindingFlags.Instance | BindingFlags.NonPublic)
                 .SetValue(window, sample, null);

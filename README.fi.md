@@ -133,7 +133,7 @@ Valitse yksi leike ja valitse pikavalikosta **Kopioi ominaisuudet**. Valitse koh
 
 ## Leikkeiden äänekkyyden tasaus
 
-Avaa **Analysoi äänekkyys…** leikkeen tiedoista tai äänimikseristä. **Analysoi jonon äänekkyys…** mittaa kaikki vietäviksi tai yhdistettäviksi merkityt leikkeet. Valitse tavoite (−30…−10 LUFS) ja huippuraja (−9…−1 dBTP). Tarkista mittaukset ja ehdotettu vahvistus ennen hyväksymistä. Analyysin voi peruuttaa ja vahvistuksen kumota tai poistaa.
+Avaa **Analysoi äänekkyys…** leikkeen tiedoista tai äänimikseristä. **Analysoi jonon äänekkyys…** mittaa kaikki vietäviksi tai yhdistettäviksi merkityt leikkeet. Kun teet koostetta, merkitse siihen tulevat leikkeet yhdistettäviksi ja valitse vientiasetusten vierestä **Tasaa koosteen äänenvoimakkuus…**. Tarkista arvioidut äänekkyydet ennen säädön hyväksymistä. Oletusarvot ovat −16 LUFS ja −1 dBTP. Äänettömät ja hyvin lyhyet leikkeet jäävät ennalleen. Jos leikkeessä on erillisiä vientiraitoja, yhdistä ne ensin äänimikserissä. Valitse tavoite (−30…−10 LUFS) ja huippuraja (−9…−1 dBTP). Tarkista mittaukset ja ehdotettu vahvistus ennen hyväksymistä. Analyysin voi peruuttaa ja vahvistuksen kumota tai poistaa.
 
 JVT mittaa vietävän miksauksen leikkausväliltä häivytysten ja nopeuden muutoksen jälkeen. Se jättää AAC-koodaukselle 1,5 dB varaa ja tarkistaa koodatun leikkeen ennen julkaisua. Hiljaisesta tai alle 0,4 sekunnin leikkeestä ei välttämättä saada tulosta. Vahvistus ei muuta lähdetiedostoa, mutta edellyttää uudelleenkoodausta. Analysoi uudelleen, jos tallenne, leikkausväli tai ääniasetukset muuttuvat.
 
