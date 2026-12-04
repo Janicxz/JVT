@@ -196,6 +196,7 @@ namespace JVTWpf
             qualityMode.Checked += (sender, args) => RefreshEffectiveSettings();
             qualityMode.Unchecked += (sender, args) => RefreshEffectiveSettings();
             qualityValue.TextChanged += (sender, args) => RefreshEffectiveSettings();
+            videoFormatPicker.SelectionChanged += (sender, args) => RefreshEffectiveSettings();
             RefreshEffectiveSettings();
             codecPicker.SelectionChanged += (sender, args) =>
             {
@@ -637,13 +638,26 @@ namespace JVTWpf
         private string encoderProblem;
         private string SelectedCodec() { return codecPicker.SelectedIndex == 2 ? "AV1" : codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264"; }
 
+        private bool ExportWebM => videoFormatPicker.SelectedIndex == 1;
+
         private void RefreshEffectiveSettings()
         {
             if (applyingPreset) return;
             qualityValue.IsEnabled = qualityMode.IsChecked == true;
+            codecPicker.IsEnabled = comboBoxFileSizeMax.IsEnabled = !ExportWebM;
+            mp4SizeOptions.Visibility = mp4CodecOptions.Visibility = mp4FastOptions.Visibility = mp4EncoderOptions.Visibility =
+                ExportWebM ? Visibility.Collapsed : Visibility.Visible;
             try
             {
                 var preset = ReadCurrentPreset();
+                if (ExportWebM)
+                {
+                    h264EncoderPicker.IsEnabled = retryH264OnCpu.IsEnabled = checkBoxFastExport.IsEnabled = false;
+                    qualityScale.Text = "CRF (1–51)";
+                    qualityStatus.Text = "";
+                    effectiveSettings.Text = UiText.Get("WebM · VP9 + Opus · software encoding · no size cap or Fast mode.");
+                    return;
+                }
                 bool h264 = preset.Codec == "H.264";
                 string cpu = H264EncoderProbe.Software(preset.Codec);
                 h264EncoderPicker.IsEnabled = !probing;
@@ -1040,16 +1054,17 @@ namespace JVTWpf
         private async Task<List<ExportResult>> ExportClipsAsync(bool quick, IEnumerable<VideoClip> clips)
         {
             var preset = ReadCurrentPreset();
+            bool webm = ExportWebM;
             var exportClips = new ObservableCollection<VideoClip>(clips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
             if (enabled.Count == 0) throw new InvalidDataException(UiText.Get("Add a clip and select it for export or merge."));
             var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));
             if (missing != null)
                 throw new InvalidDataException(UiText.Format("Source is missing: {0}. Relink it in the main window.", missing.filePath));
-            string notice;
-            string hardwareCodec = ResolveEncoder(preset, out notice);
+            string notice = null;
+            string hardwareCodec = webm ? null : ResolveEncoder(preset, out notice);
             var snapshot = new ExportSnapshot(exportClips, preset, presets.Naming, hardwareCodec,
-                cpuReady && retryH264OnCpu.IsChecked == true, notice);
+                !webm && cpuReady && retryH264OnCpu.IsChecked == true, notice, webm);
             var queue = ExportQueue.Shared;
             var plan = snapshot.Plan(queue.Reservations, false);
             var existing = snapshot.AutomaticNames ? new List<string>() : plan.Paths.Where(File.Exists).ToList();

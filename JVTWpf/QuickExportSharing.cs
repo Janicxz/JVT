@@ -32,6 +32,8 @@ namespace JVTWpf
         }
     }
 
+    internal enum QuickExportClipboardOutcome { NotRequested, Copied, Failed }
+
     internal sealed class QuickExportShareRow : StackPanel
     {
         private IReadOnlyList<ExportResult> latest = Array.Empty<ExportResult>();
@@ -78,9 +80,9 @@ namespace JVTWpf
 
         internal IReadOnlyList<ExportResult> Outputs => latest;
 
-        internal void ShowOutputs(IReadOnlyList<ExportResult> outputs, bool copyAutomatically)
+        internal QuickExportClipboardOutcome ShowOutputs(IReadOnlyList<ExportResult> outputs, bool copyAutomatically)
         {
-            if (outputs.Count == 0) return;
+            if (outputs.Count == 0) return QuickExportClipboardOutcome.NotRequested;
             latest = outputs.ToArray();
             dragStart = null;
             string name = Path.GetFileName(latest[0].Path);
@@ -93,20 +95,25 @@ namespace JVTWpf
             open.Content = UiText.Get(latest.Count == 1 ? "Open output folder" : "Open first file’s folder");
             Visibility = Visibility.Visible;
             Say(null);
-            if (copyAutomatically) Copy();
+            return copyAutomatically ? Copy() : QuickExportClipboardOutcome.NotRequested;
         }
 
-        internal void Copy(Action<DataObject> write = null)
+        internal QuickExportClipboardOutcome Copy(Action<DataObject> write = null)
         {
             var data = ExportResultsWindow.BuildFileDrop(latest, out int count, out string error);
-            if (data == null) { Say(error); return; }
+            if (data == null) { Say(error); return QuickExportClipboardOutcome.Failed; }
             try
             {
                 if (write == null) Clipboard.SetDataObject(data, true);
                 else write(data);
                 Say(count == 1 ? UiText.Get("Video file copied.") : UiText.Format("{0} video files copied.", count));
+                return QuickExportClipboardOutcome.Copied;
             }
-            catch (ExternalException) { Say(UiText.Get("Clipboard is busy. Try copying the video files again.")); }
+            catch (ExternalException)
+            {
+                Say(UiText.Get("Clipboard is busy. Try copying the video files again."));
+                return QuickExportClipboardOutcome.Failed;
+            }
         }
 
         private void OpenFolder()
