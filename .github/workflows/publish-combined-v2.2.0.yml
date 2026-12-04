@@ -392,7 +392,7 @@ jobs:
       GH_REPO: Janiczx/JVT
       VERSION: 2.2.0
       TARGET: aee652b0c3e799807b0a23883b3eb9f5bd35f3b1
-      SOURCE_REF: release-source/v2.2.0
+      SOURCE_REF: master
       RUN_ID: ${{ github.run_id }}
       NOTES: |
         This build adds one-click FFmpeg setup, automatic restart after first-run setup (including reopening the original recording), and VP9/Opus WebM export for clips, reels, and batches. MP4 remains the default. WebM uses software encoding without a size cap or fast copy.
@@ -474,7 +474,13 @@ jobs:
           echo "No public tag exists; creating the release draft with the repository publishing token."
           printf '%s\n\n[Windows build and installer tests](https://github.com/%s/actions/runs/%s).\n' "$NOTES" "$GH_REPO" "$RUN_ID" > notes.md
           verify_source() {
-            curl -fsSL --retry 2 "https://api.github.com/repos/$GH_REPO/git/ref/heads/$SOURCE_REF" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
+            local actual
+            actual=$(gh api "repos/$GH_REPO/commits/$SOURCE_REF" --jq .sha)
+            if [ "$actual" != "$TARGET" ]; then
+              echo "Release source no longer points to the exact tested commit." >&2
+              return 1
+            fi
+            printf 'Verified %s at %s\n' "$SOURCE_REF" "$actual"
           }
           verify_source
           gh release create "$tag" JVT-Windows-Setup.exe JVT-Windows-Portable.zip SHA256SUMS.txt --draft --target "$SOURCE_REF" --title "JVT $VERSION" --notes-file notes.md
