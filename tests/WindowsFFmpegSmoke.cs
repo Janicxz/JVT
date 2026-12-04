@@ -4251,10 +4251,15 @@ internal static class WindowsFFmpegSmoke
                 throw new Exception("Shortcut settings do not show the current JVT profile.");
             selector.SelectedIndex = 1;
             var rows = (ListView)typeof(ShortcutWindow).GetField("rows", members).GetValue(modal);
-            if (!rows.Items.Cast<object>().Any(row => (string)row.GetType().GetProperty("Shortcut").GetValue(row) == "Shift+I"))
+            var jumpToIn = rows.Items.Cast<object>().FirstOrDefault(row =>
+                (string)row.GetType().GetProperty("Shortcut").GetValue(row) == "Shift+I");
+            if (jumpToIn == null)
                 throw new Exception("Premiere-style bindings are not shown on preview.");
             if (ShortcutMap.Current.Profile != ShortcutProfile.Jvt)
                 throw new Exception("Previewing another profile must not activate it.");
+            rows.SelectedItem = jumpToIn;
+            rows.ScrollIntoView(jumpToIn);
+            CapturePresetWindow(modal, "jvt-issue-113-premiere-profile.png");
         }
         finally { modal.Close(); }
 
