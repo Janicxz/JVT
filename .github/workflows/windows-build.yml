@@ -122,11 +122,14 @@ jobs:
           if ($startup -ne 0) { throw "Extracted portable dependency check failed: $startup" }
           $spaced = Join-Path $env:RUNNER_TEMP 'recording with spaces.mp4'
           Copy-Item $sample $spaced
-          Write-Host 'Launching extracted app on a spaced media path'
+          Write-Host 'Launching extracted app with normal playback settings on a spaced media path'
           Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
           $launchTimer = [System.Diagnostics.Stopwatch]::StartNew()
           $portableLog = Join-Path $env:RUNNER_TEMP 'jvt-portable-ui.log'
           $portableErrors = Join-Path $env:RUNNER_TEMP 'jvt-portable-ui-errors.log'
+          # This app launch uses the same settings as a normal user launch. Later
+          # decoded pixel checks explicitly opt back into deterministic WARP mode.
+          Remove-Item Env:JVT_FLYLEAF_SOFTWARE_TEST -ErrorAction SilentlyContinue
           $gui = Start-Process $portableApp -ArgumentList @('--open', ('"{0}"' -f $spaced)) -WorkingDirectory $env:RUNNER_TEMP -PassThru `
             -RedirectStandardOutput $portableLog -RedirectStandardError $portableErrors
           try {
@@ -167,6 +170,10 @@ jobs:
               Get-Content $portableLog,$portableErrors -Tail 30 -ErrorAction SilentlyContinue
               throw "Portable UI did not open the spaced recording. Observed: $($observed.Keys -join ', ')."
             }
+            if ($gui.WaitForExit(3500)) {
+              Get-Content $portableLog,$portableErrors -Tail 30 -ErrorAction SilentlyContinue
+              throw "Portable UI exited after the first frame in normal playback: $($gui.ExitCode)"
+            }
             $setupFile = Join-Path $portable 'settings/recording-setup.json'
             if (!$skippedSetup -or !(Test-Path $setupFile) -or (Test-Path (Join-Path $portable 'settings/recording-folders.json'))) {
               throw 'Portable setup skip did not persist completion or unexpectedly created a recording folder preference.'
@@ -180,6 +187,7 @@ jobs:
             [void]$gui.WaitForExit(5000)
           } finally {
             if (!$gui.HasExited) { Stop-Process -Id $gui.Id -Force }
+            $env:JVT_FLYLEAF_SOFTWARE_TEST = '1'
           }
           # Check real decoded frames before the wider regression suite.
           pwsh -NoProfile -File ./tests/Test-Flyleaf.ps1 -Package $portable
