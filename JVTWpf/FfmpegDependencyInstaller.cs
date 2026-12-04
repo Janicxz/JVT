@@ -67,7 +67,7 @@ namespace JVTWpf
                             try
                             {
                                 string zip = Path.Combine(stage, "upstream.zip");
-                                await DownloadAsync(zip, progress, limit.Token).ConfigureAwait(false);
+                                await DownloadAsync(zip, ArchiveUrl, DownloadBytes, false, progress, limit.Token).ConfigureAwait(false);
                                 return InstallArchive(zip, root, stage, progress, limit.Token);
                             }
                             finally { Clean(stage); }
@@ -79,27 +79,45 @@ namespace JVTWpf
             }
         }
 
-        private static async Task DownloadAsync(string target, IProgress<Tuple<string, int>> progress, CancellationToken token)
+        internal static async Task DownloadAsync(string target, string url, long expected, bool allowGitHubAssetRedirect,
+            IProgress<Tuple<string, int>> progress, CancellationToken token)
         {
             using (var handler = new HttpClientHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None, UseCookies = false })
             using (var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan })
-            using (var response = await client.GetAsync(new Uri(ArchiveUrl), HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
             {
-                // A changed URL or redirect is a catalog review, not a fallback.
-                if (response.StatusCode != HttpStatusCode.OK)
-                    throw new IOException("The approved provider returned HTTP " + (int)response.StatusCode + ". Retry or use manual setup.");
-                if (response.Content.Headers.ContentLength.HasValue && response.Content.Headers.ContentLength.Value != DownloadBytes)
-                    throw new InvalidDataException("The upstream archive size does not match the reviewed catalog.");
-                using (var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                using (var file = File.Open(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                using (token.Register(() => source.Dispose()))
+                Uri uri = new Uri(url);
+                for (int attempt = 0; attempt < 2; attempt++)
+                using (var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
                 {
-                    try { await CopyDownloadAsync(source, file, DownloadBytes, progress, token).ConfigureAwait(false); }
-                    catch (Exception ex) when (token.IsCancellationRequested && (ex is IOException || ex is ObjectDisposedException))
-                    { throw new OperationCanceledException(token); }
+                    if (allowGitHubAssetRedirect && attempt == 0 && response.StatusCode == HttpStatusCode.Found &&
+                        uri.Host == "github.com" && IsGitHubAssetRedirect(response.Headers.Location))
+                    {
+                        uri = response.Headers.Location;
+                        continue;
+                    }
+                    if (response.StatusCode != HttpStatusCode.OK)
+                        throw new IOException("The approved provider returned HTTP " + (int)response.StatusCode + ". Retry or use manual setup.");
+                    if (response.Content.Headers.ContentLength.HasValue && response.Content.Headers.ContentLength.Value != expected)
+                        throw new InvalidDataException("The upstream archive size does not match the reviewed catalog.");
+                    using (var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
+                    using (var file = File.Open(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    using (token.Register(() => source.Dispose()))
+                    {
+                        try { await CopyDownloadAsync(source, file, expected, progress, token).ConfigureAwait(false); }
+                        catch (Exception ex) when (token.IsCancellationRequested && (ex is IOException || ex is ObjectDisposedException))
+                        { throw new OperationCanceledException(token); }
+                    }
+                    return;
                 }
+                throw new IOException("The download exceeded the approved redirect count.");
             }
         }
+
+        internal static bool IsGitHubAssetRedirect(Uri uri) =>
+            uri != null && uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort &&
+            uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 &&
+            uri.Host == "release-assets.githubusercontent.com" &&
+            uri.AbsolutePath.StartsWith("/github-production-release-asset/", StringComparison.Ordinal);
 
         internal static async Task CopyDownloadAsync(Stream source, Stream output, long expected,
             IProgress<Tuple<string, int>> progress, CancellationToken token)
@@ -258,7 +276,7 @@ namespace JVTWpf
             catch (Exception ex) when (IsInstallError(ex)) { return false; }
         }
 
-        private static void EnsureOrdinaryDirectory(string path)
+        internal static void EnsureOrdinaryDirectory(string path)
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Automatic setup will not follow a redirected installation folder.");
@@ -279,7 +297,12 @@ namespace JVTWpf
 
         internal static string Activate(string payload, string destination, Action<string> afterActivation)
         {
-            VerifyDestination(destination);
+            return ActivateWithValidation(payload, destination, VerifyDestination, afterActivation);
+        }
+
+        internal static string ActivateWithValidation(string payload, string destination, Action<string> verifyDestination, Action<string> afterActivation)
+        {
+            verifyDestination(destination);
             string backup = null;
             if (Directory.Exists(destination))
             {
@@ -302,13 +325,13 @@ namespace JVTWpf
             }
         }
 
-        private static void Clean(string stage)
+        internal static void Clean(string stage)
         {
             try { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
         }
 
-        private static void Report(IProgress<Tuple<string, int>> progress, string key, int value = -1) =>
+        internal static void Report(IProgress<Tuple<string, int>> progress, string key, int value = -1) =>
             progress?.Report(Tuple.Create(key, value));
     }
 }

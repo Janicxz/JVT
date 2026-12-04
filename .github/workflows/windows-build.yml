@@ -113,8 +113,10 @@ jobs:
             throw 'Portable package is missing its marker or notices.'
           }
           New-Item -ItemType Directory -Force (Join-Path $portable 'ffmpeg/playback-flyleaf-x64') | Out-Null
-          Copy-Item (Join-Path $playback '*.dll') (Join-Path $portable 'ffmpeg/playback-flyleaf-x64')
           Copy-Item (Join-Path $encode 'ffmpeg.exe') (Join-Path $portable 'ffmpeg/encoder')
+          Copy-Item (Join-Path $encode 'ffprobe.exe') (Join-Path $portable 'ffmpeg/encoder')
+          ./tests/WindowsPlaybackSetupSmoke.ps1 -Portable $portable
+          Remove-Item (Join-Path $portable 'ffmpeg/encoder/ffprobe.exe')
           $missingProbe = Invoke-JvtDependencyCheck $portableApp 'reject a missing ffprobe.exe'
           if ($missingProbe -ne 2) { throw 'A portable build without ffprobe.exe should fail dependency check.' }
           Copy-Item (Join-Path $encode 'ffprobe.exe') (Join-Path $portable 'ffmpeg/encoder')

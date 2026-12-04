@@ -25,11 +25,13 @@ namespace JVTWpf
         };
         internal static bool SoftwareTest => Environment.GetEnvironmentVariable("JVT_FLYLEAF_SOFTWARE_TEST") == "1";
 
-        internal static void Initialize()
+        internal static bool IsInitialized { get; private set; }
+
+        internal static void Initialize(string stagedRoot = null)
         {
             if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
                 throw new InvalidDataException(UiText.Get("Flyleaf playback requires Windows x64."));
-            var folder = Path.Combine(FFmpegRuntime.InstallationRoot, FolderName);
+            var folder = Path.Combine(stagedRoot ?? FFmpegRuntime.InstallationRoot, FolderName);
             foreach (var name in NativeLibraries)
             {
                 string path = Path.Combine(folder, name);
@@ -40,11 +42,12 @@ namespace JVTWpf
             {
                 FFmpegPath = folder,
                 PluginsPath = Path.Combine(AppPaths.Root, "flyleaf-plugins-disabled"),
-                DisableAudio = SoftwareTest,
+                DisableAudio = SoftwareTest || stagedRoot != null,
                 LogOutput = ":console",
                 LogLevel = FlyleafLib.LogLevel.Warn,
                 KeepDisplayActive = false
             });
+            IsInitialized = true;
         }
     }
 

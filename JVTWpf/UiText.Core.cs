@@ -382,6 +382,17 @@ namespace JVTWpf
             target["Gyan.dev FFmpeg {0} Essentials · Windows x64 · 119 MB · GPL build · ffmpeg.exe + ffprobe.exe"] = "Gyan.dev FFmpeg {0} Essentials · Windows x64 · 119 Mt · GPL-versio · ffmpeg.exe ja ffprobe.exe";
             target["Install to: {0}"] = "Asenna kansioon: {0}";
             target["This installs only the standalone encoder and probe. Preview playback libraries are still installed manually."] = "Tämä asentaa vain erillisen koodaimen ja FFproben. Esikatselukirjastot asennetaan edelleen käsin.";
+            target["Automatic playback setup"] = "Automaattinen toiston määritys";
+            target["FFmpeg-Builds FFmpeg {0} · Windows x64 · 83 MB · LGPL shared libraries"] = "FFmpeg-Builds FFmpeg {0} · Windows x64 · 83 Mt · jaetut LGPL-kirjastot";
+            target["Download and install playback libraries…"] = "Lataa ja asenna toistokirjastot…";
+            target["The encoder and probe are separate from playback libraries."] = "Koodaus- ja analyysityökalut asennetaan erikseen toistokirjastoista.";
+            target["Download FFmpeg-Builds FFmpeg {0} playback libraries (Windows x64, 83 MB, LGPL) directly from GitHub? A working set is kept. An incomplete set is backed up. Destination: {1}"] = "Ladataanko FFmpeg-Builds FFmpeg {0} -toistokirjastot (Windows x64, 83 Mt, LGPL) suoraan GitHubista? Toimivat kirjastot säilytetään ja puutteelliset varmuuskopioidaan. Kohde: {1}";
+            target["Playback libraries are ready. Restart JVT to load them."] = "Toistokirjastot ovat valmiina. Lataa ne käynnistämällä JVT uudelleen.";
+            target["Playback libraries installed. Restart JVT. Previous files kept in {0}"] = "Toistokirjastot asennettiin. Käynnistä JVT uudelleen. Aiemmat tiedostot säilytettiin kansiossa {0}";
+            target["Playback setup cancelled. Existing files were kept."] = "Toiston määritys peruttiin. Aiemmat tiedostot säilytettiin.";
+            target["Automatic playback setup failed. Retry or use manual setup."] = "Toiston automaattinen määritys epäonnistui. Yritä uudelleen tai käytä manuaalista asennusta.";
+            target["Testing the staged playback runtime…"] = "Testataan uusia toistokirjastoja…";
+            target["Activating the verified playback libraries…"] = "Otetaan tarkistetut toistokirjastot käyttöön…";
             target["Download and install encoder tools…"] = "Lataa ja asenna koodaustyökalut…";
             target["Cancel download"] = "Peruuta lataus";
             target["Upstream source and build"] = "Alkuperäinen julkaisu ja lähdekoodi";
