@@ -1,0 +1,24 @@
+name: Publish tested JVT 2.2.0
+on:
+  push:
+    branches: [release/publish-v2.2.0]
+    paths: [.github/workflows/publish-v2.2.0.yml]
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/publish-verified-windows.yml
+    with:
+      version: '2.2.0'
+      target: 'b350e15643a938f8521fc538bb9de86a11367749'
+      run_id: '47398320335'
+      portable_artifact: '15876877724'
+      portable_digest: '766c0b4ac49159bb58ba030ca70f74d75013623acf56501b3286b610308dd411'
+      installer_artifact: '15876558710'
+      installer_digest: '70c6ebb11df2abe71048953c2d22065481ab4f2727d6e060a65af9131fb37b94'
+      notes: |
+        JVT is now available as a per-user Windows x64 installer or a portable ZIP. Both use the same tested self-contained build. Setup adds a Start menu entry and optional desktop shortcut, supports silent install and uninstall, and preserves projects, recordings, exports, and settings. The portable ZIP still works independently.
+        
+        The installer is unsigned and may trigger SmartScreen. Verify your chosen download against SHA256SUMS.txt. Native FFmpeg is not bundled; JVT's setup assistant still handles it.
