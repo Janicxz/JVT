@@ -196,6 +196,7 @@ namespace JVTWpf
                     try
                     {
                         var jobs = QueueBatch(snapshot, dialog.Choice);
+                        _ = MainWindow.NotifyWhenExportCompletes(jobs);
                         presetStatus.Text = UiText.Format("Queued {0} outputs.", jobs.Length);
                         ShowExportQueue();
                     }
