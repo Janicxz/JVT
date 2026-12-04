@@ -15,6 +15,7 @@ namespace JVTWpf
     internal sealed class BatchExportChoice
     {
         internal ExportPreset Mp4;
+        internal ExportPreset WebM;
         internal AnimationOptions Gif;
         internal AnimationOptions WebP;
     }
@@ -68,6 +69,9 @@ namespace JVTWpf
         internal BatchExportChoice Choice { get; private set; }
 
         internal BatchExportWindow(VideoClip[] clips, ExportPresets presets, bool webp)
+            : this(clips, presets, webp, false) { }
+
+        internal BatchExportWindow(VideoClip[] clips, ExportPresets presets, bool webp, bool webmAvailable)
         {
             Title = UiText.Get("Batch export");
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -86,13 +90,17 @@ namespace JVTWpf
             var preset = new ComboBox { ItemsSource = presets.Items.Select(item => UiText.Get(item.Name)),
                 SelectedIndex = presets.Items.FindIndex(item => item.Name == presets.Active), Margin = new Thickness(0, 4, 0, 3) };
             panel.Children.Add(preset);
+            var webm = new CheckBox { Content = "WebM (.webm)", IsEnabled = webmAvailable, Margin = new Thickness(0, 7, 0, 3) };
+            panel.Children.Add(webm);
+            panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = UiText.Get(webmAvailable
+                ? "WebM uses the selected preset’s dimensions and rate, without its size cap or Fast mode." : WebMExport.Unavailable) });
             var count = new TextBlock { Margin = new Thickness(0, 9, 0, 5), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             AnimationFields gif = null, animatedWebp = null;
             var submit = new Button { HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(12, 5, 12, 5), IsDefault = true };
             Action update = () =>
             {
                 int jobs = clips.Length * ((mp4.IsChecked == true ? 1 : 0) + (gif?.Enabled.IsChecked == true ? 1 : 0)
-                    + (animatedWebp?.Enabled.IsChecked == true ? 1 : 0));
+                    + (animatedWebp?.Enabled.IsChecked == true ? 1 : 0) + (webm.IsChecked == true ? 1 : 0));
                 count.Text = UiText.Format("{0} jobs · existing files will not be overwritten", jobs);
                 submit.Content = UiText.Format("Queue {0} outputs", jobs);
                 submit.IsEnabled = jobs > 0;
@@ -100,8 +108,12 @@ namespace JVTWpf
             gif = new AnimationFields(panel, false, true, update);
             animatedWebp = new AnimationFields(panel, true, webp, update);
             if (!webp) panel.Children.Add(new TextBlock { Text = UiText.Get("Animated WebP is unavailable in this FFmpeg build.") });
-            mp4.Checked += (s, e) => { preset.IsEnabled = true; update(); };
-            mp4.Unchecked += (s, e) => { preset.IsEnabled = false; update(); };
+            RoutedEventHandler videoChanged = (s, e) =>
+            { preset.IsEnabled = mp4.IsChecked == true || webm.IsChecked == true; update(); };
+            mp4.Checked += videoChanged;
+            mp4.Unchecked += videoChanged;
+            webm.Checked += videoChanged;
+            webm.Unchecked += videoChanged;
             panel.Children.Add(count);
             panel.Children.Add(new TextBlock { Text = ExportPlan.OutputFolder, TextTrimming = TextTrimming.CharacterEllipsis,
                 ToolTip = ExportPlan.OutputFolder });
@@ -113,12 +125,13 @@ namespace JVTWpf
             {
                 try
                 {
-                    if (mp4.IsChecked == true && preset.SelectedIndex < 0) preset.SelectedIndex = 0;
+                    if ((mp4.IsChecked == true || webm.IsChecked == true) && preset.SelectedIndex < 0) preset.SelectedIndex = 0;
                     var choice = new BatchExportChoice { Mp4 = mp4.IsChecked == true ? presets.Items[preset.SelectedIndex] : null,
+                        WebM = webm.IsChecked == true ? presets.Items[preset.SelectedIndex] : null,
                         Gif = gif.Read(), WebP = animatedWebp.Read() };
                     ValidateBatch(clips, choice);
                     ExportQueue.Shared.VerifyCapacity(clips.Length * ((choice.Mp4 != null ? 1 : 0) +
-                        (choice.Gif != null ? 1 : 0) + (choice.WebP != null ? 1 : 0)));
+                        (choice.Gif != null ? 1 : 0) + (choice.WebP != null ? 1 : 0) + (choice.WebM != null ? 1 : 0)));
                     Choice = choice;
                     DialogResult = true;
                 }
@@ -131,9 +144,10 @@ namespace JVTWpf
 
         internal static void ValidateBatch(VideoClip[] clips, BatchExportChoice choice)
         {
-            if (clips.Length == 0 || (choice.Mp4 == null && choice.Gif == null && choice.WebP == null))
+            if (clips.Length == 0 || (choice.Mp4 == null && choice.Gif == null && choice.WebP == null && choice.WebM == null))
                 throw new InvalidDataException(UiText.Get("Select at least one source and output format."));
             choice.Mp4?.Validate();
+            choice.WebM?.Validate();
             foreach (var clip in clips)
             {
                 if (!File.Exists(clip.filePath) || clip.End <= clip.Start)
@@ -171,10 +185,13 @@ namespace JVTWpf
                 bool webp = false;
                 try { webp = await Task.Run(() => AnimationOptions.SupportsWebP(token), token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is IOException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception) { }
+                bool webm = false;
+                try { webm = await Task.Run(() => WebMExport.Supports(token), token).ConfigureAwait(false); }
+                catch (Exception ex) when (FfmpegDependencyInstaller.IsInstallError(ex)) { }
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (token.IsCancellationRequested) return;
-                    var dialog = new BatchExportWindow(snapshot, presets, webp) { Owner = owner ?? DialogOwner };
+                    var dialog = new BatchExportWindow(snapshot, presets, webp, webm) { Owner = owner ?? DialogOwner };
                     if (dialog.ShowDialog() != true) return;
                     try
                     {
@@ -241,6 +258,9 @@ namespace JVTWpf
                 if (choice.Mp4 != null)
                     jobs.Add(new ExportSnapshot(new ObservableCollection<VideoClip> { clip },
                         choice.Mp4, presets.Naming, encoder, EncoderCpuReady(choice.Mp4.Codec) && retryH264OnCpu.IsChecked == true, notice));
+                if (choice.WebM != null)
+                    jobs.Add(new ExportSnapshot(new ObservableCollection<VideoClip> { clip },
+                        choice.WebM, presets.Naming, null, false, null, true));
                 if (choice.Gif != null) jobs.Add(new ExportSnapshot(clip, i + 1, choice.Gif, presets.Naming));
                 if (choice.WebP != null) jobs.Add(new ExportSnapshot(clip, i + 1, choice.WebP, presets.Naming));
             }
