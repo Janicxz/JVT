@@ -11,23 +11,11 @@ namespace JVTWpf
     internal static class AppPaths
     {
         internal static readonly string Root = AppDomain.CurrentDomain.BaseDirectory;
-        internal static bool IsX64Evaluation
-        {
-            get
-            {
-#if JVT_X64_EVALUATION
-                return true;
-#else
-                return false;
-#endif
-            }
-        }
-        internal static string Output { get { return Path.Combine(Root, IsX64Evaluation ? "evaluation-videos" : "videos"); } }
+        internal static string Output { get { return Path.Combine(Root, "videos"); } }
         internal static string Settings
         {
             get
             {
-                if (IsX64Evaluation) return Path.Combine(Root, "evaluation-settings");
                 return File.Exists(Path.Combine(Root, "JVT.portable")) ? Path.Combine(Root, "settings")
                     : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JVT");
             }

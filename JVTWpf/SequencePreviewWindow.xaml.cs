@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -139,7 +139,7 @@ namespace JVTWpf
             Rebuild();
         }
 
-        // A live FFME surface stays in its original host. Dock this content before
+        // A live playback surface stays in its original host. Dock this content before
         // the Window has ever been shown, and close its playback before removing it.
         internal FrameworkElement TakeContentForDock()
         {

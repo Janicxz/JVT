@@ -107,7 +107,7 @@ namespace JVTWpf
                 }, token).ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    // FFME can clear MediaInfo before the WPF window's Closing event runs.
+                    // The playback backend can clear its media metadata before the WPF window's Closing event runs.
                     // Publish only while the same source remains open; use its captured duration.
                     if (closing || !sourcePlayback.IsOpen || sourcePlayback.Duration <= TimeSpan.Zero ||
                         !string.Equals(path, currentClip?.filePath, StringComparison.OrdinalIgnoreCase) ||

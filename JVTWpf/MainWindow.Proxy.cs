@@ -267,7 +267,7 @@ namespace JVTWpf
         {
             try
             {
-                // In 4.1 the MediaReady callback can precede autoplay. Send all
+                // The playback-ready callback can precede autoplay. Send all
                 // native commands from the dispatcher after that callback exits.
                 await Task.Delay(120).ConfigureAwait(false);
                 Func<bool> isCurrent = () => !closing && ReferenceEquals(proxySwitching, moving);

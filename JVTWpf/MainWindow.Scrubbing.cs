@@ -118,7 +118,7 @@ namespace JVTWpf
         private async Task RunSourceScrubAsync(SourceScrub scrub)
         {
             // All gesture and playback properties belong to the WPF dispatcher.
-            // FFME completes commands off-thread, and callers are not guaranteed
+            // The playback backend completes commands off-thread, and callers are not guaranteed
             // to have a DispatcherSynchronizationContext to capture.
             Func<bool> current = () => ReferenceEquals(sourceScrub, scrub) && CanScrubSource();
             try
@@ -191,7 +191,7 @@ namespace JVTWpf
 
         private async Task<bool> AwaitScrubCommand(Task<bool> command, Func<bool> reached, string operation)
         {
-            // FFME can publish the new state before its command task completes.
+            // The playback backend can publish the new state before its command task completes.
             // Observe either signal without sending a second command behind it.
             for (int attempt = 0; attempt < 120; attempt++)
             {

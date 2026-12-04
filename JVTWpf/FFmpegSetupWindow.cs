@@ -87,7 +87,7 @@ namespace JVTWpf
             automatic.Children.Add(installProgress);
             panel.Children.Add(automatic);
             panel.Children.Add(Text("Manual and offline installation"));
-            panel.Children.Add(Text("Get the original compatible playback DLL set or keep a known working copy. Get a standalone Windows encoder package from a distributor listed by FFmpeg. Review its source, license and published checksums before extracting it."));
+            panel.Children.Add(Text("Get the matching x64 FFmpeg 9 libraries from the Flyleaf 3.11.3 release. The standalone encoder and probe are separate. Check the source, license and archive checksum before extracting."));
             panel.Children.Add(Text(UiText.Format("Put the complete playback DLL set in {0}. Put ffmpeg.exe and ffprobe.exe together in ffmpeg/encoder. Back up existing files before copying and restart JVT after changing playback DLLs.",
                 "ffmpeg/" + FFmpegSetupCheck.PlaybackFolderName)));
             var destination = new TextBox { Text = runtimeRoot, IsReadOnly = true, Margin = new Thickness(0, 6, 0, 4) };
@@ -97,6 +97,7 @@ namespace JVTWpf
             var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
             var folder = MakeButton("Open JVT folder", () => OpenDirectory(Path.GetDirectoryName(runtimeRoot)));
             actions.Children.Add(folder);
+            actions.Children.Add(MakeButton("Flyleaf playback download page", () => OpenDirectory(FlyleafRuntime.ReleasePage)));
             inspect = MakeButton("Inspect extracted folder…", InspectFolder);
             actions.Children.Add(inspect);
             recheck = MakeButton("Recheck installed tools", async () => await RecheckAsync());
@@ -297,23 +298,13 @@ namespace JVTWpf
             return InspectDetailed(root, installed, token, out ready, out encoderReady);
         }
 
-        internal static string PlaybackFolderName =>
-#if JVT_FLYLEAF_EVALUATION
-            "playback-flyleaf-x64";
-#else
-            AppPaths.IsX64Evaluation ? "playback-x64-evaluation" : "playback";
-#endif
-        internal static string PlaybackDescription =>
-#if JVT_FLYLEAF_EVALUATION
-            "64-bit Flyleaf FFmpeg 9 shared DLLs";
-#else
-            AppPaths.IsX64Evaluation ? "64-bit FFmpeg 4.1 shared DLLs" : "32-bit FFmpeg 4.1 shared DLLs";
-#endif
+        internal const string PlaybackFolderName = FlyleafRuntime.FolderName;
+        internal const string PlaybackDescription = "64-bit Flyleaf FFmpeg 9 shared DLLs";
         internal static string[] InspectDetailed(string root, bool installed, CancellationToken token, out bool ready, out bool encoderReady)
         {
             bool playbackReady = true;
-            bool x64 = AppPaths.IsX64Evaluation;
-            string playback = x64 && installed ? Path.Combine(root, PlaybackFolderName) : FFmpegRuntime.PlaybackPath(root);
+            string playback = Path.Combine(root, PlaybackFolderName);
+            if (!installed && !Directory.Exists(playback)) playback = Directory.Exists(Path.Combine(root, "FFmpeg")) ? Path.Combine(root, "FFmpeg") : root;
             string encoder = FFmpegRuntime.EncoderPath(root);
             if (!installed && !File.Exists(encoder))
             {
@@ -323,19 +314,15 @@ namespace JVTWpf
             string probe = Path.Combine(Path.GetDirectoryName(encoder), "ffprobe.exe");
             var results = new string[3];
             results[0] = UiText.Get("Files found · startup verifies loading");
-#if JVT_FLYLEAF_EVALUATION
-            foreach (var dll in FlyleafEvaluationRuntime.NativeLibraries)
-#else
-            foreach (var dll in FFmpegRuntime.PlaybackDlls)
-#endif
+            foreach (var dll in FlyleafRuntime.NativeLibraries)
             {
                 token.ThrowIfCancellationRequested();
                 string path = Path.Combine(playback, dll);
                 if (!File.Exists(path)) { playbackReady = false; results[0] = UiText.Format("Missing {0}", dll); break; }
-                if (!IsNativeFile(path, !x64, true) || !FFmpegRuntime.PlaybackMachineMatches(path, x64))
+                if (!IsNativeFile(path, false, true) || !FFmpegRuntime.PlaybackMachineMatches(path, true))
                 {
                     playbackReady = false;
-                    results[0] = UiText.Format(x64 ? "Incompatible x64 DLL: {0}" : "Incompatible x86 DLL: {0}", dll);
+                    results[0] = UiText.Format("Incompatible x64 DLL: {0}", dll);
                     break;
                 }
             }

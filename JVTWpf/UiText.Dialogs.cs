@@ -43,13 +43,16 @@ namespace JVTWpf
             target["FFmpeg setup assistant"] = "FFmpegin asennusavustaja";
             target["Check the tools JVT uses for preview, export, and media details."] = "Tarkista JVT:n esikatselussa, viennissä ja mediatiedoissa tarvittavat työkalut.";
             target["Playback runtime"] = "Esikatselun ajonaikaiset kirjastot";
-            target["32-bit FFmpeg 4.1 shared DLLs"] = "FFmpeg 4.1:n 32-bittiset DLL-tiedostot";
             target["Standalone FFmpeg"] = "Erillinen FFmpeg";
             target["Standalone Windows ffmpeg.exe"] = "Erillinen Windowsin ffmpeg.exe";
             target["FFprobe"] = "FFprobe";
             target["ffprobe.exe from the same package as ffmpeg.exe"] = "ffprobe.exe samasta paketista kuin ffmpeg.exe";
             target["Manual installation · no downloads or runtime file changes by JVT"] = "Käsinasennus · JVT ei lataa tai muuta FFmpeg-tiedostoja";
-            target["Get the original compatible playback DLL set or keep a known working copy. Get a standalone Windows encoder package from a distributor listed by FFmpeg. Review its source, license and published checksums before extracting it."] = "Hanki alkuperäinen yhteensopiva DLL-sarja tai käytä toimivaa kopiota. Hanki erillinen Windowsin vientipaketti FFmpegin listaamalta jakelijalta. Tarkista lähde, lisenssi ja julkaistut tarkistussummat ennen paketin purkamista.";
+            target["Get the matching x64 FFmpeg 9 libraries from the Flyleaf 3.11.3 release. The standalone encoder and probe are separate. Check the source, license and archive checksum before extracting."] = "Hanki yhteensopivat 64-bittiset FFmpeg 9 -kirjastot Flyleaf 3.11.3 -julkaisusta. Erilliset koodaus- ja tiedontarkistustyökalut asennetaan erikseen. Tarkista lähde, lisenssi ja tarkistussumma ennen purkamista.";
+            target["64-bit Flyleaf FFmpeg 9 shared DLLs"] = "64-bittiset Flyleafin FFmpeg 9 -kirjastot";
+            target["Flyleaf playback download page"] = "Flyleafin lataussivu";
+            target["Flyleaf playback requires Windows x64."] = "Flyleaf-esikatselu vaatii Windows x64:n.";
+            target["Missing or incompatible x64 Flyleaf FFmpeg 9 library: {0}. Put the matched shared DLLs in {1}."] = "Flyleafin 64-bittinen FFmpeg 9 -kirjasto puuttuu tai ei ole yhteensopiva: {0}. Kopioi yhteensopivat DLL-tiedostot kansioon {1}.";
             target["Back up any existing runtime before copying. Put the complete playback DLL set in ffmpeg/playback and copy ffmpeg.exe and ffprobe.exe together to ffmpeg/encoder. Restart JVT after changing the playback DLLs. If a repair fails, close JVT and restore the backup."] = "Varmuuskopioi vanhat tiedostot ennen kopiointia. Kopioi koko DLL-sarja kansioon ffmpeg/playback sekä ffmpeg.exe ja ffprobe.exe yhdessä kansioon ffmpeg/encoder. Käynnistä JVT uudelleen DLL-muutosten jälkeen. Jos korjaus ei onnistu, sulje JVT ja palauta varmuuskopio.";
             target["FFmpeg installation location"] = "FFmpegin asennuskansio";
             target["Open JVT folder"] = "Avaa JVT:n kansio";
@@ -61,7 +64,6 @@ namespace JVTWpf
             target["Selected folder (inspection only):"] = "Valittu kansio (vain tarkistus):";
             target["Files found · startup verifies loading"] = "Tiedostot löytyivät · lataus tarkistetaan käynnistyksessä";
             target["Missing {0}"] = "Puuttuu: {0}";
-            target["Incompatible x86 DLL: {0}"] = "Yhteensopimaton x86-DLL: {0}";
             target["Version {0} differs from FFmpeg. Use the same package."] = "Versio {0} ei vastaa FFmpegiä. Käytä samaa pakettia.";
             target["Incompatible Windows executable: {0}"] = "Yhteensopimaton Windows-ohjelma: {0}";
             target["File found · not executed"] = "Tiedosto löytyi · ei käynnistetty";
@@ -277,7 +279,6 @@ namespace JVTWpf
             target["Folder with playable recordings"] = "Kansio, jossa on toistettavia tallenteita";
             target["New recording available: {0}"] = "Uusi tallenne saatavilla: {0}";
             target["Incompatible x64 DLL: {0}"] = "Yhteensopimaton x64-kirjasto: {0}";
-            target["64-bit FFmpeg 4.1 shared DLLs"] = "64-bittiset FFmpeg 4.1 -kirjastot";
             target["Existing media library folder"] = "Aiemmin lisätty mediakirjaston kansio";
             target["Quick-start guide…"] = "Pikaopas…";
             target["Quick-start guide"] = "Pikaopas";

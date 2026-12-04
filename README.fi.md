@@ -48,7 +48,7 @@ Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shi
 
 Uudessa työtilassa video vie suurimman osan ikkunasta. Toistokohta ja toistopainikkeet ovat videon alla, ja pikavienti on edelleen näkyvissä alareunassa. Avaa leikkeet **Jono**-painikkeella, leikkeen asetukset **Näytä**-valikosta ja kohokohta-, istunto- ja rajaustoiminnot **Muokkaustyökalut**-painikkeella. Näytä-valikosta voit palauttaa oletusasettelun tai vaihtaa erillisiin ikkunoihin. JVT muistaa aiemmin tallennetun työtilan ja paneelikoot.
 
-Valitse **Näytä → Irrota lähde-esikatselu…**, jos haluat siirtää videon toiselle näytölle. Erillinen ikkuna käyttää samaa toistoa, ääntä ja toistokohtaa kuin pääikkuna. **Palauta pääikkunaan**, Esc tai ikkunan sulkeminen palauttaa esikatselun. Koosteen esikatseluun vaihtaminen palauttaa lähde-esikatselun pääikkunaan.
+Valitse **Näytä → Irrota lähde-esikatselu…**, jos haluat siirtää videon toiselle näytölle. Erillinen ikkuna näyttää saman videon. Käytä pääikkunan säätimiä tai erillisen ikkunan pikanäppäimiä. **Palauta lähde-esikatselu**, Esc tai ikkunan sulkeminen palauttaa esikatselun. Koosteen esikatseluun vaihtaminen palauttaa lähde-esikatselun pääikkunaan.
 
 ## Toistoväli ja avainruudut
 
@@ -91,8 +91,10 @@ Windows x64: **Lataa ja asenna koodaustyökalut** hakee puuttuvat erilliset FFmp
 
 FFmpeg-tiedostoja ei toimiteta Windows-paketissa. JVT käyttää kahta erillistä osaa:
 
-- `ffmpeg/playback/`: keskenään yhteensopivat **32-bittiset FFmpeg 4.1 -DLL-tiedostot**. Uusimmat DLL-tiedostot eivät käy tähän kansioon. Käytä aiemmin toimineita tiedostoja tai [alkuperäistä DLL-sarjaa](https://github.com/Janicxz/JVT/tree/985437c2fd821df6a5a0df2450cd3c71ec0d34ba/JVTWpf/ffmpeg).
-- `ffmpeg/encoder/`: erilliset `ffmpeg.exe` ja `ffprobe.exe` samasta staattisesta Windows-paketista. Valitse esimerkiksi [FFmpegin lataussivulla](https://ffmpeg.org/download.html#build-windows) listattu paketti, joka sisältää `libx264`:n. 64-bittinen vientiohjelma käy 64-bittisessä Windowsissa.
+- `ffmpeg/playback-flyleaf-x64/`: kopioi seitsemän yhteensopivaa **64-bittistä FFmpeg 9 -DLL-tiedostoa** [Flyleaf 3.11.3 -paketin](https://github.com/SuRGeoNix/Flyleaf/releases/tag/v3.11.3) `FFmpeg`-kansiosta. Paketin SHA-256 on `1280cb89c6c5bc6d7d776152274167651c92a0b83fc1507e7106c6cdee3b1d18`. Älä kopioi Flyleaf-soitinta, lisäosia tai vanhoja 32-bittisiä kirjastoja.
+- `ffmpeg/encoder/`: erilliset `ffmpeg.exe` ja `ffprobe.exe` samasta 64-bittisestä Windows-paketista, joka sisältää `libx264`:n. Voit asentaa varmennetun työkalupaketin myös asennusavustajasta.
+
+JVT vaatii 64-bittisen Windowsin. .NET 10 sisältyy ZIP-pakettiin. Kun esikatselukirjastot ovat paikallaan, käynnistä `JVTWpf.exe` normaalisti. Päivittäessäsi pura uusi paketti omaan kansioonsa. Voit kopioida `settings`- ja `videos`-kansiot vanhasta asennuksesta, mutta älä kopioi vanhoja esikatselukirjastoja.
 
 [Muut toiminnot ja tarkemmat ohjeet englanniksi](README.md).
 
