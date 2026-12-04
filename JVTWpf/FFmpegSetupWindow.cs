@@ -40,7 +40,10 @@ namespace JVTWpf
 
         internal FFmpegSetupWindow(string runtimeRoot, string startupError = null) : this(runtimeRoot, startupError, false) { }
 
-        internal FFmpegSetupWindow(string runtimeRoot, string startupError, bool embedded, bool restartAfterPlaybackSetup = false)
+        internal FFmpegSetupWindow(string runtimeRoot, string startupError, bool embedded)
+            : this(runtimeRoot, startupError, embedded, false) { }
+
+        internal FFmpegSetupWindow(string runtimeRoot, string startupError, bool embedded, bool restartAfterPlaybackSetup)
         {
             this.runtimeRoot = runtimeRoot;
             this.embedded = embedded;

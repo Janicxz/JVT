@@ -36,10 +36,15 @@ namespace JVTWpf
         internal bool Applied { get; private set; }
         internal bool RestartAfterSetup { get; private set; }
 
-        internal RecordingSetupWizard(string startupError = null, bool restartAfterPlaybackSetup = false) : this(FFmpegRuntime.InstallationRoot,
+        internal RecordingSetupWizard(string startupError = null) : this(startupError, false) { }
+
+        internal RecordingSetupWizard(string startupError, bool restartAfterPlaybackSetup) : this(FFmpegRuntime.InstallationRoot,
             RecordingSetupPreferences.DefaultPath, RecordingFolders.DefaultPath, MediaLibrary.DefaultPath, startupError, restartAfterPlaybackSetup) { }
 
-        internal RecordingSetupWizard(string runtime, string preference, string recentPath, string libraryPath, string startupError, bool restartAfterPlaybackSetup = false)
+        internal RecordingSetupWizard(string runtime, string preference, string recentPath, string libraryPath, string startupError)
+            : this(runtime, preference, recentPath, libraryPath, startupError, false) { }
+
+        internal RecordingSetupWizard(string runtime, string preference, string recentPath, string libraryPath, string startupError, bool restartAfterPlaybackSetup)
         {
             preferenceFile = preference;
             recentFile = recentPath;
