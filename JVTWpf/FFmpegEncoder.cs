@@ -317,9 +317,11 @@ namespace JVTWpf
                     inputs.AppendFormat("-i \"{0}\" ", renderedPaths[clip]);
                     if (normalizeMerge)
                     {
-                        // A copied source may not match the other clips' dimensions, FPS or audio format.
+                        // Copied segments can differ in geometry, frame rate and audio layout.
+                        // Both filters use the same demuxed input clock: starting each stream
+                        // at its own first sample would erase a legitimate audio/video offset.
                         silence.AppendFormat(CultureInfo.InvariantCulture,
-                            "[{0}:v:0]scale={1}:{2}:force_original_aspect_ratio=decrease,pad={1}:{2}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,fps={3},setpts=PTS-STARTPTS[v{0}];",
+                            "[{0}:v:0]scale={1}:{2}:force_original_aspect_ratio=decrease,pad={1}:{2}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,fps={3}:start_time=0[v{0}];",
                             i, videoWidth, videoHeight, videoFramerate);
                         streams.AppendFormat("[v{0}]", i);
                     }
@@ -331,7 +333,7 @@ namespace JVTWpf
                         if (normalizeMerge)
                         {
                             silence.AppendFormat(CultureInfo.InvariantCulture,
-                                "[{0}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a{0}];", i);
+                                "[{0}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,aresample=48000:async=1:first_pts=0[a{0}];", i);
                             streams.AppendFormat("[a{0}]", i);
                         }
                         else streams.AppendFormat("[{0}:a:0]", i);

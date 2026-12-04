@@ -17,7 +17,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using JVTWpf;
 
-internal static class WindowsFFmpegSmoke
+internal static partial class WindowsFFmpegSmoke
 {
     [STAThread]
     private static int Main(string[] args)
@@ -114,6 +114,7 @@ internal static class WindowsFFmpegSmoke
             }
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
+            TestMixedRateTiming(dir);
             TestPresetUi(dir, sample);
             TestBatchExport(dir, sample);
             TestModernCodecExport(dir, sample);
