@@ -2772,8 +2772,13 @@ internal static class WindowsFFmpegSmoke
             var status = (TextBlock)dialog.FindName("renderedPreviewStatus");
             WaitForDispatcher(() => status.Text.StartsWith("Ready"), "the rendered preview's actual video decoder");
             var player = PlaybackOf(dialog, "player");
-            if (player.VideoWidth != 320 || !player.HasAudio || queue.Count != 1 || clip.End != TimeSpan.FromSeconds(2))
-                throw new Exception("Rendered preview did not decode supported settings or changed the queue.");
+            WaitForDispatcher(() => player.IsOpen && player.HasVideo && player.Snapshot()?.PixelWidth == 320,
+                "the rendered preview's decoded 320px frame");
+            if (queue.Count != 1 || clip.End != TimeSpan.FromSeconds(2))
+                throw new Exception("Rendered preview changed the clip queue.");
+            // The Windows runner intentionally has no audio output. Decode the
+            // actual rendered file's audio instead of relying on the audio renderer.
+            RunFfmpeg(ffmpeg, "-i \"" + player.MediaPath + "\" -map 0:a:0 -f null NUL");
             CapturePresetWindow(dialog, "jvt-issue-61.png");
             clip.End = TimeSpan.FromSeconds(1.75);
             WaitForDispatcher(() => status.Text.Contains("stale"), "the preview to detect a changed selected clip");
