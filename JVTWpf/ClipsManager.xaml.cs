@@ -66,6 +66,10 @@ namespace JVTWpf
         private bool quickAfterProbe;
         private bool cpuReady = true; // Software is the default until detection reports otherwise.
         private H264EncoderOption[] detected = new H264EncoderOption[0];
+        private readonly QuickExportShareRow quickShare;
+        private bool updatingQuickSharePreference;
+        private string QuickClipboardPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(presetPath)), "copy-quick-exports.txt");
+        internal QuickExportShareRow LatestQuickExport => quickShare;
         internal static readonly RoutedUICommand QuickExportCommand = new RoutedUICommand("Quick export", "QuickExport", typeof(ClipsManager));
 
         public ClipsManager(ObservableCollection<VideoClip> videoClipsList) : this(videoClipsList, ExportPresets.DefaultPath)
@@ -227,6 +231,12 @@ namespace JVTWpf
             PreviewKeyDown += QueuePreviewKeyDown;
             ShortcutMap.Changed += RefreshShortcutLabels;
             Closed += (sender, args) => ShortcutMap.Changed -= RefreshShortcutLabels;
+            quickShare = new QuickExportShareRow();
+            exportPaneContent.Children.Add(quickShare);
+            copyQuickExports.IsChecked = QuickExportClipboardPreference.Load(QuickClipboardPath);
+            copyQuickExports.Checked += SaveQuickSharePreference;
+            copyQuickExports.Unchecked += SaveQuickSharePreference;
+            Activated += (sender, args) => RefreshQuickSharePreference();
             quickExportButton.Command = QuickExportCommand;
             videoClips.CollectionChanged += QuickScopeCollectionChanged;
             Closed += (s, e) =>
@@ -985,16 +995,47 @@ namespace JVTWpf
             StartExport(true, new[] { clip });
         }
 
-        private async void StartExport(bool quick, IEnumerable<VideoClip> clips = null)
+        internal void ExportEntireSource(VideoClip clip)
+        {
+            StartExport(true, new[] { clip }, allowClipboard: false);
+        }
+
+        private void RefreshQuickSharePreference()
+        {
+            updatingQuickSharePreference = true;
+            copyQuickExports.IsChecked = QuickExportClipboardPreference.Load(QuickClipboardPath);
+            updatingQuickSharePreference = false;
+        }
+
+        private void SaveQuickSharePreference(object sender, RoutedEventArgs args)
+        {
+            if (updatingQuickSharePreference) return;
+            try { QuickExportClipboardPreference.Save(QuickClipboardPath, copyQuickExports.IsChecked == true); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                RefreshQuickSharePreference();
+                presetStatus.Text = UiText.Get("Could not save the clipboard preference.");
+            }
+        }
+
+        private async void StartExport(bool quick, IEnumerable<VideoClip> clips = null, bool allowClipboard = true)
         {
             if (loadingMixer || !CommitClipEdit()) return;
+            // Do not change clipboard behavior for an already queued job if the user later opts in.
+            bool copyOnFinish = quick && allowClipboard && QuickExportClipboardPreference.Load(QuickClipboardPath);
             try
             {
                 var results = await ExportClipsAsync(quick, clips ?? videoClips).ConfigureAwait(false);
                 if (results.Count > 0)
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (dockOwner != null && quick) presetStatus.Text = UiText.Format("{0} output(s) saved.", results.Count);
+                        if (quick)
+                        {
+                            presetStatus.Text = UiText.Format("{0} output(s) saved.", results.Count);
+                            if (!closed)
+                                quickShare.ShowOutputs(results, copyOnFinish && HostVisible &&
+                                    QuickExportClipboardPreference.Load(QuickClipboardPath));
+                        }
                         else if (HostVisible) new ExportResultsWindow(results) { Owner = DialogOwner }.Show();
                     }).Task.ConfigureAwait(false);
             }

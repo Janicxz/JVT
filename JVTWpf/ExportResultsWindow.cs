@@ -181,14 +181,22 @@ namespace JVTWpf
 
         private DataObject SelectedFileDrop(out int count)
         {
+            var data = BuildFileDrop(Outputs.SelectedItems.Cast<ExportResult>(), out count, out string error);
+            if (error != null) status.Text = error;
+            return data;
+        }
+
+        internal static DataObject BuildFileDrop(IEnumerable<ExportResult> results, out int count, out string error)
+        {
             count = 0;
+            error = null;
             var paths = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var result in Outputs.SelectedItems.Cast<ExportResult>())
+            foreach (var result in results)
             {
                 if (!File.Exists(result.Path))
                 {
-                    status.Text = UiText.Format("Output no longer exists: {0}", Path.GetFileName(result.Path));
+                    error = UiText.Format("Output no longer exists: {0}", Path.GetFileName(result.Path));
                     return null;
                 }
                 try
@@ -199,24 +207,24 @@ namespace JVTWpf
                     {
                         if (result.Bytes <= 0 || file.Length != result.Bytes)
                         {
-                            status.Text = UiText.Format("Output has changed since export: {0}", Path.GetFileName(result.Path));
+                            error = UiText.Format("Output has changed since export: {0}", Path.GetFileName(result.Path));
                             return null;
                         }
                     }
                 }
                 catch (FileNotFoundException)
                 {
-                    status.Text = UiText.Format("Output no longer exists: {0}", Path.GetFileName(result.Path));
+                    error = UiText.Format("Output no longer exists: {0}", Path.GetFileName(result.Path));
                     return null;
                 }
                 catch (DirectoryNotFoundException)
                 {
-                    status.Text = UiText.Format("Output no longer exists: {0}", Path.GetFileName(result.Path));
+                    error = UiText.Format("Output no longer exists: {0}", Path.GetFileName(result.Path));
                     return null;
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    status.Text = UiText.Format("Output is busy or unavailable: {0}", Path.GetFileName(result.Path));
+                    error = UiText.Format("Output is busy or unavailable: {0}", Path.GetFileName(result.Path));
                     return null;
                 }
                 if (seen.Add(result.Path)) paths.Add(result.Path);

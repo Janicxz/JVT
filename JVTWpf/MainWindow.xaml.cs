@@ -835,7 +835,8 @@ namespace JVTWpf
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             EnsureWorkspaceManager();
-            managerWindow.ExportHighlight(clip);
+            if (entireRecording) managerWindow.ExportEntireSource(clip);
+            else managerWindow.ExportHighlight(clip);
         }
 
         private void CreateWorkspaceManager()
