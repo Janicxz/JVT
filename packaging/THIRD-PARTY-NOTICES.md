@@ -2,8 +2,8 @@
 
 The application ZIP includes these managed dependencies and their notices in the licenses folder:
 
-- [FlyleafLib 3.11.3](https://www.nuget.org/packages/FlyleafLib/3.11.3): LGPL-3.0-or-later. Download the [corresponding Flyleaf source](https://github.com/SuRGeoNix/Flyleaf/archive/6f68a695bac7c5b6cf56af34189bdcbb4193193d.zip).
-- [Flyleaf.FFmpeg.Bindings 9.0.0](https://www.nuget.org/packages/Flyleaf.FFmpeg.Bindings/9.0.0): LGPL-3.0-or-later. Download the [corresponding bindings and generator source](https://github.com/SuRGeoNix/Flyleaf.FFmpeg.Generator/archive/e4233d8e251cce033a37b3bed7f07f1a6b390d0a.zip).
+- [FlyleafLib 3.11.18](https://www.nuget.org/packages/FlyleafLib/3.11.18): LGPL-3.0-or-later. Download the [corresponding Flyleaf source](https://github.com/SuRGeoNix/Flyleaf/archive/7ae33108ef766e2a5e9652e09b1685098ee366ef.zip).
+- [Flyleaf.FFmpeg.ABI 9.0.0](https://www.nuget.org/packages/Flyleaf.FFmpeg.ABI/9.0.0): MIT. See the [package source revision](https://github.com/SuRGeoNix/Flyleaf.FFmpeg.ABI/tree/764b7ee584695691675038ef67ab28b09cad81a2) and the included upstream MIT notice.
 - [GongSolutions.WPF.DragDrop 2.0.6](https://www.nuget.org/packages/gong-wpf-dragdrop/2.0.6): BSD 3-Clause.
 
 The LGPL and referenced GPL license texts are in `licenses/`. The Flyleaf components are unmodified and ship as separate managed DLLs. You can replace them with compatible builds; no single-file packaging or assembly merging is used.

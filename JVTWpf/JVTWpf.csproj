@@ -15,7 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets/JVT.ico" />
-    <PackageReference Include="FlyleafLib" Version="3.11.3" />
+    <PackageReference Include="FlyleafLib" Version="3.11.18" />
     <PackageReference Include="gong-wpf-dragdrop" Version="2.0.6" />
   </ItemGroup>
 </Project>
