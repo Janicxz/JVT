@@ -25,6 +25,14 @@ internal static class WindowsFFmpegSmoke
         try
         {
             string sample = Path.GetFullPath(args[0]);
+            if (args.Length == 3)
+            {
+                if (new FileInfo(args[1]).Length > PortableUpdates.ZipLimit)
+                    throw new Exception("The published portable ZIP exceeds the updater's download limit.");
+                using (var zip = File.OpenRead(args[1]))
+                    PortableUpdates.ValidateArchive(zip, args[2]);
+                Console.WriteLine("The actual portable ZIP meets the updater's integrity and size checks.");
+            }
             string dir = AppDomain.CurrentDomain.BaseDirectory;
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;

@@ -181,17 +181,18 @@ jobs:
           pwsh -NoProfile -File ./tests/Test-Flyleaf.ps1 -Package $portable
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./tests/WindowsRecoverySmoke.ps1 -Portable $portable -Sample $spaced
-          dotnet publish tests/WindowsFFmpegSmoke.csproj -c Release -r win-x64 --self-contained false -o smoke
+          dotnet publish tests/WindowsFFmpegSmoke.csproj -c Release -r win-x64 --self-contained true -o smoke
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item smoke/WindowsFFmpegSmoke.* $bin
           Remove-Item (Join-Path $bin "JVT.portable")
+          $zipPath = (Resolve-Path JVT-Windows-Portable.zip).Path
           $smoke = Join-Path $bin 'WindowsFFmpegSmoke.exe'
           Push-Location $env:RUNNER_TEMP
           try {
             $env:JVT_PRESET_SCREENSHOTS = Join-Path $env:GITHUB_WORKSPACE "preset-screenshots"
             $env:JVT_INSTALLER_ONLINE = '1'
             Write-Host 'Running Windows WPF and encoding smoke suite'
-            & $smoke $sample
+            & $smoke $sample $zipPath $env:GITHUB_SHA
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } finally {
             Pop-Location
