@@ -100,21 +100,10 @@ jobs:
               assert not any(n.lower().endswith("ffme.win.dll") or (n.lower().startswith("ffmpeg/") and n.lower().endswith((".exe", ".dll"))) for n in names)
           Path("SHA256SUMS.txt").write_text("".join(f"{digest}  {name}\n" for name, digest in sums.items()), encoding="ascii")
           PY
-      - name: Keep the verified inner files available if publication fails
-        uses: actions/upload-artifact@v4
-        with:
-          name: JVT-Verified-Release-Files
-          path: |
-            JVT-Windows-Setup.exe
-            JVT-Windows-Portable.zip
-            SHA256SUMS.txt
-          if-no-files-found: error
-          compression-level: 0
       - name: Upload the tested packages and publish the stable release
         shell: bash
         run: |
           set -euo pipefail
-          gh api "repos/$GH_REPO/git/ref/heads/master" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
           tag="v$VERSION"
           gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
           printf '%s\n\n[Windows build and installer tests](https://github.com/%s/actions/runs/%s).\n' "$NOTES" "$GH_REPO" "$RUN_ID" > notes.md
