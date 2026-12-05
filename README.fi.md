@@ -52,7 +52,7 @@ Pikaviennin jälkeen voit kopioida tai vetää uusimmat tiedostot toiseen sovell
 
 Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shift-näppäimellä. **Kopioi videotiedosto** tai **Ctrl+C** tulosluettelossa kopioi leikepöydälle Windowsin tiedostoluettelon lataamatta videoita muistiin. Voit myös vetää valitut tiedostot toiseen sovellukseen. Liittäminen ja pudottaminen toimivat vain sovelluksissa, jotka tukevat Windowsin tiedostomuotoista leikepöytää tai pudotusta. **Kopioi tiedostopolku** kopioi polun tekstinä, ja **Avaa kohdekansio** avaa tiedostot Resurssienhallinnassa.
 
-JVT näyttää lyhyen ilmoituksen, kun itse käynnistämäsi vienti valmistuu, eikä avaa erillistä tulosikkunaa. Jos automaattinen kopiointi on käytössä, ilmoitus kertoo, onnistuiko kopiointi leikepöydälle. Ilmoitukset voi poistaa käytöstä kohdasta **Asetukset → Ilmoita, kun vienti valmistuu**. Valmiit tiedostot löytyvät edelleen vientihistoriasta. Taustailmoitukset noudattavat Windowsin ilmoitusasetuksia. Seurantakansion automaattisista vienneistä ei tule ilmoitusta.
+JVT näyttää lyhyen ilmoituksen, kun itse käynnistämäsi vienti valmistuu, eikä avaa erillistä tulosikkunaa. Jos automaattinen kopiointi on käytössä, ilmoitus kertoo, onnistuiko kopiointi leikepöydälle. Ilmoitukset voi poistaa käytöstä kohdasta **Asetukset → Ilmoita, kun vienti valmistuu**. Valmiit tiedostot löytyvät edelleen vientihistoriasta. JVT näyttää ilmoitukset oletuksena Windowsin ilmoitusalueella ilman ääntä ja noudattaa Windowsin ilmoitusasetuksia. Jos haluat nähdä ilmoitukset muokkauksen aikana JVT-ikkunassa, poista **Asetukset → Käytä Windowsin ilmoituksia** käytöstä. Seurantakansion automaattisista vienneistä ei tule ilmoitusta.
 
 ## Työtila
 

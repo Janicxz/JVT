@@ -28,20 +28,45 @@ internal static class WindowsFFmpegSmoke
         grid.Children.Add(input);
         var window = new Window { Width = 700, Height = 300, Title = "Export notification smoke", Content = grid };
         bool foreground = true;
+        var clock = DateTime.UtcNow;
+        var outcome = ExportShellOutcome.Accepted;
         var system = new List<string>();
         window.Show();
         try
         {
             using (var service = new ExportCompletionNotifications(grid, window.Dispatcher, settings,
-                () => foreground, (title, body) => system.Add(title + "|" + body)))
+                () => foreground, (title, body) => { system.Add(title + "|" + body); return outcome; }, () => clock))
             {
-                if (!service.Enabled || !ExportCompletionNotifications.ReadPreference(settings))
+                if (!service.Enabled || !service.PreferWindows || !ExportCompletionNotifications.ReadPreference(settings))
                     throw new Exception("JVT notifications aren't default-on.");
                 window.Activate();
                 input.Focus();
                 var focusBefore = Keyboard.FocusedElement;
                 var first = new ExportResult(Path.Combine(folder, "first.mp4"), 1048576, 2);
                 var second = new ExportResult(Path.Combine(folder, "second.webm"), 2097152, 1);
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 1 || !system.Single().Contains("first.mp4") ||
+                    !ReferenceEquals(Keyboard.FocusedElement, focusBefore))
+                    throw new Exception("Foreground export didn't exclusively use the Windows corner without moving focus.");
+                clock = clock.AddSeconds(6);
+                outcome = ExportShellOutcome.Suppressed;
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 2)
+                    throw new Exception("An OS suppression was bypassed with an editor toast.");
+                clock = clock.AddSeconds(6);
+                outcome = ExportShellOutcome.Unavailable;
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (!service.InAppVisible || system.Count != 3)
+                    throw new Exception("An unavailable Windows shell didn't fall back in the active editor.");
+                service.Hide();
+                service.SavePreferWindows(false);
+                if (service.PreferWindows || ExportCompletionNotifications.ReadPreference(Path.ChangeExtension(settings, ".corner.txt")) || !service.Enabled)
+                    throw new Exception("Corner preference didn't persist independently of completion notifications.");
+                system.Clear();
+                outcome = ExportShellOutcome.Accepted;
                 service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested, false);
                 service.Submit(Array.Empty<ExportResult>(), ExportClipboardOutcome.NotRequested);
                 service.Flush();
@@ -3293,6 +3318,11 @@ internal static class WindowsFFmpegSmoke
             ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
             ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
             ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+            var notifications = (ExportCompletionNotifications)typeof(MainWindow)
+                .GetField("exportNotifications", hidden).GetValue(window);
+            var priorCorner = notifications.PreferWindows;
+            // Keep exercising in-editor feedback independently of shell preferences.
+            notifications.SavePreferWindows(false);
             requestExport();
             WaitForDispatcher(() => jobs.Count > before, "the marked-range export to be submitted");
             var job = (ExportJob)jobs[jobs.Count - 1];
@@ -3308,8 +3338,6 @@ internal static class WindowsFFmpegSmoke
             string output = Path.Combine(AppPaths.Output, markedRange.OutputName);
             if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
                 throw new Exception("The marked range did not render without altering the queue: " + job.Details);
-            var notifications = (ExportCompletionNotifications)typeof(MainWindow)
-                .GetField("exportNotifications", hidden).GetValue(window);
             window.Activate();
             if (window.IsActive)
             {
@@ -3323,6 +3351,7 @@ internal static class WindowsFFmpegSmoke
                 CapturePresetWindow(window, "jvt-issue-144.png");
                 notifications.Hide();
             }
+            notifications.SavePreferWindows(priorCorner);
             var ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg", "encoder", "ffmpeg.exe");
             RunFfmpeg(ffmpeg, "-i \"" + output + "\" -map 0:v:0 -f null NUL");
             var ffprobe = Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(ffmpeg), "ffprobe"), ".exe");

@@ -9,6 +9,7 @@ namespace JVTWpf
             target["Copy or drag completed files to an app that accepts files."] = "Kopioi tai vedä valmis tiedosto sovellukseen, joka ottaa vastaan tiedostoja.";
             target["Copy video file"] = "Kopioi videotiedosto";
             target["Show export completion notifications"] = "Ilmoita, kun vienti valmistuu";
+            target["Use Windows notification corner"] = "Käytä Windowsin ilmoituksia";
             target["Couldn't save the export notification preference."] = "Vienti-ilmoitusten asetusta ei voitu tallentaa.";
             target["Dismiss notification"] = "Sulje ilmoitus";
             target["Export complete"] = "Vienti valmis";

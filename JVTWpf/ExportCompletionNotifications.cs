@@ -16,16 +16,20 @@ using System.Windows.Threading;
 namespace JVTWpf
 {
     internal enum ExportClipboardOutcome { NotRequested, Copied, Failed }
+    internal enum ExportShellOutcome { Accepted, Suppressed, Unavailable }
 
     // Only explicit user actions submit to this service. Watch-folder work and
     // individual encoder attempts never enter it.
     internal sealed class ExportCompletionNotifications : IDisposable
     {
         internal const string PreferenceLabel = "Show export completion notifications";
+        internal const string CornerLabel = "Use Windows notification corner";
         private readonly string preferencePath;
+        private readonly string cornerPath;
         private readonly Grid host;
         private readonly Func<bool> isForeground;
-        private readonly Action<string, string> systemNotification;
+        private readonly Func<string, string, ExportShellOutcome> systemNotification;
+        private readonly Func<DateTime> utcNow;
         private readonly Border toast;
         private readonly TextBlock heading = new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock detail = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
@@ -44,12 +48,15 @@ namespace JVTWpf
         }
 
         internal ExportCompletionNotifications(Grid host, Dispatcher dispatcher, string preferencePath,
-            Func<bool> isForeground, Action<string, string> systemNotification)
+            Func<bool> isForeground, Func<string, string, ExportShellOutcome> systemNotification, Func<DateTime> utcNow = null)
         {
             this.host = host;
             this.preferencePath = preferencePath;
             this.isForeground = isForeground;
             this.systemNotification = systemNotification;
+            this.utcNow = utcNow ?? (() => DateTime.UtcNow);
+            cornerPath = Path.ChangeExtension(preferencePath, ".corner.txt");
+            PreferWindows = ReadPreference(cornerPath);
             Enabled = ReadPreference(preferencePath);
             toast = new Border
             {
@@ -86,6 +93,7 @@ namespace JVTWpf
         }
 
         internal bool Enabled { get; private set; }
+        internal bool PreferWindows { get; private set; }
         internal bool InAppVisible { get { return toast.IsVisible; } }
         internal string LastHeading { get { return heading.Text; } }
         internal string LastDetail { get { return detail.Text; } }
@@ -99,16 +107,28 @@ namespace JVTWpf
 
         internal void SaveEnabled(bool value)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(preferencePath));
-            var temp = preferencePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            WriteToggle(preferencePath, value);
+            Enabled = value;
+            if (!value) { collect.Stop(); waiting.Clear(); Hide(); }
+        }
+
+        internal void SavePreferWindows(bool value)
+        {
+            WriteToggle(cornerPath, value);
+            PreferWindows = value;
+            Hide();
+        }
+
+        private static void WriteToggle(string path, bool value)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(temp, value ? "on" : "off");
-                File.Move(temp, preferencePath, true);
+                File.Move(temp, path, true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
-            Enabled = value;
-            if (!value) { collect.Stop(); waiting.Clear(); Hide(); }
         }
 
         internal void Submit(IEnumerable<ExportResult> results, ExportClipboardOutcome clipboard,
@@ -132,8 +152,10 @@ namespace JVTWpf
             try
             {
                 bool foreground = isForeground();
-                var remaining = lastSystemUtc.AddSeconds(5) - DateTime.UtcNow;
-                if (!foreground && remaining > TimeSpan.Zero)
+                bool useShell = !foreground || PreferWindows;
+                var now = utcNow();
+                var remaining = lastSystemUtc.AddSeconds(5) - now;
+                if (useShell && remaining > TimeSpan.Zero)
                 {
                     collect.Interval = remaining;
                     collect.Start();
@@ -141,29 +163,32 @@ namespace JVTWpf
                 }
                 var completed = waiting.ToList();
                 waiting.Clear();
-                if (foreground)
+                if (useShell)
                 {
-                    if (toast.Visibility == Visibility.Visible) shown.AddRange(completed);
-                    else shown = completed;
-                    string title, body;
-                    Describe(shown, out title, out body);
-                    heading.Text = title;
-                    detail.Text = body;
-                    copy.Visibility = shown.Any(x => x.Clipboard == ExportClipboardOutcome.Failed)
-                        ? Visibility.Visible : Visibility.Collapsed;
-                    toast.Visibility = Visibility.Visible; // Never activate, focus, or create a window.
-                    UIElementAutomationPeer.CreatePeerForElement(heading)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-                    dismiss.Stop();
-                    dismiss.Start();
+                    string shellTitle, shellBody;
+                    Describe(completed, out shellTitle, out shellBody);
+                    var result = systemNotification(shellTitle, shellBody);
+                    if (result != ExportShellOutcome.Unavailable || !foreground)
+                    {
+                        // Never bypass system silence/fullscreen by opening an in-app toast.
+                        // Windows owns the placement and chooses whether to show the banner.
+                        Hide();
+                        lastSystemUtc = now;
+                        return;
+                    }
                 }
-                else
-                {
-                    Hide(); // No later replay of a Windows notification on refocus.
-                    string title, body;
-                    Describe(completed, out title, out body);
-                    lastSystemUtc = DateTime.UtcNow;
-                    systemNotification(title, body);
-                }
+                if (toast.Visibility == Visibility.Visible) shown.AddRange(completed);
+                else shown = completed;
+                string title, body;
+                Describe(shown, out title, out body);
+                heading.Text = title;
+                detail.Text = body;
+                copy.Visibility = shown.Any(x => x.Clipboard == ExportClipboardOutcome.Failed)
+                    ? Visibility.Visible : Visibility.Collapsed;
+                toast.Visibility = Visibility.Visible; // Never activate, focus, or create a window.
+                UIElementAutomationPeer.CreatePeerForElement(heading)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                dismiss.Stop();
+                dismiss.Start();
             }
             catch (Exception ex)
             {
@@ -242,20 +267,21 @@ namespace JVTWpf
 
         internal SilentExportShellNotification(Window owner) { this.owner = owner; }
 
-        internal void Show(string title, string body)
+        internal ExportShellOutcome Show(string title, string body)
         {
             // Accepts notifications (5); the shell suppresses interruptions for
             // fullscreen, presentations, quiet time and OS-configured policies.
             int state;
-            if (SHQueryUserNotificationState(out state) != 0 || state != 5) return;
+            if (SHQueryUserNotificationState(out state) != 0) return ExportShellOutcome.Unavailable;
+            if (state != 5) return ExportShellOutcome.Suppressed;
             var window = new WindowInteropHelper(owner).Handle;
-            if (window == IntPtr.Zero) return;
+            if (window == IntPtr.Zero) return ExportShellOutcome.Unavailable;
             if (!registered)
             {
                 icon = LoadIcon(IntPtr.Zero, new IntPtr(32512)); // Shared IDI_APPLICATION; no disposal.
                 data = new NotifyIconData { Size = Marshal.SizeOf(typeof(NotifyIconData)), Window = window,
                     Id = 0x4A5654, Flags = 0x2 | 0x4, Icon = icon, Tip = "JVT", Title = "", Info = "" };
-                if (!ShellNotifyIcon(0, ref data)) return;
+                if (!ShellNotifyIcon(0, ref data)) return ExportShellOutcome.Unavailable;
                 registered = true;
             }
             data.Flags = 0x10 | 0x40; // NIF_INFO | NIF_REALTIME
@@ -263,7 +289,10 @@ namespace JVTWpf
             data.Timeout = 5000;
             data.Title = Limit(title, 63);
             data.Info = Limit(body, 255);
-            if (!ShellNotifyIcon(1, ref data)) registered = false;
+            if (ShellNotifyIcon(1, ref data)) return ExportShellOutcome.Accepted;
+            ShellNotifyIcon(2, ref data);
+            registered = false;
+            return ExportShellOutcome.Suppressed;
         }
 
         private static string Limit(string text, int length) =>

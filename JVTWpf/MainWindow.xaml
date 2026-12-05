@@ -91,6 +91,7 @@
                 <MenuItem x:Name="keyboardShortcutsMenu" Header="{local:UiTextExtension 'Keyboard shortcuts…'}"/>
                 <MenuItem x:Name="playbackPerformanceMenu" Header="{local:UiTextExtension 'Playback performance'}"/>
                 <MenuItem x:Name="exportNotificationsMenu" Header="{local:UiTextExtension 'Show export completion notifications'}" IsCheckable="True"/>
+                <MenuItem x:Name="exportCornerMenu" Header="{local:UiTextExtension 'Use Windows notification corner'}" IsCheckable="True"/>
             </MenuItem>
                 </Menu>
             </DockPanel>
