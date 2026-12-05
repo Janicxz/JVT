@@ -135,6 +135,10 @@ function Start-WizardAndCheck([string]$Root) {
     $script:app = Start-Process -FilePath (Join-Path $Root 'JVTWpf.exe') -PassThru -WorkingDirectory $scratch
     $condition = [Windows.Automation.PropertyCondition]::new(
         [Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$script:app.Id)
+    $selectEnglish = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'setupLanguage-en')
+    $continueLanguage = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'continueSetupLanguage')
     $stop = [Diagnostics.Stopwatch]::StartNew()
     do {
         $script:app.Refresh()
@@ -146,6 +150,12 @@ function Start-WizardAndCheck([string]$Root) {
                 if ($node.Current.Name -ceq 'Setup wizard') {
                     Write-Host 'Fresh installed app opened the dependency setup wizard with no native FFmpeg.'
                     return
+                }
+                $english = $node.FindFirst([Windows.Automation.TreeScope]::Descendants, $selectEnglish)
+                $continue = $node.FindFirst([Windows.Automation.TreeScope]::Descendants, $continueLanguage)
+                if ($null -ne $english -and $null -ne $continue -and $continue.Current.IsEnabled) {
+                    $english.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                    $continue.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
                 }
             } catch [Windows.Automation.ElementNotAvailableException] { }
         }
@@ -187,7 +197,16 @@ function Wait-Uninstalled([string]$Root) {
         Start-Sleep -Milliseconds 200
     } while ($timer.Elapsed.TotalSeconds -lt 25)
     Read-InstallerTrace 'Uninstall completion'
-    throw 'The uninstaller did not remove the application and its integrations.'
+    $remaining = @()
+    $key = $reg.OpenSubKey($keyName)
+    if ($key) {
+        try { $remaining += 'Installed Apps registration' } finally { $key.Dispose() }
+    }
+    if (Test-Path -LiteralPath (Join-Path $Root 'JVTWpf.exe')) { $remaining += 'JVTWpf.exe' }
+    if (Test-Path -LiteralPath $startLink) { $remaining += 'Start menu shortcut' }
+    if (Test-Path -LiteralPath $desktopLink) { $remaining += 'desktop shortcut' }
+    if (!(Test-InstallerStopped)) { $remaining += 'installer mutex' }
+    throw "Uninstall did not finish in time. Remaining footprint: $($remaining -join ', ')."
 }
 
 function Add-PreservationFixture([string]$Path) {

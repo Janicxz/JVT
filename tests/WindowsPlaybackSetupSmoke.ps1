@@ -64,7 +64,52 @@ try {
         throw "Setup control did not appear: $Value."
     }
 
+    # Check the real fresh-launch path before any dependency instructions or downloads.
+    # Select Japanese by stable UI Automation ID, not by the runner's display language.
+    $chooseBy = (Get-Date).AddSeconds(30)
+    $japanese = $null
+    do {
+        if ($process.HasExited) { throw 'Fresh launch exited before the language picker.' }
+        $japanese = Find-Control Id 'setupLanguage-ja'
+        if ($null -ne $japanese) { break }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $chooseBy)
+    if ($null -eq $japanese -or $null -ne (Find-Control Id 'installRequiredFfmpeg')) {
+        throw 'Japanese was not offered before the FFmpeg instructions.'
+    }
+    $japanese.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Invoke-Control Id 'continueSetupLanguage'
+    $localizedBy = (Get-Date).AddSeconds(30)
+    $localizedInstall = $null
+    do {
+        if ($process.HasExited) { throw 'Fresh launch exited after choosing Japanese.' }
+        $localizedInstall = Find-Control Id 'installRequiredFfmpeg'
+        if ($null -ne $localizedInstall) { break }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $localizedBy)
+    $languageFile = Join-Path $Portable 'settings/language.txt'
+    if ($null -eq $localizedInstall -or $localizedInstall.Current.Name -notmatch '[\u3040-\u30ff\u4e00-\u9faf]' -or
+        !(Test-Path -LiteralPath $languageFile) -or (Get-Content -LiteralPath $languageFile -Raw).Trim() -cne 'ja') {
+        throw 'FFmpeg instructions did not open in Japanese or the preference was not saved.'
+    }
+    if ((Test-Path (Join-Path $root 'avcodec-63.dll')) -or (Test-Path (Join-Path $encoder 'ffmpeg.exe'))) {
+        throw 'Choosing a language started an unsolicited download.'
+    }
+    Write-Host 'Fresh launch offered Japanese before FFmpeg, localized dependency setup, and persisted the choice.'
+    # The existing one-click install/restart checks below intentionally exercise the English wording.
+    Invoke-Control Id 'cancelRecordingSetup'
+    if (!$process.WaitForExit(7000)) {
+        throw 'Closing the dependency wizard did not end the first launch.'
+    }
+    'en' | Set-Content -LiteralPath $languageFile -Encoding ascii
+    if ($Sample) {
+        $process = Start-Process $app -ArgumentList @('--open', ('"{0}"' -f $sampleFile.Name)) -WorkingDirectory $sampleFile.DirectoryName -RedirectStandardError $setupError -PassThru
+    } else {
+        $process = Start-Process $app -WorkingDirectory $env:RUNNER_TEMP -RedirectStandardError $setupError -PassThru
+    }
+    $null = $process.Handle
     Invoke-Control Id 'installRequiredFfmpeg'
+    if ($null -ne (Find-Control Id 'continueSetupLanguage')) { throw 'A saved language did not skip the first-run picker.' }
     Invoke-Control Name 'No'
     Write-Host 'Declined the combined download on the first attempt.'
     if ((Test-Path (Join-Path $root 'avcodec-63.dll')) -or (Test-Path (Join-Path $encoder 'ffmpeg.exe'))) {

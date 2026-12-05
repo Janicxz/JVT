@@ -39,7 +39,34 @@ namespace JVTWpf
             bool flyleafSmoke = FlyleafRuntime.SoftwareTest && e.Args.Length == 3 && e.Args[0] == "--smoke-flyleaf";
             var recordingArgs = afterPlaybackSetup ? e.Args.Skip(1).ToArray() :
                 (flyleafSmoke ? new[] { e.Args[1] } : e.Args);
-            if (!checkOnly) UiText.LoadPreference();
+            if (!checkOnly)
+            {
+                UiText.LoadPreference();
+                if (!flyleafSmoke && !afterPlaybackSetup && ShouldOfferSetupLanguage())
+                {
+                    // Choose before constructing any localized UI. A successful choice also
+                    // persists across FFmpeg repair and the first-run playback relaunch.
+                    var previousShutdownMode = ShutdownMode;
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    bool continueSetup;
+                    try
+                    {
+                        var language = new SetupLanguageWindow();
+                        continueSetup = language.ShowDialog() == true;
+                        MainWindow = null;
+                    }
+                    finally
+                    {
+                        ShutdownMode = previousShutdownMode;
+                    }
+                    if (!continueSetup)
+                    {
+                        Shutdown(0);
+                        return;
+                    }
+                    UiText.LoadPreference();
+                }
+            }
             string initialRecording = null;
             if (!checkOnly)
             {
@@ -170,6 +197,22 @@ namespace JVTWpf
                     (recording == null ? "" : Environment.NewLine + UiText.Get("Then open your recording again.")),
                     UiText.Get("Setup wizard"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
+            }
+        }
+
+        internal static bool ShouldOfferSetupLanguage(string settings = null)
+        {
+            settings = settings ?? AppPaths.Settings;
+            if (!ShouldOfferRecordingSetup(settings)) return false;
+            try
+            {
+                var saved = File.ReadAllText(Path.Combine(settings, "language.txt")).Trim();
+                return !UiText.AvailableLanguages.Any(choice =>
+                    string.Equals(choice.Code, saved, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return true;
             }
         }
 
