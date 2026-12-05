@@ -14,12 +14,66 @@ namespace JVTWpf
         private CancellationTokenSource timelineRequest;
         private string timelinePath;
         private long timelineLength;
-        private bool timelineAudio;
+        private bool timelineAudio, timelineUpdatingTrackList;
+        private WaveformTrack[] timelineTracks;
+        private (long Length, long Modified)? timelineTrackStamp;
+        private int? timelineSelectedTrack;
+
+        private sealed class WaveformTrack
+        {
+            internal WaveformTrack(AudioStream audio)
+            {
+                Index = audio.Index;
+                Label = $"#{audio.Index} · {audio.Label}";
+            }
+
+            internal int Index { get; }
+            public string Label { get; }
+        }
+
+        private void UpdateTimelineTracks(WaveformTrack[] tracks, int? selectedTrack,
+            (long Length, long Modified)? stamp = null)
+        {
+            timelineUpdatingTrackList = true;
+            try
+            {
+                timelineTracks = tracks;
+                timelineTrackStamp = stamp;
+                timelineSelectedTrack = selectedTrack;
+                timelineWaveformTrack.ItemsSource = tracks;
+                timelineWaveformTrack.SelectedItem = tracks?.FirstOrDefault(track => track.Index == selectedTrack);
+                timelineWaveformTrack.Visibility = tracks?.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            finally { timelineUpdatingTrackList = false; }
+        }
+
+        private static AudioStream[] DiscoverWaveformTracks(string path, CancellationToken token)
+        {
+            try { return AudioMixer.Probe(path, token); }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
+                ex is ArgumentException || ex is InvalidOperationException || ex is System.ComponentModel.Win32Exception ||
+                ex is System.Runtime.Serialization.SerializationException)
+            {
+                // A missing/failing ffprobe should not remove the video timeline or the existing first-track fallback.
+                return null;
+            }
+        }
+        private bool restoringTimelineVisibility;
+
+        private string TimelinePreferencePath
+        {
+            get
+            {
+                string layout = Path.GetFullPath(workspaceSettingsPath);
+                string suffix = workspaceMode == WorkspaceMode.Simple ? "-timeline-simple.txt" : "-timeline-advanced.txt";
+                return Path.Combine(Path.GetDirectoryName(layout), Path.GetFileNameWithoutExtension(layout) + suffix);
+            }
+        }
 
         private void InitializeVisualTimeline()
         {
-            visualTimelineToggle.Checked += (s, e) => ToggleVisualTimeline(true);
-            visualTimelineToggle.Unchecked += (s, e) => ToggleVisualTimeline(false);
+            visualTimelineToggle.Checked += (s, e) => TimelineVisibilityChanged(true);
+            visualTimelineToggle.Unchecked += (s, e) => TimelineVisibilityChanged(false);
             timelineEditClip.Click += (s, e) =>
             {
                 if (managerWindow == null || managerWindow.dataGridClips.SelectedItem == null)
@@ -34,6 +88,13 @@ namespace JVTWpf
             timelineBack.Click += (s, e) => PanTimeline(-1);
             timelineForward.Click += (s, e) => PanTimeline(1);
             timelineFit.Click += (s, e) => SetTimelineViewport(0, timelineLength);
+            timelineWaveformTrack.SelectionChanged += (s, e) =>
+            {
+                var track = timelineWaveformTrack.SelectedItem as WaveformTrack;
+                if (timelineUpdatingTrackList || track == null || timelineSelectedTrack == track.Index) return;
+                timelineSelectedTrack = track.Index;
+                SetTimelineViewport(timelineSurface.ViewStart, timelineSurface.ViewEnd, reload: true);
+            };
             timelineSurface.ScrubStarted += BeginSourceScrub;
             timelineSurface.ScrubMoved += time => MoveSourceScrub(time, true);
             timelineSurface.ScrubCompleted += time => MoveSourceScrub(time, false);
@@ -43,6 +104,50 @@ namespace JVTWpf
                 timelineDelay.Stop();
                 await LoadVisualTimelineAsync();
             };
+        }
+
+        private void RestoreTimelineVisibility()
+        {
+            bool show = workspaceMode == WorkspaceMode.Advanced;
+            try
+            {
+                string[] lines = File.ReadAllLines(TimelinePreferencePath);
+                if (lines.Length == 2 && lines[0] == "JVT-timeline-1")
+                {
+                    if (lines[1] == "visible") show = true;
+                    if (lines[1] == "hidden") show = false;
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            restoringTimelineVisibility = true;
+            try { visualTimelineToggle.IsChecked = show; }
+            finally { restoringTimelineVisibility = false; }
+        }
+
+        private void TimelineVisibilityChanged(bool show)
+        {
+            ToggleVisualTimeline(show);
+            if (restoringTimelineVisibility || workspaceSettingsPath == null) return;
+            try
+            {
+                string path = TimelinePreferencePath;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllLines(temporary, new[] { "JVT-timeline-1", show ? "visible" : "hidden" });
+                    if (File.Exists(path)) File.Replace(temporary, path, null);
+                    else File.Move(temporary, path);
+                }
+                finally
+                {
+                    if (File.Exists(temporary)) File.Delete(temporary);
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                workspaceStatus.Text = sessionStatus.Text = UiText.Get("Couldn't save the workspace layout: ") + ex.Message;
+            }
         }
 
         private void ToggleVisualTimeline(bool show)
@@ -80,6 +185,7 @@ namespace JVTWpf
             timelineSurface.CancelPointer();
             timelinePath = null;
             timelineLength = 0;
+            UpdateTimelineTracks(null, null);
             timelineSurface.Preview = null;
             timelineSurface.ViewStart = timelineSurface.ViewEnd = timelineSurface.PlayTicks = 0;
             timelinePlayhead.Text = SequencePreviewWindow.Clock(TimeSpan.Zero);
@@ -103,7 +209,8 @@ namespace JVTWpf
                 timelinePath = path;
                 timelineLength = SourceTimelineDuration.Ticks;
                 timelineAudio = originalSourceAudio;
-                SetTimelineViewport(0, timelineLength);
+                UpdateTimelineTracks(null, null);
+                SetTimelineViewport(0, timelineLength, reload: true);
             }
             DrawTimelineMarkers(sourceScrub?.Target ?? sourcePlayback.Position);
         }
@@ -150,9 +257,9 @@ namespace JVTWpf
             SetTimelineViewport(start, start + width);
         }
 
-        private void SetTimelineViewport(long start, long end)
+        private void SetTimelineViewport(long start, long end, bool reload = false)
         {
-            if (start == timelineSurface.ViewStart && end == timelineSurface.ViewEnd && timelineSurface.Preview != null) return;
+            if (!reload && start == timelineSurface.ViewStart && end == timelineSurface.ViewEnd && timelineSurface.Preview != null) return;
             StopTimelineRequest();
             timelineSurface.ViewStart = start;
             timelineSurface.ViewEnd = end;
@@ -184,13 +291,43 @@ namespace JVTWpf
             var path = timelinePath;
             var start = timelineSurface.ViewStart;
             var end = timelineSurface.ViewEnd;
-            var audio = timelineAudio;
+            var audioFallback = timelineAudio;
+            var sourceHasAudio = originalSourceAudio;
+            var previousStamp = timelineTrackStamp;
+            var knownTracks = timelineTracks != null;
+            var trackIndex = timelineSelectedTrack;
+            AudioStream[] discovered = null;
+            (long Length, long Modified) stamp = default;
+            bool needsDiscovery = false, audio = false;
             try
             {
-                var preview = await Task.Run(() => TimelineSampler.Load(path, start, end, audio, token), token).ConfigureAwait(false);
+                var preview = await Task.Run(() =>
+                {
+                    var file = new FileInfo(path);
+                    stamp = (file.Length, file.LastWriteTimeUtc.Ticks);
+                    needsDiscovery = !knownTracks || previousStamp != stamp;
+                    if (needsDiscovery)
+                    {
+                        discovered = DiscoverWaveformTracks(path, token);
+                        if (discovered == null || !trackIndex.HasValue || !discovered.Any(track => track.Index == trackIndex.Value))
+                            trackIndex = discovered?.FirstOrDefault(track => track.Index >= 0)?.Index;
+                    }
+                    // An empty discovery is authoritative. A failed discovery falls back to the first audio stream.
+                    audio = trackIndex.HasValue || (needsDiscovery ? discovered == null && sourceHasAudio : audioFallback);
+                    return trackIndex.HasValue ? TimelineSampler.LoadTrack(path, start, end, trackIndex.Value, token) :
+                        TimelineSampler.Load(path, start, end, audio, token);
+                }, token).ConfigureAwait(false);
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (token.IsCancellationRequested || !ReferenceEquals(timelineRequest, request) || closing) return;
+                    if (needsDiscovery)
+                    {
+                        // Future viewports use the selected track or the existing first-track fallback.
+                        timelineAudio = audio;
+                        var tracks = discovered?.Where(track => track.Index >= 0).DistinctBy(track => track.Index)
+                            .Select(track => new WaveformTrack(track)).ToArray() ?? Array.Empty<WaveformTrack>();
+                        UpdateTimelineTracks(tracks, trackIndex, stamp);
+                    }
                     timelineSurface.Preview = preview;
                     timelineSurface.InvalidateVisual();
                     bool thumbnails = preview.Frames.Any(frame => frame != null);

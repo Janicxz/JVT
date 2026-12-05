@@ -34,6 +34,7 @@ namespace JVTWpf
     {
         private ObservableCollection<VideoClip> videoClips;
         internal bool WebM { get; set; }
+        internal bool ShareableMp4 { get; set; }
         internal string SoftwareCodec { get; set; } = "libx264";
         internal int? Quality { get; set; }
         internal string HardwareCodec { get; set; } = "h264_nvenc";
@@ -169,6 +170,10 @@ namespace JVTWpf
             }
         }
 
+        // Fast stream copy stays unchanged. These muxer options apply only to accurate
+        // H.264 Discord outputs, including capped retries and CPU fallback.
+        private string ShareableMuxerOptions => !WebM && ShareableMp4 ? " -movflags +faststart" : "";
+
         private List<ExportResult> EncodeCore(ExportPlan plan, string staging, int videoWidth, int videoHeight,
             int videoBitrate, int videoFramerate, bool hwAccel, long maxBytes, bool preferFast)
         {
@@ -187,7 +192,7 @@ namespace JVTWpf
                     sourcesByFile.Add(clip.filePath, streams);
                 }
                 var mix = clip.CustomAudio;
-                var graph = clip.Loudness == null ? AudioGraph.Create(mix.Active(streams), mix.Separate, mix.LimitPeaks)
+                var graph = clip.Loudness == null ? AudioGraph.Create(mix.Active(streams), mix.Separate, mix.LimitPeaks, mix.Redactions, clip.Start)
                     : ClipLoudness.ExportGraph(clip, streams);
                 if (clip.Merge && graph.Outputs > 1)
                     throw new InvalidDataException(clip.OutputName +
@@ -275,8 +280,8 @@ namespace JVTWpf
                     {
                         string audioOptions = audio == 0 ? "-an" : VideoAudioOptions(audio);
                         ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                            "{0}{1}{2}{3} -r {4} {5}{8} -t {6:c} -y \"{7}\"",
-                            input, codec, videoFilter, RateOptions(video, clipSizeLimit, Quality, codec), videoFramerate, audioOptions, duration, temporary, outputSeek),
+                            "{0}{1}{2}{3} -r {4} {5}{8} -t {6:c}{9} -y \"{7}\"",
+                            input, codec, videoFilter, RateOptions(video, clipSizeLimit, Quality, codec), videoFramerate, audioOptions, duration, temporary, outputSeek, ShareableMuxerOptions),
                             titleFile == null ? null : staging);
                         if (audio != 0 && clip.Loudness != null)
                             ClipLoudness.ValidateEncodedPeak(temporary, audioTracks, clip.Loudness.Ceiling, Cancellation);
@@ -328,9 +333,11 @@ namespace JVTWpf
                     inputs.AppendFormat("-i \"{0}\" ", renderedPaths[clip]);
                     if (normalizeMerge)
                     {
-                        // A copied source may not match the other clips' dimensions, FPS or audio format.
+                        // Copied segments can differ in geometry, frame rate and audio layout.
+                        // Both filters use the same demuxed input clock: starting each stream
+                        // at its own first sample would erase a legitimate audio/video offset.
                         silence.AppendFormat(CultureInfo.InvariantCulture,
-                            "[{0}:v:0]scale={1}:{2}:force_original_aspect_ratio=decrease,pad={1}:{2}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,fps={3},setpts=PTS-STARTPTS[v{0}];",
+                            "[{0}:v:0]scale={1}:{2}:force_original_aspect_ratio=decrease,pad={1}:{2}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,fps={3}:start_time=0[v{0}];",
                             i, videoWidth, videoHeight, videoFramerate);
                         streams.AppendFormat("[v{0}]", i);
                     }
@@ -343,7 +350,7 @@ namespace JVTWpf
                         if (normalizeMerge)
                         {
                             silence.AppendFormat(CultureInfo.InvariantCulture,
-                                "[{0}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a{0}];", i);
+                                "[{0}:a:0]aformat=sample_rates=48000:channel_layouts=stereo,aresample=48000:async=1:first_pts=0[a{0}];", i);
                             streams.AppendFormat("[a{0}]", i);
                         }
                         else streams.AppendFormat("[{0}:a:0]", i);
@@ -362,10 +369,10 @@ namespace JVTWpf
                 Publish(results, WithEncoder(hwAccel, fallback, codec => VerifiedExport.WriteWithAudioTracks(
                     destination, !WebM && CanOverwrite(destination), maxBytes, seconds, videoBitrate, includeAudio ? 192 : 0, 1,
                     (temporary, video, audio) => ffmpegCommandExecute(string.Format(CultureInfo.InvariantCulture,
-                        "{0}{1}{2}{3} -filter_complex \"{4}{5}concat=n={6}{7}\"{8} {9} -y \"{10}\"",
+                        "{0}{1}{2}{3} -filter_complex \"{4}{5}concat=n={6}{7}\"{8} {9}{11} -y \"{10}\"",
                         inputs, codec, RateOptions(video, maxBytes, Quality, codec),
-                        includeAudio ? (WebM ? " " + VideoAudioOptions(audio) : " -c:a aac -b:a " + audio + "k") : " -an", silence, streams, merge.Count,
-                        concatOutput, maps, sync, temporary)),
+                        includeAudio ? (WebM || ShareableMp4 ? " " + VideoAudioOptions(audio) : " -c:a aac -b:a " + audio + "k") : " -an", silence, streams, merge.Count,
+                        concatOutput, maps, sync, temporary, ShareableMuxerOptions)),
                     Cancellation)));
                 FinishStage();
             }
@@ -373,7 +380,7 @@ namespace JVTWpf
         }
 
         private string VideoAudioOptions(int audio) => (WebM ? "-ar 48000 -ac 2 -c:a libopus -b:a " : "-ac 2 -c:a aac -b:a ") +
-            audio.ToString(CultureInfo.InvariantCulture) + "k";
+            audio.ToString(CultureInfo.InvariantCulture) + "k" + (!WebM && ShareableMp4 ? " -ar 48000" : "");
 
         private ExportResult WithEncoder(bool hardware, string reason, Func<string, ExportResult> export)
         {
@@ -381,7 +388,8 @@ namespace JVTWpf
                 return export("-c:v libvpx-vp9 -pix_fmt yuv420p -deadline good -cpu-used 4 -row-mt 1 ")
                     .WithMode("Accurate · WebM VP9 / Opus");
             string mode = reason == null ? "Accurate" : "Accurate · " + reason;
-            string cpu = "-c:v " + SoftwareCodec + " " + H264EncoderProbe.EncoderOptions(SoftwareCodec);
+            string cpu = "-c:v " + SoftwareCodec + " " + H264EncoderProbe.EncoderOptions(SoftwareCodec) +
+                (ShareableMp4 && SoftwareCodec == H264EncoderProbe.Cpu ? "-pix_fmt yuv420p " : "");
             if (!hardware)
                 return export(cpu).WithMode(mode + " · " + (EncoderNotice ??
                     H264EncoderProbe.Label(SoftwareCodec)));

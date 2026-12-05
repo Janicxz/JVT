@@ -64,6 +64,8 @@ namespace JVTWpf
             }
             if ((parts & AttributeParts.Audio) != 0)
             {
+                if (value.Mix?.HasRedactions == true || Mix?.HasRedactions == true)
+                    throw new InvalidDataException(UiText.Get("Timed redactions are specific to a recording. Edit them in Audio mixer instead."));
                 value.Volume = Volume;
                 value.Combine = Combine;
                 value.Mix = Clone(Mix);
@@ -358,7 +360,9 @@ namespace JVTWpf
             {
                 string name = tb.Text.Trim();
                 if (!available(name)) throw new InvalidDataException(UiText.Get("Use a new, non-empty preset name."));
-                var item = new EffectPresetEntry { Name = name, Value = ClipAttributes.Capture(selected[0]) };
+                var preset = ClipAttributes.Capture(selected[0]);
+                if (preset.Mix?.HasRedactions == true) preset.Mix.Redactions = null;
+                var item = new EffectPresetEntry { Name = name, Value = preset };
                 store.Items.Add(item);
                 store.Save(path);
                 reload(item);

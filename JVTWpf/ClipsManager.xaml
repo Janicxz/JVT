@@ -210,6 +210,11 @@
                 <CheckBox x:Name="copyQuickExports" Margin="0,6,0,0"
                     Content="{local:UiTextExtension 'Copy exported video to clipboard'}"
                     ToolTip="{local:UiTextExtension 'Only after a successful quick export. Copies all completed files, not paths.'}"/>
+                <StackPanel x:Name="discordCompatibilityPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                    <TextBlock x:Name="discordCompatibilityWarning" TextWrapping="Wrap" Foreground="{DynamicResource UiText}"/>
+                    <Button x:Name="restoreDiscordDefaults" Content="{local:UiTextExtension 'Restore Discord defaults'}"
+                            HorizontalAlignment="Left" Padding="8,2" Margin="0,4,0,0"/>
+                </StackPanel>
                 <TextBlock x:Name="effectiveSettings" Margin="0,9,0,0" TextWrapping="Wrap" Foreground="{DynamicResource UiMuted}"/>
                 <DockPanel Margin="0,10,0,0" LastChildFill="True">
                     <Button x:Name="buttonEncode" Content="{local:UiTextExtension 'Export…'}" DockPanel.Dock="Right" Padding="12,4" Margin="8,0,0,0"/>

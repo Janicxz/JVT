@@ -315,6 +315,9 @@ namespace JVTWpf
             target["▶️ Resume"] = "▶️ Jatka";
             target["Loading timeline preview…"] = "Ladataan aikajanan esikatselua…";
             target["No preview samples could be decoded."] = "Esikatseludataa ei voitu purkaa.";
+            target["Waveform"] = "Aaltomuoto";
+            target["Waveform audio track"] = "Aaltomuodon ääniraita";
+            target["Choose an audio track for the waveform only. This does not change the export mix."] = "Valitse aaltomuotona näytettävä ääniraita. Valinta ei muuta viennin äänimiksausta.";
             target["No audio stream · click or drag to seek"] = "Ei ääniraitaa · siirry aikajanalla napsauttamalla tai vetämällä";
             target["No audio samples decoded · click or drag to seek"] = "Ääntä ei voitu purkaa · siirry aikajanalla napsauttamalla tai vetämällä";
             target["Silent waveform · click or drag to seek"] = "Äänetön jakso · siirry aikajanalla napsauttamalla tai vetämällä";

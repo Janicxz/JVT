@@ -46,11 +46,17 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 
 JVT tallentaa keskeneräiset muokkaukset oletuksena paikallisesti. Käynnistyksen jälkeen **Palauta muokkaus** avaa tallenteen, rajausmerkit, pysäytetyn toistokohdan, jonon ja leikkeiden asetukset. **Ei nyt** säilyttää kopion kohdassa **Tiedosto → Palauta** ja keskeyttää automaattitallennuksen. Jos et halua automaattista palautuskopiota, poista **Tallenna palautuskopio automaattisesti** käytöstä muokkaustyökaluissa. Alkuperäinen video ja erikseen tallennettu istunto säilyvät ennallaan.
 
+## Äänen mykistys tai piippaus valitulla alueella
+
+Valitse edistyneessä näkymässä jonossa oleva leike, avaa **Äänimikseri**, valitse lähderaita ja avaa **Ajastetut äänipeitot**. Anna alku ja loppu sekunteina rajatun leikkeen alusta normaalinopeudella. Valitse mykistys tai piippaus ja ota mikserin asetukset käyttöön. Peitto säilyy samassa kohdassa alkuperäistä tallennetta, vaikka rajaat tai jaat leikettä tai muutat sen nopeutta. Tarkista peitto äänen esikatselussa tai renderöidyssä esikatselussa. Tavallinen toisto käyttää alkuperäistä ääntä. Toiminto ei tunnista arkaluontoista sisältöä automaattisesti eikä takaa anonymiteettiä. Kuuntele valmis vientitiedosto ennen jakamista.
+
 ## Valmiiden vientitiedostojen jakaminen
 
 Pikaviennin jälkeen voit kopioida tai vetää uusimmat tiedostot toiseen sovellukseen suoraan vientiriviltä. Jos otat käyttöön asetuksen **Kopioi viety video leikepöydälle**, onnistunut pikavienti kopioi kaikki valmistuneet tiedostot automaattisesti. Asetus on oletuksena pois päältä eikä koske tausta- tai erävientejä tai keskeytyneitä vientejä.
 
 Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shift-näppäimellä. **Kopioi videotiedosto** tai **Ctrl+C** tulosluettelossa kopioi leikepöydälle Windowsin tiedostoluettelon lataamatta videoita muistiin. Voit myös vetää valitut tiedostot toiseen sovellukseen. Liittäminen ja pudottaminen toimivat vain sovelluksissa, jotka tukevat Windowsin tiedostomuotoista leikepöytää tai pudotusta. **Kopioi tiedostopolku** kopioi polun tekstinä, ja **Avaa kohdekansio** avaa tiedostot Resurssienhallinnassa.
+
+JVT näyttää lyhyen ilmoituksen, kun itse käynnistämäsi vienti valmistuu, eikä avaa erillistä tulosikkunaa. Jos automaattinen kopiointi on käytössä, ilmoitus kertoo, onnistuiko kopiointi leikepöydälle. Ilmoitukset voi poistaa käytöstä kohdasta **Asetukset → Ilmoita, kun vienti valmistuu**. Valmiit tiedostot löytyvät edelleen vientihistoriasta. JVT näyttää ilmoitukset oletuksena Windowsin ilmoitusalueella ilman ääntä ja noudattaa Windowsin ilmoitusasetuksia. Jos haluat nähdä ilmoitukset muokkauksen aikana JVT-ikkunassa, poista **Asetukset → Käytä Windowsin ilmoituksia** käytöstä. Seurantakansion automaattisista vienneistä ei tule ilmoitusta.
 
 ## Työtila
 
@@ -60,7 +66,7 @@ Valitse **Näytä → Irrota lähde-esikatselu…**, jos haluat siirtää videon
 
 ## Toistoväli ja avainruudut
 
-**Toista merkitty väli** toistaa lähde-esikatselussa leikkeen alku- ja loppumerkin välin. Tauolla voit tarkastella myös välin ulkopuolisia ruutuja. **Edellinen avainruutu** ja **Seuraava avainruutu** siirtävät toistokohtaa. Aikajanalla varmennetut avainruudut näkyvät violetteina vinoneliöinä.
+**Toista merkitty väli** toistaa lähde-esikatselussa leikkeen alku- ja loppumerkin välin. Tauolla voit tarkastella myös välin ulkopuolisia ruutuja. **Edellinen avainruutu** ja **Seuraava avainruutu** siirtävät toistokohtaa. Aikajanalla varmennetut avainruudut näkyvät violetteina vinoneliöinä. Jos tallenteessa on useita ääniraitoja, valitse aikajanalla aaltomuotona näytettävä raita. Valinta ei muuta viennin äänimiksausta.
 
 **Kohdista avainruutuihin** on oletuksena pois päältä. Kun se on käytössä, JVT näyttää alku- tai loppumerkille sekä pyydetyn että käytetyn kohdan. Jos avainruutuja ei voitu tarkistaa, tarkat leikkaukset toimivat silti. **Tarkista pikavienti** tarkistaa lähteen ja aloituskohdan. JVT tarkistaa tuloksen ja yhdistettävien leikkeiden yhteensopivuuden vielä viennin aikana.
 
@@ -148,7 +154,16 @@ Kestopalkki huomioi nopeusmuutokset. Napsauta palkkia siirtyäksesi vastaavaan k
 
 ### Pikanäppäimet
 
-Valitse **Asetukset → Pikanäppäimet…**. Etsi komento, valitse se ja anna uusi pikanäppäin. Muutokset tulevat käyttöön tallennettaessa. Voit palauttaa yhden komennon tai kaikki oletukset. Tekstikenttien ja valikoiden tavalliset näppäimet säilyvät ennallaan.
+Valitse **Asetukset → Pikanäppäimet…**. Näet valitun profiilin pikanäppäimet
+ennen tallentamista ja voit muokata niitä. **JVT** on oletusprofiili, joka
+säilyttää aiemmat näppäinvalinnat. **Premiere-tyylinen** profiili säilyttää
+välilyönnin, I/O:n ja vasemman/oikean nuolinäppäimen toistoa, merkintää ja
+ruuduttaista siirtymistä varten. Shift+I/O siirtää merkittyyn alkuun tai loppuun,
+ja Ctrl+Shift+Z tekee perutun toiminnon uudelleen. Sekunnin siirtymät, leikkeiden
+jonotus ja vienti toimivat kuten JVT:ssä, eivät kuten Premieressä. Profiilien
+muutokset tallennetaan erikseen. Palauta valitun profiilin alkuperäiset
+näppäimet painikkeella **Palauta profiilin oletukset**. Tekstikenttien ja
+valikoiden tavalliset näppäimet säilyvät ennallaan.
 
 ## Laatuperusteinen koodaus
 
