@@ -7,6 +7,11 @@ namespace JVTWpf
         private static void AddShortcutTranslations(Dictionary<string, string> target)
         {
             target["_Settings"] = "_Asetukset";
+            target["Shortcut profile"] = "Pikanäppäinprofiili";
+            target["Premiere-style"] = "Premiere-tyylinen";
+            target["Preview the bindings below. The profile only changes when you save; each profile keeps its own edits."] = "Näet valitun profiilin pikanäppäimet alla. Profiili vaihtuu vasta tallennettaessa, ja muutokset säilyvät profiilikohtaisesti.";
+            target["Reset this profile"] = "Palauta profiilin oletukset";
+            target["Resolve shortcut conflicts in {0} before saving."] = "Ratkaise pikanäppäinristiriidat profiilissa {0} ennen tallentamista.";
             target["Keyboard shortcuts"] = "Pikanäppäimet";
             target["Keyboard shortcuts…"] = "Pikanäppäimet…";
             target["Load newest recording"] = "Avaa uusin tallenne";

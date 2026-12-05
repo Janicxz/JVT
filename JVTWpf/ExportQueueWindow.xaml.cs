@@ -35,9 +35,8 @@ namespace JVTWpf
                     if (retry == null) return;
                     jobRows.SelectedItem = retry;
                     jobRows.ScrollIntoView(retry);
-                    // The queue displays failures. Observe exception even without an export caller.
-                    retry.Completion.Task.ContinueWith(task => GC.KeepAlive(task.Exception),
-                        System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+                    // Only an explicit retry is a new user export. Encoder retries stay silent.
+                    _ = MainWindow.NotifyWhenExportCompletes(retry);
                 }
                 catch (Exception ex) when (ex is IOException || ex is InvalidDataException ||
                     ex is ArgumentException || ex is InvalidOperationException || ex is UnauthorizedAccessException)

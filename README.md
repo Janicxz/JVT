@@ -179,6 +179,13 @@ Creating your first clip takes only a few steps:
 To create multiple clips, press **X** after marking each range
 to add it to the clip queue.
 
+After a successful quick export, use the latest-export row to copy the files,
+open the first output folder, or drag the files into an app that accepts them.
+Turn on **Copy exported video to clipboard** near the presets to copy the
+published files automatically, including all outputs when the quick export
+creates more than one file. It is off by default and does not apply to
+background, batch, or unsuccessful exports.
+
 **Need WebM?** Pick **WebM (.webm)** next to the export preset for individual
 clips, full recordings, or reels. Batch export can produce WebM alongside
 other formats. It uses VP9 and Opus in software and requires FFmpeg with
@@ -187,6 +194,8 @@ are unavailable for WebM; use MP4 for a size-capped Discord export.
 
 Choose an export preset, arrange your clips and export them
 individually or as a combined video.
+
+JVT shows a short notification when a manual export finishes, without opening a results window. If automatic clipboard copying is on, the toast reports whether the copy succeeded. Turn completion notifications off under **Settings → Show export completion notifications**. Finished files stay in export history. JVT uses the Windows notification corner by default. It stays silent and follows Windows notification settings. Turn off **Settings → Use Windows notification corner** to show the toast inside JVT while editing instead. Watch-folder exports do not show completion notices.
 
 ### Keyboard shortcuts
 
@@ -202,7 +211,13 @@ individually or as a combined video.
 | `Ctrl + Z` | Undo |
 | `Ctrl + Y` | Redo |
 
-Keyboard shortcuts can be customized in the application settings.
+Open **Settings → Keyboard shortcuts** to preview or customize either profile,
+then select **Save** to activate it. **JVT** is the default and retains your
+existing bindings. **Premiere-style** keeps Space, I/O and Left/Right for
+playback, marking and frame stepping. It uses Shift+I/O to jump to the marked
+start/end and Ctrl+Shift+Z to redo. One-second seeking, queuing and exporting
+still behave like JVT, not Premiere. Each profile keeps its own edits. Choose
+**Reset this profile** to restore its factory bindings.
 
 For more information, open the quick-start guide or interactive
 tour from the application's **Help** menu.
