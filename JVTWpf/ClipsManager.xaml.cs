@@ -188,6 +188,14 @@ namespace JVTWpf
                 Persist("");
             };
             savePresetButton.Click += (sender, args) => SaveCurrentPreset();
+            restoreDiscordDefaults.Click += (sender, args) =>
+            {
+                var defaults = ExportPresets.Defaults().Items.SingleOrDefault(item => item.Name == presets.Active && item.IsDiscord);
+                if (defaults == null) return;
+                videoFormatPicker.SelectedIndex = 0;
+                ShowPresetValues(defaults);
+                presetStatus.Text = UiText.Get("Discord defaults restored for this export. Save the preset to keep them.");
+            };
             outputNamingButton.Click += (sender, args) => ShowOutputNaming();
             RefreshNamingButton();
             foreach (var box in new[] { comboBoxResolution, comboBoxFPS, comboBoxBitrate, comboBoxFileSizeMax })
@@ -271,11 +279,17 @@ namespace JVTWpf
             foreach (var clip in next.Where(clip => !quickScopeObserved.Contains(clip)))
             { quickScopeObserved.Add(clip); clip.PropertyChanged += QuickScopeClipChanged; }
             RefreshQuickScope();
+            RefreshEffectiveSettings();
         }
 
         private void QuickScopeClipChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
-            if (args.PropertyName == nameof(VideoClip.Encode) || args.PropertyName == nameof(VideoClip.Merge)) RefreshQuickScope();
+            if (args.PropertyName == nameof(VideoClip.Encode) || args.PropertyName == nameof(VideoClip.Merge))
+            {
+                RefreshQuickScope();
+                RefreshEffectiveSettings();
+            }
+            else if (args.PropertyName == nameof(VideoClip.AudioMixSummary)) RefreshEffectiveSettings();
         }
 
         internal void RefreshQuickScope()
@@ -367,8 +381,12 @@ namespace JVTWpf
 
         private void ApplyPreset()
         {
+            ShowPresetValues(sessionPreset ?? presets.Items.Single(item => item.Name == presets.Active));
+        }
+
+        private void ShowPresetValues(ExportPreset preset)
+        {
             applyingPreset = true;
-            var preset = sessionPreset ?? presets.Items.Single(item => item.Name == presets.Active);
             comboBoxResolution.Text = preset.Width + "x" + preset.Height;
             comboBoxFPS.Text = preset.Fps.ToString(CultureInfo.InvariantCulture);
             comboBoxBitrate.Text = preset.Bitrate.ToString(CultureInfo.InvariantCulture);
@@ -594,6 +612,7 @@ namespace JVTWpf
                     if (mixer.LoudnessChanged) clip.ApplyMixAndLoudness(mixer.Result, mixer.LoudnessResult);
                     else clip.CustomAudio = mixer.Result;
                     presetStatus.Text = clip.CustomAudio == null ? UiText.Get("Legacy audio settings restored.") : UiText.Get("Audio mix applied to the selected clip.");
+                    RefreshEffectiveSettings();
                 }).Task.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
@@ -649,15 +668,17 @@ namespace JVTWpf
                 ExportWebM ? Visibility.Collapsed : Visibility.Visible;
             try
             {
-                var preset = ReadCurrentPreset();
                 if (ExportWebM)
                 {
                     h264EncoderPicker.IsEnabled = retryH264OnCpu.IsEnabled = checkBoxFastExport.IsEnabled = false;
                     qualityScale.Text = "CRF (1–51)";
                     qualityStatus.Text = "";
                     effectiveSettings.Text = UiText.Get("WebM · VP9 + Opus · software encoding · no size cap or Fast mode.");
+                    RefreshDiscordCompatibility(presets.Items.Single(item => item.Name == presets.Active), true);
                     return;
                 }
+                var preset = ReadCurrentPreset();
+                RefreshDiscordCompatibility(preset, false);
                 bool h264 = preset.Codec == "H.264";
                 string cpu = H264EncoderProbe.Software(preset.Codec);
                 h264EncoderPicker.IsEnabled = !probing;
@@ -681,7 +702,25 @@ namespace JVTWpf
                 effectiveSettings.Text = UiText.Get(presets.Active) + "  |  " + preset.Describe(label) + " · MP4" + (!h264
                     ? " · " + UiText.Get("Older players and the JVT preview may not decode this codec.") : "");
             }
-            catch (InvalidDataException ex) { effectiveSettings.Text = ex.Message; }
+            catch (InvalidDataException ex)
+            {
+                discordCompatibilityPanel.Visibility = Visibility.Collapsed;
+                effectiveSettings.Text = ex.Message;
+            }
+        }
+
+        private void RefreshDiscordCompatibility(ExportPreset preset, bool webm)
+        {
+            bool separate = preset.IsDiscord && videoClips.Any(clip =>
+            {
+                if ((!clip.Encode && !clip.Merge) || clip.CustomAudio?.Separate != true || clip.CustomAudio.Tracks == null) return false;
+                var active = clip.CustomAudio.Tracks.Where(track => track != null && !track.Muted).ToArray();
+                return (active.Any(track => track.Solo) ? active.Count(track => track.Solo) : active.Length) > 1;
+            });
+            string warning = preset.DiscordCompatibilityWarning(separate, webm);
+            discordCompatibilityWarning.Text = warning;
+            discordCompatibilityPanel.Visibility = warning.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            restoreDiscordDefaults.Visibility = preset.IsDiscord && (webm || preset.HasDiscordCompatibilityWarning) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void SaveRetryPreference()

@@ -212,6 +212,7 @@ internal static class WindowsFFmpegSmoke
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
             TestPresetUi(dir, sample);
+            TestDiscordCompatibility(dir, sample);
             TestBatchExport(dir, sample);
             TestWebMExport(dir, sample);
             TestModernCodecExport(dir, sample);
@@ -236,6 +237,188 @@ internal static class WindowsFFmpegSmoke
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    private static void TestDiscordCompatibility(string bin, string sample)
+    {
+        string ffmpeg = Path.Combine(bin, "ffmpeg", "encoder", "ffmpeg.exe");
+        string ffprobe = Path.Combine(bin, "ffmpeg", "encoder", "ffprobe.exe");
+        string folder = Path.Combine(Path.GetTempPath(), "jvt-discord-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string highDepth = Path.Combine(folder, "high-depth.mp4");
+            RunDiscordFixtureTool(ffmpeg, "-y", "-i", sample, "-t", "1.5", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p10le", "-c:a", "aac", highDepth);
+            string originalDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(highDepth)));
+            string silent = Path.Combine(folder, "silent.mp4");
+            RunDiscordFixtureTool(ffmpeg, "-y", "-i", highDepth, "-c:v", "copy", "-an", silent);
+            var presets = ExportPresets.Defaults().Items.Where(preset => preset.IsDiscord).ToArray();
+            if (presets.Length != 3 || presets.Any(preset => !preset.UsesShareableMp4 || preset.HasDiscordCompatibilityWarning))
+                throw new Exception("Discord defaults are not configured as share-compatible, capped H.264.");
+            var custom = presets[0].Snapshot();
+            custom.Codec = "HEVC";
+            custom.Validate(); // Non-blocking, intentionally advanced configuration.
+            if (!custom.HasDiscordCompatibilityWarning || !custom.DiscordCompatibilityWarning(true).Contains("one audio track"))
+                throw new Exception("Custom Discord codec or separate tracks were not explained.");
+            string preference = Path.Combine(folder, "language.txt");
+            UiText.SavePreference(UiText.Finnish, preference);
+            UiText.LoadPreference(preference);
+            try
+            {
+                if (!custom.DiscordCompatibilityWarning(true).Contains("ääniraidan") ||
+                    !custom.DiscordCompatibilityWarning(false, true).Contains("tiedostokokorajaa"))
+                    throw new Exception("Discord MP4 and WebM guardrails were not localized.");
+            }
+            finally
+            {
+                UiText.SavePreference(UiText.English, preference);
+                UiText.LoadPreference(preference);
+            }
+
+            var editor = new ClipsManager(new ObservableCollection<VideoClip>(), Path.Combine(folder, "presets.json"));
+            try
+            {
+                editor.Show();
+                var picker = (ComboBox)editor.FindName("presetPicker");
+                var codec = (ComboBox)editor.FindName("codecPicker");
+                var warning = (TextBlock)editor.FindName("discordCompatibilityWarning");
+                var restore = (Button)editor.FindName("restoreDiscordDefaults");
+                picker.SelectedItem = "Discord Free";
+                codec.SelectedIndex = 1;
+                if (!warning.Text.Contains("HEVC") || !restore.IsVisible || editor.SessionPreset().Codec != "HEVC")
+                    throw new Exception("Discord compatibility guidance was missing or disallowed an intentional codec.");
+                CapturePresetWindow(editor, "jvt-issue-130.png");
+                restore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (editor.SessionPreset().Codec != "H.264" || editor.SessionPreset().LimitMiB != 19 || restore.IsVisible)
+                    throw new Exception("Discord defaults could not be restored.");
+                var format = (ComboBox)editor.FindName("videoFormatPicker");
+                format.SelectedIndex = 1;
+                if (!warning.Text.Contains("WebM") || !warning.Text.Contains("size cap") ||
+                    warning.Text.Contains("HEVC") || !restore.IsVisible || format.SelectedIndex != 1)
+                    throw new Exception("Discord WebM advisory was missing or altered intentional format selection.");
+                CapturePresetWindow(editor, "jvt-issue-130-webm.png");
+                restore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (format.SelectedIndex != 0 || editor.SessionPreset().Codec != "H.264" ||
+                    editor.SessionPreset().LimitMiB != 19 || restore.IsVisible)
+                    throw new Exception("Restoring Discord defaults did not return WebM to capped H.264 MP4.");
+                format.SelectedIndex = 1;
+                picker.SelectedItem = "Custom";
+                if (restore.IsVisible || warning.Text.Length != 0)
+                    throw new Exception("Unrestricted WebM inherited Discord compatibility guidance.");
+                format.SelectedIndex = 0;
+                codec.SelectedIndex = 1;
+                if (restore.IsVisible || editor.SessionPreset().Codec != "HEVC")
+                    throw new Exception("Discord guardrails affected an unrestricted custom export.");
+            }
+            finally { editor.Close(); }
+
+            var batchPresets = ExportPresets.Defaults();
+            batchPresets.Active = "Discord Free";
+            var batchDiscord = batchPresets.Items.Single(preset => preset.Name == batchPresets.Active);
+            batchDiscord.Codec = "AV1";
+            var batchDialog = new BatchExportWindow(new[] { new VideoClip { filePath = sample, OutputName = "discord-clip.mp4",
+                End = TimeSpan.FromSeconds(1), Encode = true } }, batchPresets, true, true);
+            try
+            {
+                batchDialog.Show();
+                var panel = (StackPanel)((ScrollViewer)batchDialog.Content).Content;
+                var webm = panel.Children.OfType<CheckBox>().Single(box => Equals(box.Content, "WebM (.webm)"));
+                var restore = panel.Children.OfType<Button>().Single(button => Equals(button.Content, "Use Discord MP4 defaults"));
+                var caption = panel.Children.OfType<TextBlock>().Single(label => label.Text.Contains("AV1 MP4 may not play inline"));
+                webm.IsChecked = true;
+                if (!caption.Text.Contains("WebM may not play inline") || !restore.IsVisible || webm.IsChecked != true)
+                    throw new Exception("Batch export did not show a nonblocking Discord WebM advisory.");
+                restore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (webm.IsChecked == true || restore.IsVisible || batchDiscord.Codec != "AV1")
+                    throw new Exception("Restoring Discord batch defaults did not keep saved values intact.");
+            }
+            finally { batchDialog.Close(); }
+
+            var hardware = H264EncoderProbe.DetectAllAsync(ffmpeg).GetAwaiter().GetResult()
+                .Where(option => option.Id.StartsWith("h264_", StringComparison.Ordinal)).ToArray();
+            foreach (var adapter in new[] { (string)null }.Concat(hardware.Where(option => option.Ready).Select(option => option.Id)))
+            {
+                foreach (var (preset, index) in presets.Select((value, index) => (value, index)))
+                {
+                    if (adapter != null && index != 0) continue;
+                    bool reel = index == 2 || adapter != null;
+                    string tag = "discord-" + (adapter ?? "cpu") + "-" + index;
+                    var clips = new ObservableCollection<VideoClip>();
+                    for (int i = 0; i < (reel ? 6 : 1); i++)
+                    {
+                        bool hasAudio = index != 1 && (!reel || i % 2 == 0);
+                        clips.Add(new VideoClip { filePath = hasAudio ? highDepth : silent, HasAudio = hasAudio,
+                            End = TimeSpan.FromSeconds(1.25), OutputName = tag + "-" + i + ".mp4",
+                            Encode = !reel, Merge = reel, Volume = 100 });
+                    }
+                    var snapshot = new ExportSnapshot(clips, preset, null, adapter, false, null);
+                    var plan = ExportPlan.Create(clips, null, folder, DateTime.Now);
+                    var watch = Stopwatch.StartNew();
+                    var output = snapshot.Run(plan, new HashSet<string>(), CancellationToken.None, _ => { }, _ => { }).Single();
+                    watch.Stop();
+                    if (output.Bytes > preset.LimitMiB * 1048576L || output.Attempts < 1)
+                        throw new Exception("Discord fixture violated the cap or did not report attempts.");
+                    CheckDiscordFixtureMedia(ffmpeg, ffprobe, output.Path, index != 1, reel ? 7.5 : 1.25);
+                    Console.WriteLine("Discord fixture {0}: {1:N0} ms, {2} attempt(s), {3:N0} bytes",
+                        tag, watch.ElapsedMilliseconds, output.Attempts, output.Bytes);
+                }
+            }
+            foreach (var option in hardware.Where(option => !option.Ready))
+                Console.WriteLine("Discord compatibility fixture skipped {0}: {1}", option.Id, option.Detail);
+            if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(highDepth))) != originalDigest)
+                throw new Exception("JVT changed the source file during a preset export.");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private static string RunDiscordFixtureTool(string executable, params string[] arguments)
+    {
+        var info = new ProcessStartInfo { FileName = executable, UseShellExecute = false,
+            RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string argument in arguments) info.ArgumentList.Add(argument);
+        using var process = Process.Start(info);
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(45000)) { process.Kill(true); throw new Exception("Discord media probe timed out."); }
+        if (process.ExitCode != 0) throw new Exception("Discord media fixture failed: " + stderr.GetAwaiter().GetResult());
+        return stdout.GetAwaiter().GetResult();
+    }
+
+    private static void CheckDiscordFixtureMedia(string ffmpeg, string ffprobe, string path, bool audioExpected, double seconds)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(RunDiscordFixtureTool(ffprobe, "-v", "error", "-show_entries",
+            "stream=codec_type,codec_name,pix_fmt,channels,sample_rate:format=start_time,duration", "-of", "json", path));
+        var streams = json.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        var video = streams.Single(stream => stream.GetProperty("codec_type").GetString() == "video");
+        if (video.GetProperty("codec_name").GetString() != "h264" || video.GetProperty("pix_fmt").GetString() != "yuv420p")
+            throw new Exception("Discord fixture did not produce 8-bit H.264.");
+        var audio = streams.Where(stream => stream.GetProperty("codec_type").GetString() == "audio").ToArray();
+        if (audio.Length != (audioExpected ? 1 : 0) || (audioExpected &&
+            (audio[0].GetProperty("codec_name").GetString() != "aac" || audio[0].GetProperty("channels").GetInt32() != 2 ||
+                audio[0].GetProperty("sample_rate").GetString() != "48000")))
+            throw new Exception("Discord fixture lost audio, added audio to a silent single clip, or did not use stereo AAC.");
+        var format = json.RootElement.GetProperty("format");
+        double time(string name) => double.Parse(format.GetProperty(name).GetString(), System.Globalization.CultureInfo.InvariantCulture);
+        if (Math.Abs(time("start_time")) > 0.1 || Math.Abs(time("duration") - seconds) > 0.45)
+            throw new Exception("Discord fixture did not preserve the expected start or duration.");
+        using var file = File.OpenRead(path);
+        using var atoms = new BinaryReader(file);
+        bool hasMoov = false, hasMdat = false;
+        while (file.Position + 8 <= file.Length)
+        {
+            long start = file.Position;
+            long length = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(atoms.ReadBytes(4));
+            string kind = System.Text.Encoding.ASCII.GetString(atoms.ReadBytes(4));
+            if (length == 1) length = checked((long)System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(atoms.ReadBytes(8)));
+            else if (length == 0) length = file.Length - start;
+            if (length < file.Position - start || length > file.Length - start) throw new Exception("Invalid MP4 atom.");
+            if (kind == "moov") hasMoov = true;
+            if (kind == "mdat") { hasMdat = true; break; }
+            file.Position = start + length;
+        }
+        if (!hasMoov || !hasMdat) throw new Exception("Discord MP4 was not arranged for fast start.");
+        RunDiscordFixtureTool(ffmpeg, "-v", "error", "-xerror", "-i", path, "-map", "0:v:0", "-map", "0:a:0?", "-f", "null", "NUL");
     }
 
     private static void TestVerifiedRetries(Assembly assembly)
