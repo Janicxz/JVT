@@ -211,7 +211,13 @@ JVT shows a short notification when a manual export finishes, without opening a 
 | `Ctrl + Z` | Undo |
 | `Ctrl + Y` | Redo |
 
-Keyboard shortcuts can be customized in the application settings.
+Open **Settings → Keyboard shortcuts** to preview or customize either profile,
+then select **Save** to activate it. **JVT** is the default and retains your
+existing bindings. **Premiere-style** keeps Space, I/O and Left/Right for
+playback, marking and frame stepping. It uses Shift+I/O to jump to the marked
+start/end and Ctrl+Shift+Z to redo. One-second seeking, queuing and exporting
+still behave like JVT, not Premiere. Each profile keeps its own edits. Choose
+**Reset this profile** to restore its factory bindings.
 
 For more information, open the quick-start guide or interactive
 tour from the application's **Help** menu.
