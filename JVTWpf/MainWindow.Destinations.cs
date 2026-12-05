@@ -260,6 +260,8 @@ namespace JVTWpf
                     () => explorerSetupButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)) });
             DestinationCommands(panel, "Export configuration", new[] { "Preset settings…", "Output names…" },
                 new Action[] { () => managerWindow?.OpenDockedExportSettings(), () => managerWindow?.OpenDockedOutputNaming() });
+            panel.Children.Add(CreateExportNotificationsCheck());
+            panel.Children.Add(CreateExportCornerCheck());
             DestinationCommands(panel, "Dependencies and updates", new[] { "FFmpeg setup and repair…", "Check for updates…" },
                 new Action[] { () => ClickWorkspaceMenu(ffmpegSetupMenu), () => ClickWorkspaceMenu(checkUpdatesMenu) });
             return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

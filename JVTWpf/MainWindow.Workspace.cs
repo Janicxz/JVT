@@ -247,6 +247,7 @@ namespace JVTWpf
                 EnsureWorkspaceManager();
             }
             SizeChanged += (sender, args) => UpdatePreviewMinimum();
+            RestoreTimelineVisibility();
             ApplyWorkspaceGeometry();
         }
 
@@ -284,6 +285,7 @@ namespace JVTWpf
             workspaceMode = next;
             workspaceLayout = ReadModeLayout(next, unified);
             compactSourceChrome = null;
+            RestoreTimelineVisibility();
             if (unified) managerWindow?.SetCompactColumns(!workspaceLayout.DetailedQueue);
             ApplyWorkspaceGeometry();
             if (unified && next == WorkspaceMode.Advanced && rememberedAdvancedDestination != WorkspaceDestination.Editor)
