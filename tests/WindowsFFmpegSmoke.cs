@@ -3031,11 +3031,12 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => status.Text.StartsWith("Ready"), "the rendered preview's actual video decoder");
             var player = PlaybackOf(dialog, "player");
             BitmapSource renderedFrame = null;
-            if (!TryWaitForDispatcher(() => player.IsOpen && player.HasVideo &&
-                (renderedFrame = player.Snapshot())?.PixelWidth > 0, 10000))
-                throw new Exception($"Rendered preview opened without a visible frame: open={player.IsOpen}, video={player.HasVideo}, width={player.VideoWidth}, paused={player.IsPaused}.");
-            if (!player.IsPaused || player.VideoWidth != 320 || renderedFrame.PixelWidth != 320)
-                throw new Exception($"Rendered preview should show the paused 320px frame: paused={player.IsPaused}, width={player.VideoWidth}, snapshot={renderedFrame.PixelWidth}.");
+            // The decoded frame and Flyleaf's public video metadata can become
+            // available on different dispatcher turns. Wait for both, not just
+            // the first frame; still require a paused native 320px preview.
+            if (!TryWaitForDispatcher(() => player.IsOpen && player.HasVideo && player.IsPaused &&
+                (renderedFrame = player.Snapshot())?.PixelWidth == 320 && player.VideoWidth == 320, 10000))
+                throw new Exception($"Rendered preview should show the paused 320px frame: open={player.IsOpen}, video={player.HasVideo}, paused={player.IsPaused}, width={player.VideoWidth}, snapshot={renderedFrame?.PixelWidth}.");
             if (queue.Count != 1 || clip.End != TimeSpan.FromSeconds(2))
                 throw new Exception("Rendered preview changed the clip queue.");
             // The Windows runner intentionally has no audio output. Decode the
