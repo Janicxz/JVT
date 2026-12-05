@@ -1,7 +1,8 @@
 (() => {
   'use strict';
   const fi = document.documentElement.lang.toLowerCase().startsWith('fi');
-  const locale = fi ? 'fi-FI' : 'en-US';
+  const ja = document.documentElement.lang.toLowerCase().startsWith('ja');
+  const locale = ja ? 'ja-JP' : (fi ? 'fi-FI' : 'en-US');
   const decimal = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const units = 1024 * 1024;
   const repo = 'https://github.com/Janicxz/JVT';
@@ -44,7 +45,7 @@
       card.querySelector('[data-release-version]').textContent = release.tag_name;
       time.dateTime = date.toISOString().slice(0, 10);
       time.textContent = new Intl.DateTimeFormat(locale, {
-        day: 'numeric', month: fi ? 'numeric' : 'short', year: 'numeric', timeZone: 'UTC'
+        day: 'numeric', month: fi || ja ? 'numeric' : 'short', year: 'numeric', timeZone: 'UTC'
       }).format(date);
       card.querySelector('[data-release-size]').textContent = decimal.format(zip.size / units) + ' MiB';
       card.querySelector('[data-release-zip]').href = assetRoot + zipName;
