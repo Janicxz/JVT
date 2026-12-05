@@ -66,6 +66,10 @@ namespace JVTWpf
         private bool quickAfterProbe;
         private bool cpuReady = true; // Software is the default until detection reports otherwise.
         private H264EncoderOption[] detected = new H264EncoderOption[0];
+        private readonly QuickExportShareRow quickShare;
+        private bool updatingQuickSharePreference;
+        private string QuickClipboardPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(presetPath)), "copy-quick-exports.txt");
+        internal QuickExportShareRow LatestQuickExport => quickShare;
         internal static readonly RoutedUICommand QuickExportCommand = new RoutedUICommand("Quick export", "QuickExport", typeof(ClipsManager));
 
         public ClipsManager(ObservableCollection<VideoClip> videoClipsList) : this(videoClipsList, ExportPresets.DefaultPath)
@@ -104,6 +108,7 @@ namespace JVTWpf
             effectsClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(true);
             loudnessButton.Click += (sender, args) => ShowLoudness(false);
             loudnessQueueButton.Click += (sender, args) => ShowLoudness(true);
+            normalizeReelButton.Click += (sender, args) => ShowLoudness(false, reel: true);
             audioMixerButton.Click += async (sender, args) => await ShowAudioMixerAsync();
             dataGridClips.SelectionChanged += (sender, args) => RefreshAudioMixerButton();
             Closed += (sender, args) =>
@@ -184,6 +189,14 @@ namespace JVTWpf
                 Persist("");
             };
             savePresetButton.Click += (sender, args) => SaveCurrentPreset();
+            restoreDiscordDefaults.Click += (sender, args) =>
+            {
+                var defaults = ExportPresets.Defaults().Items.SingleOrDefault(item => item.Name == presets.Active && item.IsDiscord);
+                if (defaults == null) return;
+                videoFormatPicker.SelectedIndex = 0;
+                ShowPresetValues(defaults);
+                presetStatus.Text = UiText.Get("Discord defaults restored for this export. Save the preset to keep them.");
+            };
             outputNamingButton.Click += (sender, args) => ShowOutputNaming();
             RefreshNamingButton();
             foreach (var box in new[] { comboBoxResolution, comboBoxFPS, comboBoxBitrate, comboBoxFileSizeMax })
@@ -192,6 +205,7 @@ namespace JVTWpf
             qualityMode.Checked += (sender, args) => RefreshEffectiveSettings();
             qualityMode.Unchecked += (sender, args) => RefreshEffectiveSettings();
             qualityValue.TextChanged += (sender, args) => RefreshEffectiveSettings();
+            videoFormatPicker.SelectionChanged += (sender, args) => RefreshEffectiveSettings();
             RefreshEffectiveSettings();
             codecPicker.SelectionChanged += (sender, args) =>
             {
@@ -226,6 +240,12 @@ namespace JVTWpf
             PreviewKeyDown += QueuePreviewKeyDown;
             ShortcutMap.Changed += RefreshShortcutLabels;
             Closed += (sender, args) => ShortcutMap.Changed -= RefreshShortcutLabels;
+            quickShare = new QuickExportShareRow();
+            exportPaneContent.Children.Add(quickShare);
+            copyQuickExports.IsChecked = QuickExportClipboardPreference.Load(QuickClipboardPath);
+            copyQuickExports.Checked += SaveQuickSharePreference;
+            copyQuickExports.Unchecked += SaveQuickSharePreference;
+            Activated += (sender, args) => RefreshQuickSharePreference();
             quickExportButton.Command = QuickExportCommand;
             videoClips.CollectionChanged += QuickScopeCollectionChanged;
             Closed += (s, e) =>
@@ -260,15 +280,22 @@ namespace JVTWpf
             foreach (var clip in next.Where(clip => !quickScopeObserved.Contains(clip)))
             { quickScopeObserved.Add(clip); clip.PropertyChanged += QuickScopeClipChanged; }
             RefreshQuickScope();
+            RefreshEffectiveSettings();
         }
 
         private void QuickScopeClipChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args)
         {
-            if (args.PropertyName == nameof(VideoClip.Encode) || args.PropertyName == nameof(VideoClip.Merge)) RefreshQuickScope();
+            if (args.PropertyName == nameof(VideoClip.Encode) || args.PropertyName == nameof(VideoClip.Merge))
+            {
+                RefreshQuickScope();
+                RefreshEffectiveSettings();
+            }
+            else if (args.PropertyName == nameof(VideoClip.AudioMixSummary)) RefreshEffectiveSettings();
         }
 
         internal void RefreshQuickScope()
         {
+            RefreshNormalizeReelButton();
             if (dockOwner == null)
             {
                 quickExportButton.Content = ShortcutMap.Current.PrimaryLabel(EditorCommand.QuickExport);
@@ -356,8 +383,12 @@ namespace JVTWpf
 
         private void ApplyPreset()
         {
+            ShowPresetValues(sessionPreset ?? presets.Items.Single(item => item.Name == presets.Active));
+        }
+
+        private void ShowPresetValues(ExportPreset preset)
+        {
             applyingPreset = true;
-            var preset = sessionPreset ?? presets.Items.Single(item => item.Name == presets.Active);
             comboBoxResolution.Text = preset.Width + "x" + preset.Height;
             comboBoxFPS.Text = preset.Fps.ToString(CultureInfo.InvariantCulture);
             comboBoxBitrate.Text = preset.Bitrate.ToString(CultureInfo.InvariantCulture);
@@ -430,6 +461,7 @@ namespace JVTWpf
             audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count == 1 && dataGridClips.SelectedItem is VideoClip;
             cropClipButton.IsEnabled = effectsClipButton.IsEnabled = animationClipButton.IsEnabled = audioMixerButton.IsEnabled;
             loudnessButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count > 0;
+            RefreshNormalizeReelButton();
             if (multiOutputButton != null) multiOutputButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count > 0;
         }
 
@@ -539,15 +571,26 @@ namespace JVTWpf
             }
         }
 
-        private void ShowLoudness(bool queue)
+        private VideoClip[] GetReelClips() => videoClips.Where(clip => clip.Merge).ToArray();
+
+        private void RefreshNormalizeReelButton()
+        {
+            bool hasMerge = videoClips.Any(clip => clip.Merge);
+            normalizeReelButton.IsEnabled = !loadingMixer && hasMerge;
+            normalizeReelButton.ToolTip = UiText.Get(hasMerge
+                ? "Analyze the clips marked Merge. Nothing changes until you apply gain."
+                : "Mark clips for Merge to normalize reel audio.");
+        }
+
+        private void ShowLoudness(bool queue, bool reel = false)
         {
             if (loadingMixer || !CommitClipEdit()) return;
             var selected = new HashSet<VideoClip>(dataGridClips.SelectedItems.OfType<VideoClip>());
-            var clips = queue ? videoClips.Where(c => c.Encode || c.Merge).ToArray()
+            var clips = reel ? GetReelClips() : queue ? videoClips.Where(c => c.Encode || c.Merge).ToArray()
                 : videoClips.Where(selected.Contains).ToArray();
             if (clips.Length == 0) { presetStatus.Text = UiText.Get("Add a clip and select it for export or merge."); return; }
             PauseForMixer?.Invoke();
-            var dialog = new LoudnessWindow(clips) { Owner = DialogOwner };
+            var dialog = new LoudnessWindow(clips, reel) { Owner = DialogOwner };
             if (dialog.ShowDialog() != true || dialog.Changes == null) return;
             var changes = dialog.Changes.Where(entry => videoClips.Contains(entry.Key)).ToArray();
             if (changes.Length == 0) return;
@@ -583,6 +626,7 @@ namespace JVTWpf
                     if (mixer.LoudnessChanged) clip.ApplyMixAndLoudness(mixer.Result, mixer.LoudnessResult);
                     else clip.CustomAudio = mixer.Result;
                     presetStatus.Text = clip.CustomAudio == null ? UiText.Get("Legacy audio settings restored.") : UiText.Get("Audio mix applied to the selected clip.");
+                    RefreshEffectiveSettings();
                 }).Task.ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException ||
@@ -627,13 +671,28 @@ namespace JVTWpf
         private string encoderProblem;
         private string SelectedCodec() { return codecPicker.SelectedIndex == 2 ? "AV1" : codecPicker.SelectedIndex == 1 ? "HEVC" : "H.264"; }
 
+        private bool ExportWebM => videoFormatPicker.SelectedIndex == 1;
+
         private void RefreshEffectiveSettings()
         {
             if (applyingPreset) return;
             qualityValue.IsEnabled = qualityMode.IsChecked == true;
+            codecPicker.IsEnabled = comboBoxFileSizeMax.IsEnabled = !ExportWebM;
+            mp4SizeOptions.Visibility = mp4CodecOptions.Visibility = mp4FastOptions.Visibility = mp4EncoderOptions.Visibility =
+                ExportWebM ? Visibility.Collapsed : Visibility.Visible;
             try
             {
+                if (ExportWebM)
+                {
+                    h264EncoderPicker.IsEnabled = retryH264OnCpu.IsEnabled = checkBoxFastExport.IsEnabled = false;
+                    qualityScale.Text = "CRF (1–51)";
+                    qualityStatus.Text = "";
+                    effectiveSettings.Text = UiText.Get("WebM · VP9 + Opus · software encoding · no size cap or Fast mode.");
+                    RefreshDiscordCompatibility(presets.Items.Single(item => item.Name == presets.Active), true);
+                    return;
+                }
                 var preset = ReadCurrentPreset();
+                RefreshDiscordCompatibility(preset, false);
                 bool h264 = preset.Codec == "H.264";
                 string cpu = H264EncoderProbe.Software(preset.Codec);
                 h264EncoderPicker.IsEnabled = !probing;
@@ -657,7 +716,25 @@ namespace JVTWpf
                 effectiveSettings.Text = UiText.Get(presets.Active) + "  |  " + preset.Describe(label) + " · MP4" + (!h264
                     ? " · " + UiText.Get("Older players and the JVT preview may not decode this codec.") : "");
             }
-            catch (InvalidDataException ex) { effectiveSettings.Text = ex.Message; }
+            catch (InvalidDataException ex)
+            {
+                discordCompatibilityPanel.Visibility = Visibility.Collapsed;
+                effectiveSettings.Text = ex.Message;
+            }
+        }
+
+        private void RefreshDiscordCompatibility(ExportPreset preset, bool webm)
+        {
+            bool separate = preset.IsDiscord && videoClips.Any(clip =>
+            {
+                if ((!clip.Encode && !clip.Merge) || clip.CustomAudio?.Separate != true || clip.CustomAudio.Tracks == null) return false;
+                var active = clip.CustomAudio.Tracks.Where(track => track != null && !track.Muted).ToArray();
+                return (active.Any(track => track.Solo) ? active.Count(track => track.Solo) : active.Length) > 1;
+            });
+            string warning = preset.DiscordCompatibilityWarning(separate, webm);
+            discordCompatibilityWarning.Text = warning;
+            discordCompatibilityPanel.Visibility = warning.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            restoreDiscordDefaults.Visibility = preset.IsDiscord && (webm || preset.HasDiscordCompatibilityWarning) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void SaveRetryPreference()
@@ -971,17 +1048,51 @@ namespace JVTWpf
             StartExport(true, new[] { clip });
         }
 
-        private async void StartExport(bool quick, IEnumerable<VideoClip> clips = null)
+        internal void ExportEntireSource(VideoClip clip)
+        {
+            StartExport(true, new[] { clip }, allowClipboard: false);
+        }
+
+        private void RefreshQuickSharePreference()
+        {
+            updatingQuickSharePreference = true;
+            copyQuickExports.IsChecked = QuickExportClipboardPreference.Load(QuickClipboardPath);
+            updatingQuickSharePreference = false;
+        }
+
+        private void SaveQuickSharePreference(object sender, RoutedEventArgs args)
+        {
+            if (updatingQuickSharePreference) return;
+            try { QuickExportClipboardPreference.Save(QuickClipboardPath, copyQuickExports.IsChecked == true); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                RefreshQuickSharePreference();
+                presetStatus.Text = UiText.Get("Could not save the clipboard preference.");
+            }
+        }
+
+        private async void StartExport(bool quick, IEnumerable<VideoClip> clips = null, bool allowClipboard = true)
         {
             if (loadingMixer || !CommitClipEdit()) return;
+            // Do not change clipboard behavior for an already queued job if the user later opts in.
+            bool copyOnFinish = quick && allowClipboard && QuickExportClipboardPreference.Load(QuickClipboardPath);
             try
             {
                 var results = await ExportClipsAsync(quick, clips ?? videoClips).ConfigureAwait(false);
                 if (results.Count > 0)
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        if (dockOwner != null && quick) presetStatus.Text = UiText.Format("{0} output(s) saved.", results.Count);
-                        else if (HostVisible) new ExportResultsWindow(results) { Owner = DialogOwner }.Show();
+                        var clipboard = QuickExportClipboardOutcome.NotRequested;
+                        if (!closed)
+                        {
+                            presetStatus.Text = UiText.Format("{0} output(s) saved.", results.Count);
+                            if (quick)
+                                clipboard = quickShare.ShowOutputs(results, copyOnFinish && HostVisible &&
+                                    QuickExportClipboardPreference.Load(QuickClipboardPath));
+                        }
+                        MainWindow.NotifyExportCompleted(results, clipboard == QuickExportClipboardOutcome.Copied
+                            ? ExportClipboardOutcome.Copied : clipboard == QuickExportClipboardOutcome.Failed
+                            ? ExportClipboardOutcome.Failed : ExportClipboardOutcome.NotRequested);
                     }).Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
@@ -999,16 +1110,17 @@ namespace JVTWpf
         private async Task<List<ExportResult>> ExportClipsAsync(bool quick, IEnumerable<VideoClip> clips)
         {
             var preset = ReadCurrentPreset();
+            bool webm = ExportWebM;
             var exportClips = new ObservableCollection<VideoClip>(clips.Select(clip => clip.CopyForEditingOrExport()));
             var enabled = exportClips.Where(clip => clip.Encode || clip.Merge).ToList();
             if (enabled.Count == 0) throw new InvalidDataException(UiText.Get("Add a clip and select it for export or merge."));
             var missing = enabled.FirstOrDefault(clip => !File.Exists(clip.filePath));
             if (missing != null)
                 throw new InvalidDataException(UiText.Format("Source is missing: {0}. Relink it in the main window.", missing.filePath));
-            string notice;
-            string hardwareCodec = ResolveEncoder(preset, out notice);
+            string notice = null;
+            string hardwareCodec = webm ? null : ResolveEncoder(preset, out notice);
             var snapshot = new ExportSnapshot(exportClips, preset, presets.Naming, hardwareCodec,
-                cpuReady && retryH264OnCpu.IsChecked == true, notice);
+                !webm && cpuReady && retryH264OnCpu.IsChecked == true, notice, webm);
             var queue = ExportQueue.Shared;
             var plan = snapshot.Plan(queue.Reservations, false);
             var existing = snapshot.AutomaticNames ? new List<string>() : plan.Paths.Where(File.Exists).ToList();

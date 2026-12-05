@@ -315,6 +315,9 @@ namespace JVTWpf
             target["▶️ Resume"] = "▶️ Jatka";
             target["Loading timeline preview…"] = "Ladataan aikajanan esikatselua…";
             target["No preview samples could be decoded."] = "Esikatseludataa ei voitu purkaa.";
+            target["Waveform"] = "Aaltomuoto";
+            target["Waveform audio track"] = "Aaltomuodon ääniraita";
+            target["Choose an audio track for the waveform only. This does not change the export mix."] = "Valitse aaltomuotona näytettävä ääniraita. Valinta ei muuta viennin äänimiksausta.";
             target["No audio stream · click or drag to seek"] = "Ei ääniraitaa · siirry aikajanalla napsauttamalla tai vetämällä";
             target["No audio samples decoded · click or drag to seek"] = "Ääntä ei voitu purkaa · siirry aikajanalla napsauttamalla tai vetämällä";
             target["Silent waveform · click or drag to seek"] = "Äänetön jakso · siirry aikajanalla napsauttamalla tai vetämällä";
@@ -479,6 +482,17 @@ namespace JVTWpf
             target["Analyze loudness"] = "Analysoi äänekkyys";
             target["Analyze loudness…"] = "Analysoi äänekkyys…";
             target["Analyze queue loudness…"] = "Analysoi jonon äänekkyys…";
+            target["Normalize reel audio…"] = "Tasaa koosteen äänenvoimakkuus…";
+            target["Normalize reel audio"] = "Tasaa koosteen äänenvoimakkuus";
+            target["Mark clips for Merge to normalize reel audio."] = "Merkitse koosteeseen yhdistettävät leikkeet, jotta voit tasata niiden äänenvoimakkuutta.";
+            target["Analyze the clips marked Merge. Nothing changes until you apply gain."] = "Analysoi yhdistettäviksi merkityt leikkeet. Muutokset tehdään vasta, kun hyväksyt säädön.";
+            target["Analyze {0} clip(s) marked Merge. Review the proposed gain before applying it."] = "Analysoi yhdistettäviksi merkityt leikkeet ({0} kpl). Tarkista ehdotetut säädöt ennen hyväksymistä.";
+            target["Gain is saved per clip and also applies if you export that clip separately."] = "Säätö tallennetaan leikkeeseen, ja se vaikuttaa myös leikkeen erilliseen vientiin.";
+            target["Est. after gain (LUFS)"] = "Arvio säädön jälkeen (LUFS)";
+            target["The reel or its audio changed. Analyze again before applying gain."] = "Kooste tai sen ääni muuttui. Tee uusi analyysi ennen säädön hyväksymistä.";
+            target["Analyzing reel clip {0} of {1}…"] = "Analysoidaan koosteen leikettä {0}/{1}…";
+            target["Saved gain is out of date. Review the new estimate or clear the saved gain."] = "Tallennettu säätö ei ole enää ajan tasalla. Tarkista uusi arvio tai poista vanha säätö.";
+            target["Reels use one audio track. Choose Mix in Audio mixer first."] = "Koosteessa voi olla yksi ääniraita. Valitse ensin äänimikserissä raitojen yhdistäminen.";
             target["Measure the audio that will be exported from {0} selected clip(s)."] = "Mittaa vietävä ääni valituista leikkeistä ({0} kpl).";
             target["Target (LUFS)"] = "Tavoite (LUFS)";
             target["Ceiling (dBTP)"] = "Huippuraja (dBTP)";

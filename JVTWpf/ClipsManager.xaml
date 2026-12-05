@@ -147,7 +147,7 @@
             </Grid>
         </DockPanel>
         <Border x:Name="exportPanel" Grid.Row="1" Background="{DynamicResource UiSurface}" BorderBrush="{DynamicResource UiBorder}" BorderThickness="1" CornerRadius="5" Margin="0,10,0,0" Padding="12">
-            <StackPanel>
+            <StackPanel x:Name="exportPaneContent">
                 <WrapPanel x:Name="exportToolbar" Orientation="Horizontal">
                     <TextBlock Text="{local:UiTextExtension 'Export preset'}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,10,0"/>
                     <ComboBox x:Name="presetPicker" Width="170" Margin="0,0,8,0">
@@ -155,8 +155,17 @@
                             <DataTemplate><TextBlock Text="{Binding Converter={StaticResource TranslateText}}"/></DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
+                    <ComboBox x:Name="videoFormatPicker" Width="115" Margin="0,0,8,2" SelectedIndex="0"
+                              AutomationProperties.Name="{local:UiTextExtension 'Video output format'}">
+                        <ComboBoxItem Content="MP4"/>
+                        <ComboBoxItem Content="WebM (.webm)"/>
+                    </ComboBox>
                     <Button x:Name="savePresetButton" Content="{local:UiTextExtension 'Save preset'}" Padding="10,3" Margin="0,0,12,0"/>
                     <ToggleButton x:Name="exportSettingsToggle" Content="{local:UiTextExtension 'Settings…'}" Visibility="Collapsed" Padding="10,3" Margin="0,0,8,0"/>
+                    <Button x:Name="normalizeReelButton" AutomationProperties.AutomationId="normalizeReelAudio"
+                            Content="{local:UiTextExtension 'Normalize reel audio…'}" Padding="10,3" Margin="0,0,8,0"
+                            IsEnabled="False" ToolTipService.ShowOnDisabled="True"
+                            ToolTip="{local:UiTextExtension 'Analyze the clips marked Merge. Nothing changes until you apply gain.'}"/>
                     <WrapPanel x:Name="clipTools">
                     <Button x:Name="audioMixerButton" Content="{local:UiTextExtension 'Audio mixer…'}" Padding="10,3" Margin="0,0,8,0"
                             IsEnabled="False" ToolTip="{local:UiTextExtension &quot;Mix the selected clip's audio tracks.&quot;}"/>
@@ -177,9 +186,9 @@
                     <StackPanel Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'Resolution'}"/><ComboBox x:Name="comboBoxResolution" Width="100" IsEditable="True"><ComboBoxItem Content="1920x1080"/><ComboBoxItem Content="1280x720"/></ComboBox></StackPanel>
                     <StackPanel Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'FPS'}"/><ComboBox x:Name="comboBoxFPS" Width="50" IsEditable="True"><ComboBoxItem Content="60"/><ComboBoxItem Content="30"/></ComboBox></StackPanel>
                     <StackPanel Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'Bitrate (kb/s)'}"/><ComboBox x:Name="comboBoxBitrate" Width="80" IsEditable="True"><ComboBoxItem Content="12000"/><ComboBoxItem Content="4500"/></ComboBox></StackPanel>
-                    <StackPanel Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'Max size (MiB)'}"/><ComboBox x:Name="comboBoxFileSizeMax" Width="80" IsEditable="True" ToolTip="{local:UiTextExtension 'Maximum size per output; zero means unlimited'}"><ComboBoxItem Content="0"/><ComboBoxItem Content="8"/><ComboBoxItem Content="20"/></ComboBox></StackPanel>
-                    <StackPanel Margin="0,0,14,0"><TextBlock Text="{local:UiTextExtension 'Codec'}"/><ComboBox x:Name="codecPicker" Width="83"><ComboBoxItem Content="H.264"/><ComboBoxItem Content="HEVC"/><ComboBoxItem Content="AV1"/></ComboBox></StackPanel>
-                    <StackPanel VerticalAlignment="Bottom">
+                    <StackPanel x:Name="mp4SizeOptions" Margin="0,0,9,0"><TextBlock Text="{local:UiTextExtension 'Max size (MiB)'}"/><ComboBox x:Name="comboBoxFileSizeMax" Width="80" IsEditable="True" ToolTip="{local:UiTextExtension 'Maximum size per output; zero means unlimited'}"><ComboBoxItem Content="0"/><ComboBoxItem Content="8"/><ComboBoxItem Content="20"/></ComboBox></StackPanel>
+                    <StackPanel x:Name="mp4CodecOptions" Margin="0,0,14,0"><TextBlock Text="{local:UiTextExtension 'Codec'}"/><ComboBox x:Name="codecPicker" Width="83"><ComboBoxItem Content="H.264"/><ComboBoxItem Content="HEVC"/><ComboBoxItem Content="AV1"/></ComboBox></StackPanel>
+                    <StackPanel x:Name="mp4FastOptions" VerticalAlignment="Bottom">
                         <CheckBox x:Name="checkBoxFastExport" Content="{local:UiTextExtension 'Fast when possible'}"/>
                         <CheckBox x:Name="retryH264OnCpu" Content="{local:UiTextExtension 'Retry on CPU if hardware fails'}" IsChecked="True"/>
                     </StackPanel>
@@ -190,13 +199,21 @@
                     <TextBox x:Name="qualityValue" Width="48" Text="23" ToolTip="{local:UiTextExtension 'Lower values mean higher quality. Scales are not equivalent.'}"/>
                 </WrapPanel>
                 <TextBlock x:Name="qualityStatus" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="{DynamicResource UiMuted}"/>
-                <DockPanel Margin="0,10,0,0" LastChildFill="True">
+                <DockPanel x:Name="mp4EncoderOptions" Margin="0,10,0,0" LastChildFill="True">
                     <TextBlock Text="{local:UiTextExtension 'Video encoder'}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <ComboBox x:Name="h264EncoderPicker" DisplayMemberPath="Label" Width="184"
                               Margin="0,0,12,0" IsEnabled="False"/>
                     <TextBlock x:Name="hardwareStatus" Text="{local:UiTextExtension 'Checking available encoders…'}" TextWrapping="Wrap"
                                VerticalAlignment="Center" Foreground="{DynamicResource UiMuted}"/>
                 </DockPanel>
+                </StackPanel>
+                <CheckBox x:Name="copyQuickExports" Margin="0,6,0,0"
+                    Content="{local:UiTextExtension 'Copy exported video to clipboard'}"
+                    ToolTip="{local:UiTextExtension 'Only after a successful quick export. Copies all completed files, not paths.'}"/>
+                <StackPanel x:Name="discordCompatibilityPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                    <TextBlock x:Name="discordCompatibilityWarning" TextWrapping="Wrap" Foreground="{DynamicResource UiText}"/>
+                    <Button x:Name="restoreDiscordDefaults" Content="{local:UiTextExtension 'Restore Discord defaults'}"
+                            HorizontalAlignment="Left" Padding="8,2" Margin="0,4,0,0"/>
                 </StackPanel>
                 <TextBlock x:Name="effectiveSettings" Margin="0,9,0,0" TextWrapping="Wrap" Foreground="{DynamicResource UiMuted}"/>
                 <DockPanel Margin="0,10,0,0" LastChildFill="True">

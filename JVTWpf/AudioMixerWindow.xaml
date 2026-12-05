@@ -41,6 +41,7 @@
                 <ComboBoxItem Content="{local:UiTextExtension 'Mix into one stereo track'}"/>
                 <ComboBoxItem Content="{local:UiTextExtension 'Keep as separate stereo tracks'}"/>
             </ComboBox>
+            <Button x:Name="mixRedactions" Content="{local:UiTextExtension 'Timed redactions…'}" Margin="0,0,12,0" Padding="9,4"/>
             <CheckBox x:Name="mixLimiter" Content="{local:UiTextExtension 'Limit peaks'}" VerticalAlignment="Center"
                       ToolTip="{local:UiTextExtension 'Prevent clipping after combining tracks or raising gain.'}"/>
         </WrapPanel>

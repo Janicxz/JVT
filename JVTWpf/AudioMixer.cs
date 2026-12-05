@@ -27,6 +27,9 @@ namespace JVTWpf
         [DataMember] public List<AudioTrackMix> Tracks { get; set; }
         [DataMember] public bool Separate { get; set; }
         [DataMember] public bool LimitPeaks { get; set; }
+        [DataMember(EmitDefaultValue = false)] public List<AudioRedaction> Redactions { get; set; }
+        internal bool HasRedactions => Redactions?.Count > 0;
+
 
         internal void Validate()
         {
@@ -34,6 +37,10 @@ namespace JVTWpf
                 Tracks.Any(track => track == null || track.Stream < 0 || track.GainDb < -24 || track.GainDb > 12) ||
                 Tracks.Select(track => track.Stream).Distinct().Count() != Tracks.Count)
                 throw new InvalidDataException("A clip has invalid audio mixer settings.");
+            AudioRedaction.Validate(Redactions);
+            if (HasRedactions && Redactions.Any(r => !Tracks.Any(t => t.Stream == r.Stream)))
+                throw new InvalidDataException(UiText.Get("A redacted audio track is missing. Review the audio mixer before exporting."));
+
         }
 
         internal AudioTrackMix[] Active(IEnumerable<AudioStream> available)
@@ -45,6 +52,8 @@ namespace JVTWpf
             var streams = new HashSet<int>(available.Select(track => track.Index));
             if (active.Any(track => !streams.Contains(track.Stream)))
                 throw new InvalidDataException("An enabled audio track is missing. Open Audio mixer and review the tracks.");
+            if (HasRedactions && Redactions.Any(r => !streams.Contains(r.Stream)))
+                throw new InvalidDataException(UiText.Get("A redacted audio track is missing. Review the audio mixer before exporting."));
             return active;
         }
     }
@@ -139,7 +148,11 @@ namespace JVTWpf
             return new AudioGraph("[0:" + primary.Index + "]volume=" + gain + "[mixout0]", 1);
         }
 
-        internal static AudioGraph Create(AudioTrackMix[] tracks, bool separate, bool limiter)
+        internal static AudioGraph Create(AudioTrackMix[] tracks, bool separate, bool limiter) =>
+            Create(tracks, separate, limiter, null, TimeSpan.Zero);
+
+        internal static AudioGraph Create(AudioTrackMix[] tracks, bool separate, bool limiter,
+            IReadOnlyCollection<AudioRedaction> redactions, TimeSpan sourceOffset)
         {
             if (tracks.Length == 0) return new AudioGraph("", 0);
             string limit = limiter ? ",alimiter=limit=0.90:level=0:latency=1" : "";
@@ -149,6 +162,7 @@ namespace JVTWpf
                 string index = i.ToString(CultureInfo.InvariantCulture);
                 var input = string.Format(CultureInfo.InvariantCulture, "[0:{0}]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume={1}dB",
                     tracks[i].Stream, tracks[i].GainDb);
+                input += AudioRedaction.Filter(redactions, tracks[i].Stream, sourceOffset);
                 filters.Add(input + (separate || tracks.Length == 1 ? limit + "[mixout" + index + "]" : "[track" + index + "]"));
             }
             if (!separate && tracks.Length > 1)
@@ -185,14 +199,17 @@ namespace JVTWpf
             }
         }
 
-        internal static byte[] RenderPreview(VideoClip clip, AudioMix mix, AudioStream[] available, int? audition, CancellationToken token)
+        internal static byte[] RenderPreview(VideoClip clip, AudioMix mix, AudioStream[] available, int? audition, CancellationToken token) =>
+            RenderPreview(clip, mix, available, audition, clip.Start, token);
+
+        internal static byte[] RenderPreview(VideoClip clip, AudioMix mix, AudioStream[] available, int? audition, TimeSpan start, CancellationToken token)
         {
             var tracks = mix.Active(available);
             if (audition.HasValue) tracks = tracks.Where(track => track.Stream == audition.Value).ToArray();
             if (tracks.Length == 0) throw new InvalidDataException("No enabled audio to preview.");
-            var graph = AudioGraph.Create(tracks, false, mix.LimitPeaks);
+            var graph = AudioGraph.Create(tracks, false, mix.LimitPeaks, mix.Redactions, start);
             const int previewSeconds = 8;
-            double seconds = Math.Min(previewSeconds, (clip.End - clip.Start).TotalSeconds);
+            double seconds = Math.Min(previewSeconds, (clip.End - start).TotalSeconds);
             if (seconds <= 0) throw new InvalidDataException("Choose a clip with a valid start and end.");
             string temporary = Path.Combine(Path.GetTempPath(), "jvt-audio-" + Guid.NewGuid().ToString("N") + ".wav");
             using (new FileStream(temporary, FileMode.CreateNew, FileAccess.Write)) { }
@@ -201,7 +218,7 @@ namespace JVTWpf
                 var exe = FFmpegRuntime.GetEncoderPath();
                 Run(exe, string.Format(CultureInfo.InvariantCulture,
                     "-nostdin -v error -ss {0:0.000000} -i {1}{2} -t {3:0.000000} -vn -ac 2 -ar 48000 -c:a pcm_s16le -y {4}",
-                    clip.Start.TotalSeconds, Quote(clip.filePath), graph.Arguments, seconds, Quote(temporary)), 32768, token);
+                    start.TotalSeconds, Quote(clip.filePath), graph.Arguments, seconds, Quote(temporary)), 32768, token);
                 return File.ReadAllBytes(temporary);
             }
             finally { File.Delete(temporary); }
