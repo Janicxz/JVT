@@ -192,7 +192,7 @@ namespace JVTWpf
                     sourcesByFile.Add(clip.filePath, streams);
                 }
                 var mix = clip.CustomAudio;
-                var graph = clip.Loudness == null ? AudioGraph.Create(mix.Active(streams), mix.Separate, mix.LimitPeaks)
+                var graph = clip.Loudness == null ? AudioGraph.Create(mix.Active(streams), mix.Separate, mix.LimitPeaks, mix.Redactions, clip.Start)
                     : ClipLoudness.ExportGraph(clip, streams);
                 if (clip.Merge && graph.Outputs > 1)
                     throw new InvalidDataException(clip.OutputName +

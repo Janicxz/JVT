@@ -46,6 +46,10 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 
 JVT tallentaa keskeneräiset muokkaukset oletuksena paikallisesti. Käynnistyksen jälkeen **Palauta muokkaus** avaa tallenteen, rajausmerkit, pysäytetyn toistokohdan, jonon ja leikkeiden asetukset. **Ei nyt** säilyttää kopion kohdassa **Tiedosto → Palauta** ja keskeyttää automaattitallennuksen. Jos et halua automaattista palautuskopiota, poista **Tallenna palautuskopio automaattisesti** käytöstä muokkaustyökaluissa. Alkuperäinen video ja erikseen tallennettu istunto säilyvät ennallaan.
 
+## Äänen mykistys tai piippaus valitulla alueella
+
+Valitse edistyneessä näkymässä jonossa oleva leike, avaa **Äänimikseri**, valitse lähderaita ja avaa **Ajastetut äänipeitot**. Anna alku ja loppu sekunteina rajatun leikkeen alusta normaalinopeudella. Valitse mykistys tai piippaus ja ota mikserin asetukset käyttöön. Peitto säilyy samassa kohdassa alkuperäistä tallennetta, vaikka rajaat tai jaat leikettä tai muutat sen nopeutta. Tarkista peitto äänen esikatselussa tai renderöidyssä esikatselussa. Tavallinen toisto käyttää alkuperäistä ääntä. Toiminto ei tunnista arkaluontoista sisältöä automaattisesti eikä takaa anonymiteettiä. Kuuntele valmis vientitiedosto ennen jakamista.
+
 ## Valmiiden vientitiedostojen jakaminen
 
 Pikaviennin jälkeen voit kopioida tai vetää uusimmat tiedostot toiseen sovellukseen suoraan vientiriviltä. Jos otat käyttöön asetuksen **Kopioi viety video leikepöydälle**, onnistunut pikavienti kopioi kaikki valmistuneet tiedostot automaattisesti. Asetus on oletuksena pois päältä eikä koske tausta- tai erävientejä tai keskeytyneitä vientejä.

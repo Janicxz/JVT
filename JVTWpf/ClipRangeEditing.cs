@@ -54,11 +54,7 @@ namespace JVTWpf
         {
             var copy = clip.CopyForEditingOrExport();
             var audio = clip.CustomAudio;
-            if (audio != null) copy.CustomAudio = new AudioMix
-            {
-                LimitPeaks = audio.LimitPeaks, Separate = audio.Separate, Tracks = audio.Tracks.Select(t =>
-                    new AudioTrackMix { Stream = t.Stream, GainDb = t.GainDb, Muted = t.Muted, Solo = t.Solo }).ToList()
-            };
+            if (audio != null) copy.CustomAudio = ClipAttributes.Clone(audio);
             var crop = clip.Crop;
             if (crop != null) copy.Crop = new VideoCrop { X = crop.X, Y = crop.Y, Width = crop.Width,
                 Height = crop.Height, OutputWidth = crop.OutputWidth, OutputHeight = crop.OutputHeight };
