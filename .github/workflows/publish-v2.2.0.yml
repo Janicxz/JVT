@@ -481,16 +481,16 @@ jobs:
       VERSION: '2.2.0'
       TARGET: bdbf9d6e03b93ffe08482f3c1553c726ae89befa
       NOTES: |
-      This Windows x64 release includes the tested master changes since v2.1.1.
+        This Windows x64 release includes the tested master changes since v2.1.1.
 
-      - Install required FFmpeg components in one step. First-run setup restarts JVT and reopens the recording.
-      - Export WebM with VP9 and Opus, including from batch export.
-      - Copy files after a quick export if enabled, and get optional, silent Windows completion notifications.
-      - Simple and Advanced modes remember timeline visibility separately. Switch between JVT and Premiere-style keyboard profiles.
-      - Discord MP4 presets improve compatibility, and mixed-frame-rate highlight reels preserve audio timing.
-      - View individual audio track waveforms, mute or bleep timed ranges in processed previews and exports, and match loudness across a reel. Ordinary source playback is not redacted.
+        - Install required FFmpeg components in one step. First-run setup restarts JVT and reopens the recording.
+        - Export WebM with VP9 and Opus, including from batch export.
+        - Copy files after a quick export if enabled, and get optional, silent Windows completion notifications.
+        - Simple and Advanced modes remember timeline visibility separately. Switch between JVT and Premiere-style keyboard profiles.
+        - Discord MP4 presets improve compatibility, and mixed-frame-rate highlight reels preserve audio timing.
+        - View individual audio track waveforms, mute or bleep timed ranges in processed previews and exports, and match loudness across a reel. Ordinary source playback is not redacted.
 
-      Download the Windows installer or portable ZIP. SHA256SUMS.txt covers both packages.
+        Download the Windows installer or portable ZIP. SHA256SUMS.txt covers both packages.
     steps:
       - uses: actions/download-artifact@v4
         with:
