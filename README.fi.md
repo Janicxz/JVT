@@ -22,7 +22,7 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 
 ## Aloita tästä
 
-1. Avaa [uusin julkaisu](https://github.com/Janicxz/JVT/releases/latest). Jos julkaisussa on `JVT-Windows-Setup.exe`, voit asentaa sen omalle käyttäjätilillesi ilman järjestelmänvalvojan oikeuksia. Vaihtoehtoisesti pura `JVT-Windows-Portable.zip` kansioon, johon voit kirjoittaa tiedostoja.
+1. Lataa [Windows-asennusohjelma](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Setup.exe) tai [siirrettävä ZIP-paketti](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip). Asennusohjelma ei vaadi järjestelmänvalvojan oikeuksia. Jos valitsit ZIPin, pura se kansioon, johon voit kirjoittaa tiedostoja.
 2. Asenna FFmpeg alla olevan ohjeen mukaan ja käynnistä `JVTWpf.exe`.
 3. Ota suomi käyttöön valitsemalla **View → Language → Suomi**. Tallenna mahdolliset keskeneräiset työt ja käynnistä JVT uudelleen. Voit palata englantiin samasta valikosta.
 4. Vedä tallenne esikatseluun. Merkitse leikkeen alku näppäimellä **I** ja loppu näppäimellä **O**. Lisää leike jonoon näppäimellä **X**. Toista tarvittaessa.

@@ -12,7 +12,8 @@
     Discord export presets help you stay under upload limits. It all runs on your PC.
   </p>
 
-  [![Download JVT](https://img.shields.io/badge/Download-JVT_for_Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip)
+  [![Windows installer](https://img.shields.io/badge/Download-Windows_Installer-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Setup.exe)
+  [![Portable ZIP](https://img.shields.io/badge/Download-Portable_ZIP-354052?style=for-the-badge)](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip)
 
   [![Latest release](https://img.shields.io/github/v/release/Janicxz/JVT?style=flat-square)](https://github.com/Janicxz/JVT/releases/latest)
   [![Downloads](https://img.shields.io/github/downloads/Janicxz/JVT/total?style=flat-square)](https://github.com/Janicxz/JVT/releases)
@@ -107,7 +108,7 @@ JVT checks the actual exported file size and can retry at a lower bitrate if the
 - Unified and separate-window workspace layouts.
 - Detachable video preview for multiple monitors.
 - Customizable keyboard shortcuts.
-- English and Finnish interface languages.
+- English, Finnish and Japanese. Choose your language before first-time FFmpeg setup.
 - Interactive onboarding and offline quick-start instructions.
 
 **No cloud nonsense.** Editing and encoding happen on your PC. Exports are new files; your recordings stay untouched.
@@ -122,8 +123,8 @@ JVT checks the actual exported file size and can retry at a lower bitrate if the
 
 Open the [latest release](https://github.com/Janicxz/JVT/releases/latest) and choose a package:
 
-- **Windows installer:** If the release lists `JVT-Windows-Setup.exe`, run it and follow the prompts. It installs for your account without administrator rights. Launch JVT from the Start menu.
-- **Portable ZIP:** Extract `JVT-Windows-Portable.zip` into a writable folder and run `JVTWpf.exe`. No installer is needed.
+- **Windows installer:** Download [`JVT-Windows-Setup.exe`](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Setup.exe) and follow the prompts. It installs for your account without administrator rights. Launch JVT from the Start menu.
+- **Portable ZIP:** Download [`JVT-Windows-Portable.zip`](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip), extract it into a writable folder, and run `JVTWpf.exe`. No installer is needed.
 
 Both packages include the .NET runtime. Follow the in-app setup to install the required FFmpeg components, then open a recording.
 
