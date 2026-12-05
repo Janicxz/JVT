@@ -197,7 +197,16 @@ function Wait-Uninstalled([string]$Root) {
         Start-Sleep -Milliseconds 200
     } while ($timer.Elapsed.TotalSeconds -lt 25)
     Read-InstallerTrace 'Uninstall completion'
-    throw 'The uninstaller did not remove the application and its integrations.'
+    $remaining = @()
+    $key = $reg.OpenSubKey($keyName)
+    if ($key) {
+        try { $remaining += 'Installed Apps registration' } finally { $key.Dispose() }
+    }
+    if (Test-Path -LiteralPath (Join-Path $Root 'JVTWpf.exe')) { $remaining += 'JVTWpf.exe' }
+    if (Test-Path -LiteralPath $startLink) { $remaining += 'Start menu shortcut' }
+    if (Test-Path -LiteralPath $desktopLink) { $remaining += 'desktop shortcut' }
+    if (!(Test-InstallerStopped)) { $remaining += 'installer mutex' }
+    throw "Uninstall did not finish in time. Remaining footprint: $($remaining -join ', ')."
 }
 
 function Add-PreservationFixture([string]$Path) {
