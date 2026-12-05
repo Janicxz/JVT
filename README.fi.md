@@ -48,7 +48,11 @@ JVT tallentaa keskeneräiset muokkaukset oletuksena paikallisesti. Käynnistykse
 
 ## Valmiiden vientitiedostojen jakaminen
 
+Pikaviennin jälkeen voit kopioida tai vetää uusimmat tiedostot toiseen sovellukseen suoraan vientiriviltä. Jos otat käyttöön asetuksen **Kopioi viety video leikepöydälle**, onnistunut pikavienti kopioi kaikki valmistuneet tiedostot automaattisesti. Asetus on oletuksena pois päältä eikä koske tausta- tai erävientejä tai keskeytyneitä vientejä.
+
 Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shift-näppäimellä. **Kopioi videotiedosto** tai **Ctrl+C** tulosluettelossa kopioi leikepöydälle Windowsin tiedostoluettelon lataamatta videoita muistiin. Voit myös vetää valitut tiedostot toiseen sovellukseen. Liittäminen ja pudottaminen toimivat vain sovelluksissa, jotka tukevat Windowsin tiedostomuotoista leikepöytää tai pudotusta. **Kopioi tiedostopolku** kopioi polun tekstinä, ja **Avaa kohdekansio** avaa tiedostot Resurssienhallinnassa.
+
+JVT näyttää lyhyen ilmoituksen, kun itse käynnistämäsi vienti valmistuu, eikä avaa erillistä tulosikkunaa. Jos automaattinen kopiointi on käytössä, ilmoitus kertoo, onnistuiko kopiointi leikepöydälle. Ilmoitukset voi poistaa käytöstä kohdasta **Asetukset → Ilmoita, kun vienti valmistuu**. Valmiit tiedostot löytyvät edelleen vientihistoriasta. JVT näyttää ilmoitukset oletuksena Windowsin ilmoitusalueella ilman ääntä ja noudattaa Windowsin ilmoitusasetuksia. Jos haluat nähdä ilmoitukset muokkauksen aikana JVT-ikkunassa, poista **Asetukset → Käytä Windowsin ilmoituksia** käytöstä. Seurantakansion automaattisista vienneistä ei tule ilmoitusta.
 
 ## Työtila
 
@@ -146,7 +150,16 @@ Kestopalkki huomioi nopeusmuutokset. Napsauta palkkia siirtyäksesi vastaavaan k
 
 ### Pikanäppäimet
 
-Valitse **Asetukset → Pikanäppäimet…**. Etsi komento, valitse se ja anna uusi pikanäppäin. Muutokset tulevat käyttöön tallennettaessa. Voit palauttaa yhden komennon tai kaikki oletukset. Tekstikenttien ja valikoiden tavalliset näppäimet säilyvät ennallaan.
+Valitse **Asetukset → Pikanäppäimet…**. Näet valitun profiilin pikanäppäimet
+ennen tallentamista ja voit muokata niitä. **JVT** on oletusprofiili, joka
+säilyttää aiemmat näppäinvalinnat. **Premiere-tyylinen** profiili säilyttää
+välilyönnin, I/O:n ja vasemman/oikean nuolinäppäimen toistoa, merkintää ja
+ruuduttaista siirtymistä varten. Shift+I/O siirtää merkittyyn alkuun tai loppuun,
+ja Ctrl+Shift+Z tekee perutun toiminnon uudelleen. Sekunnin siirtymät, leikkeiden
+jonotus ja vienti toimivat kuten JVT:ssä, eivät kuten Premieressä. Profiilien
+muutokset tallennetaan erikseen. Palauta valitun profiilin alkuperäiset
+näppäimet painikkeella **Palauta profiilin oletukset**. Tekstikenttien ja
+valikoiden tavalliset näppäimet säilyvät ennallaan.
 
 ## Laatuperusteinen koodaus
 

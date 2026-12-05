@@ -17,8 +17,101 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using JVTWpf;
 
-internal static class WindowsFFmpegSmoke
+internal static partial class WindowsFFmpegSmoke
 {
+    private static void TestExportCompletionNotifications()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "jvt-toast-" + Guid.NewGuid().ToString("N"));
+        string settings = Path.Combine(folder, "toast.txt");
+        var grid = new Grid();
+        var input = new TextBox { Text = "Editor input", VerticalAlignment = VerticalAlignment.Bottom };
+        grid.Children.Add(input);
+        var window = new Window { Width = 700, Height = 300, Title = "Export notification smoke", Content = grid };
+        bool foreground = true;
+        var clock = DateTime.UtcNow;
+        var outcome = ExportShellOutcome.Accepted;
+        var system = new List<string>();
+        window.Show();
+        try
+        {
+            using (var service = new ExportCompletionNotifications(grid, window.Dispatcher, settings,
+                () => foreground, (title, body) => { system.Add(title + "|" + body); return outcome; }, () => clock))
+            {
+                if (!service.Enabled || !service.PreferWindows || !ExportCompletionNotifications.ReadPreference(settings))
+                    throw new Exception("JVT notifications aren't default-on.");
+                window.Activate();
+                input.Focus();
+                var focusBefore = Keyboard.FocusedElement;
+                var first = new ExportResult(Path.Combine(folder, "first.mp4"), 1048576, 2);
+                var second = new ExportResult(Path.Combine(folder, "second.webm"), 2097152, 1);
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 1 || !system.Single().Contains("first.mp4") ||
+                    !ReferenceEquals(Keyboard.FocusedElement, focusBefore))
+                    throw new Exception("Foreground export didn't exclusively use the Windows corner without moving focus.");
+                clock = clock.AddSeconds(6);
+                outcome = ExportShellOutcome.Suppressed;
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 2)
+                    throw new Exception("An OS suppression was bypassed with an editor toast.");
+                clock = clock.AddSeconds(6);
+                outcome = ExportShellOutcome.Unavailable;
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (!service.InAppVisible || system.Count != 3)
+                    throw new Exception("An unavailable Windows shell didn't fall back in the active editor.");
+                service.Hide();
+                service.SavePreferWindows(false);
+                if (service.PreferWindows || ExportCompletionNotifications.ReadPreference(Path.ChangeExtension(settings, ".corner.txt")) || !service.Enabled)
+                    throw new Exception("Corner preference didn't persist independently of completion notifications.");
+                system.Clear();
+                outcome = ExportShellOutcome.Accepted;
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested, false);
+                service.Submit(Array.Empty<ExportResult>(), ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 0)
+                    throw new Exception("Automation or empty output produced success feedback.");
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Submit(new[] { second }, ExportClipboardOutcome.Copied);
+                service.Flush();
+                if (!service.InAppVisible || service.LastHeading != "Export complete" ||
+                    !service.LastDetail.StartsWith("2 ", StringComparison.Ordinal) || system.Count != 0 ||
+                    !ReferenceEquals(Keyboard.FocusedElement, focusBefore))
+                    throw new Exception("Foreground notification coalescing, focus, or clipboard text is wrong.");
+                service.Hide();
+                service.Submit(new[] { first }, ExportClipboardOutcome.Failed);
+                service.Flush();
+                if (!service.RetryCopyVisible || !service.LastHeading.Contains("Couldn't copy") ||
+                    !service.LastDetail.Contains("first.mp4"))
+                    throw new Exception("Clipboard failure isn't accurately reported with a manual Copy action.");
+                service.Hide();
+                foreground = false;
+                service.Submit(new[] { second }, ExportClipboardOutcome.Copied);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 1 || !system.Single().Contains("Copied to clipboard"))
+                    throw new Exception("Background completion did not route exactly once to the shell adapter.");
+                service.Submit(new[] { first }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (system.Count != 1) throw new Exception("Background notification was not rate-limited.");
+                service.SaveEnabled(false);
+                foreground = true;
+                service.Submit(new[] { second }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (service.InAppVisible || system.Count != 1 || ExportCompletionNotifications.ReadPreference(settings))
+                    throw new Exception("Opt-out was not persisted or suppressed pending notifications.");
+                service.SaveEnabled(true);
+                if (!ExportCompletionNotifications.ReadPreference(settings)) throw new Exception("Opt-in did not persist.");
+                service.Submit(new[] { second }, ExportClipboardOutcome.NotRequested);
+                service.Flush();
+                if (!service.InAppVisible) throw new Exception("Re-enabled notifications did not show.");
+                WaitForDispatcher(() => !service.InAppVisible, "the completion toast to dismiss automatically");
+            }
+        }
+        finally { window.Close(); if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+        Console.WriteLine("Notification foreground focus, truthful clipboard strings, coalescing, shell routing, default/persistent state and dismissal passed.");
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -47,11 +140,13 @@ internal static class WindowsFFmpegSmoke
             TestPlaybackDependencyArchive();
             TestRecordingSetupWizard(dir, sample);
             TestShortcutPreferences(sample);
+            TestExportCompletionNotifications();
             TestPlaybackArchitecture(dir);
 
             TestFrameCaptureDecode(dir);
             TestRenderedPreview(dir, sample);
             TestLocalizedWorkspace(sample);
+            TestTimelinePreferences(sample);
             TestWorkspaceModes(sample);
             TestUnifiedWorkspace(sample, dir);
             TestStoryboard(sample);
@@ -99,6 +194,7 @@ internal static class WindowsFFmpegSmoke
             TestVerifiedRetries(typeof(VideoClip).Assembly);
             TestCopyPath(typeof(VideoClip).Assembly, results);
             TestShareExportFiles(typeof(VideoClip).Assembly, results);
+            TestQuickClipboardPreference();
 
             foreach (var name in new[] { "segment-1.mp4", "segment-2.mp4", "segment-1.mp4_merged.mp4" })
             {
@@ -116,7 +212,9 @@ internal static class WindowsFFmpegSmoke
             }
             Console.WriteLine("Each clip and the merged MP4 have decodable video and audio.");
             TestFastExports(dir, sample, clips, encoder, encode);
+            TestMixedRateTiming(dir);
             TestPresetUi(dir, sample);
+            TestDiscordCompatibility(dir, sample);
             TestBatchExport(dir, sample);
             TestWebMExport(dir, sample);
             TestModernCodecExport(dir, sample);
@@ -141,6 +239,188 @@ internal static class WindowsFFmpegSmoke
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    private static void TestDiscordCompatibility(string bin, string sample)
+    {
+        string ffmpeg = Path.Combine(bin, "ffmpeg", "encoder", "ffmpeg.exe");
+        string ffprobe = Path.Combine(bin, "ffmpeg", "encoder", "ffprobe.exe");
+        string folder = Path.Combine(Path.GetTempPath(), "jvt-discord-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string highDepth = Path.Combine(folder, "high-depth.mp4");
+            RunDiscordFixtureTool(ffmpeg, "-y", "-i", sample, "-t", "1.5", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p10le", "-c:a", "aac", highDepth);
+            string originalDigest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(highDepth)));
+            string silent = Path.Combine(folder, "silent.mp4");
+            RunDiscordFixtureTool(ffmpeg, "-y", "-i", highDepth, "-c:v", "copy", "-an", silent);
+            var presets = ExportPresets.Defaults().Items.Where(preset => preset.IsDiscord).ToArray();
+            if (presets.Length != 3 || presets.Any(preset => !preset.UsesShareableMp4 || preset.HasDiscordCompatibilityWarning))
+                throw new Exception("Discord defaults are not configured as share-compatible, capped H.264.");
+            var custom = presets[0].Snapshot();
+            custom.Codec = "HEVC";
+            custom.Validate(); // Non-blocking, intentionally advanced configuration.
+            if (!custom.HasDiscordCompatibilityWarning || !custom.DiscordCompatibilityWarning(true).Contains("one audio track"))
+                throw new Exception("Custom Discord codec or separate tracks were not explained.");
+            string preference = Path.Combine(folder, "language.txt");
+            UiText.SavePreference(UiText.Finnish, preference);
+            UiText.LoadPreference(preference);
+            try
+            {
+                if (!custom.DiscordCompatibilityWarning(true).Contains("ääniraidan") ||
+                    !custom.DiscordCompatibilityWarning(false, true).Contains("tiedostokokorajaa"))
+                    throw new Exception("Discord MP4 and WebM guardrails were not localized.");
+            }
+            finally
+            {
+                UiText.SavePreference(UiText.English, preference);
+                UiText.LoadPreference(preference);
+            }
+
+            var editor = new ClipsManager(new ObservableCollection<VideoClip>(), Path.Combine(folder, "presets.json"));
+            try
+            {
+                editor.Show();
+                var picker = (ComboBox)editor.FindName("presetPicker");
+                var codec = (ComboBox)editor.FindName("codecPicker");
+                var warning = (TextBlock)editor.FindName("discordCompatibilityWarning");
+                var restore = (Button)editor.FindName("restoreDiscordDefaults");
+                picker.SelectedItem = "Discord Free";
+                codec.SelectedIndex = 1;
+                if (!warning.Text.Contains("HEVC") || !restore.IsVisible || editor.SessionPreset().Codec != "HEVC")
+                    throw new Exception("Discord compatibility guidance was missing or disallowed an intentional codec.");
+                CapturePresetWindow(editor, "jvt-issue-130.png");
+                restore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (editor.SessionPreset().Codec != "H.264" || editor.SessionPreset().LimitMiB != 19 || restore.IsVisible)
+                    throw new Exception("Discord defaults could not be restored.");
+                var format = (ComboBox)editor.FindName("videoFormatPicker");
+                format.SelectedIndex = 1;
+                if (!warning.Text.Contains("WebM") || !warning.Text.Contains("size cap") ||
+                    warning.Text.Contains("HEVC") || !restore.IsVisible || format.SelectedIndex != 1)
+                    throw new Exception("Discord WebM advisory was missing or altered intentional format selection.");
+                CapturePresetWindow(editor, "jvt-issue-130-webm.png");
+                restore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (format.SelectedIndex != 0 || editor.SessionPreset().Codec != "H.264" ||
+                    editor.SessionPreset().LimitMiB != 19 || restore.IsVisible)
+                    throw new Exception("Restoring Discord defaults did not return WebM to capped H.264 MP4.");
+                format.SelectedIndex = 1;
+                picker.SelectedItem = "Custom";
+                if (restore.IsVisible || warning.Text.Length != 0)
+                    throw new Exception("Unrestricted WebM inherited Discord compatibility guidance.");
+                format.SelectedIndex = 0;
+                codec.SelectedIndex = 1;
+                if (restore.IsVisible || editor.SessionPreset().Codec != "HEVC")
+                    throw new Exception("Discord guardrails affected an unrestricted custom export.");
+            }
+            finally { editor.Close(); }
+
+            var batchPresets = ExportPresets.Defaults();
+            batchPresets.Active = "Discord Free";
+            var batchDiscord = batchPresets.Items.Single(preset => preset.Name == batchPresets.Active);
+            batchDiscord.Codec = "AV1";
+            var batchDialog = new BatchExportWindow(new[] { new VideoClip { filePath = sample, OutputName = "discord-clip.mp4",
+                End = TimeSpan.FromSeconds(1), Encode = true } }, batchPresets, true, true);
+            try
+            {
+                batchDialog.Show();
+                var panel = (StackPanel)((ScrollViewer)batchDialog.Content).Content;
+                var webm = panel.Children.OfType<CheckBox>().Single(box => Equals(box.Content, "WebM (.webm)"));
+                var restore = panel.Children.OfType<Button>().Single(button => Equals(button.Content, "Use Discord MP4 defaults"));
+                var caption = panel.Children.OfType<TextBlock>().Single(label => label.Text.Contains("AV1 MP4 may not play inline"));
+                webm.IsChecked = true;
+                if (!caption.Text.Contains("WebM may not play inline") || !restore.IsVisible || webm.IsChecked != true)
+                    throw new Exception("Batch export did not show a nonblocking Discord WebM advisory.");
+                restore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (webm.IsChecked == true || restore.IsVisible || batchDiscord.Codec != "AV1")
+                    throw new Exception("Restoring Discord batch defaults did not keep saved values intact.");
+            }
+            finally { batchDialog.Close(); }
+
+            var hardware = H264EncoderProbe.DetectAllAsync(ffmpeg).GetAwaiter().GetResult()
+                .Where(option => option.Id.StartsWith("h264_", StringComparison.Ordinal)).ToArray();
+            foreach (var adapter in new[] { (string)null }.Concat(hardware.Where(option => option.Ready).Select(option => option.Id)))
+            {
+                foreach (var (preset, index) in presets.Select((value, index) => (value, index)))
+                {
+                    if (adapter != null && index != 0) continue;
+                    bool reel = index == 2 || adapter != null;
+                    string tag = "discord-" + (adapter ?? "cpu") + "-" + index;
+                    var clips = new ObservableCollection<VideoClip>();
+                    for (int i = 0; i < (reel ? 6 : 1); i++)
+                    {
+                        bool hasAudio = index != 1 && (!reel || i % 2 == 0);
+                        clips.Add(new VideoClip { filePath = hasAudio ? highDepth : silent, HasAudio = hasAudio,
+                            End = TimeSpan.FromSeconds(1.25), OutputName = tag + "-" + i + ".mp4",
+                            Encode = !reel, Merge = reel, Volume = 100 });
+                    }
+                    var snapshot = new ExportSnapshot(clips, preset, null, adapter, false, null);
+                    var plan = ExportPlan.Create(clips, null, folder, DateTime.Now);
+                    var watch = Stopwatch.StartNew();
+                    var output = snapshot.Run(plan, new HashSet<string>(), CancellationToken.None, _ => { }, _ => { }).Single();
+                    watch.Stop();
+                    if (output.Bytes > preset.LimitMiB * 1048576L || output.Attempts < 1)
+                        throw new Exception("Discord fixture violated the cap or did not report attempts.");
+                    CheckDiscordFixtureMedia(ffmpeg, ffprobe, output.Path, index != 1, reel ? 7.5 : 1.25);
+                    Console.WriteLine("Discord fixture {0}: {1:N0} ms, {2} attempt(s), {3:N0} bytes",
+                        tag, watch.ElapsedMilliseconds, output.Attempts, output.Bytes);
+                }
+            }
+            foreach (var option in hardware.Where(option => !option.Ready))
+                Console.WriteLine("Discord compatibility fixture skipped {0}: {1}", option.Id, option.Detail);
+            if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(highDepth))) != originalDigest)
+                throw new Exception("JVT changed the source file during a preset export.");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private static string RunDiscordFixtureTool(string executable, params string[] arguments)
+    {
+        var info = new ProcessStartInfo { FileName = executable, UseShellExecute = false,
+            RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string argument in arguments) info.ArgumentList.Add(argument);
+        using var process = Process.Start(info);
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(45000)) { process.Kill(true); throw new Exception("Discord media probe timed out."); }
+        if (process.ExitCode != 0) throw new Exception("Discord media fixture failed: " + stderr.GetAwaiter().GetResult());
+        return stdout.GetAwaiter().GetResult();
+    }
+
+    private static void CheckDiscordFixtureMedia(string ffmpeg, string ffprobe, string path, bool audioExpected, double seconds)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(RunDiscordFixtureTool(ffprobe, "-v", "error", "-show_entries",
+            "stream=codec_type,codec_name,pix_fmt,channels,sample_rate:format=start_time,duration", "-of", "json", path));
+        var streams = json.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        var video = streams.Single(stream => stream.GetProperty("codec_type").GetString() == "video");
+        if (video.GetProperty("codec_name").GetString() != "h264" || video.GetProperty("pix_fmt").GetString() != "yuv420p")
+            throw new Exception("Discord fixture did not produce 8-bit H.264.");
+        var audio = streams.Where(stream => stream.GetProperty("codec_type").GetString() == "audio").ToArray();
+        if (audio.Length != (audioExpected ? 1 : 0) || (audioExpected &&
+            (audio[0].GetProperty("codec_name").GetString() != "aac" || audio[0].GetProperty("channels").GetInt32() != 2 ||
+                audio[0].GetProperty("sample_rate").GetString() != "48000")))
+            throw new Exception("Discord fixture lost audio, added audio to a silent single clip, or did not use stereo AAC.");
+        var format = json.RootElement.GetProperty("format");
+        double time(string name) => double.Parse(format.GetProperty(name).GetString(), System.Globalization.CultureInfo.InvariantCulture);
+        if (Math.Abs(time("start_time")) > 0.1 || Math.Abs(time("duration") - seconds) > 0.45)
+            throw new Exception("Discord fixture did not preserve the expected start or duration.");
+        using var file = File.OpenRead(path);
+        using var atoms = new BinaryReader(file);
+        bool hasMoov = false, hasMdat = false;
+        while (file.Position + 8 <= file.Length)
+        {
+            long start = file.Position;
+            long length = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(atoms.ReadBytes(4));
+            string kind = System.Text.Encoding.ASCII.GetString(atoms.ReadBytes(4));
+            if (length == 1) length = checked((long)System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(atoms.ReadBytes(8)));
+            else if (length == 0) length = file.Length - start;
+            if (length < file.Position - start || length > file.Length - start) throw new Exception("Invalid MP4 atom.");
+            if (kind == "moov") hasMoov = true;
+            if (kind == "mdat") { hasMdat = true; break; }
+            file.Position = start + length;
+        }
+        if (!hasMoov || !hasMdat) throw new Exception("Discord MP4 was not arranged for fast start.");
+        RunDiscordFixtureTool(ffmpeg, "-v", "error", "-xerror", "-i", path, "-map", "0:v:0", "-map", "0:a:0?", "-f", "null", "NUL");
     }
 
     private static void TestVerifiedRetries(Assembly assembly)
@@ -203,6 +483,46 @@ internal static class WindowsFFmpegSmoke
         Console.WriteLine("Copy output path copied the selected file to the Windows clipboard.");
     }
 
+
+    private static void TestQuickClipboardPreference()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "JVT quick share " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string pref = Path.Combine(root, "copy-quick-exports.txt");
+            if (QuickExportClipboardPreference.Load(pref)) throw new Exception("New installations must not replace the clipboard.");
+            QuickExportClipboardPreference.Save(pref, true);
+            if (!QuickExportClipboardPreference.Load(pref)) throw new Exception("Clipboard opt-in did not persist.");
+            QuickExportClipboardPreference.Save(pref, false);
+            if (QuickExportClipboardPreference.Load(pref)) throw new Exception("Clipboard opt-out did not persist.");
+
+            string one = Path.Combine(root, "First ä.mp4"), two = Path.Combine(root, "Second file.mp4");
+            File.WriteAllBytes(one, new byte[10]);
+            File.WriteAllBytes(two, new byte[20]);
+            var files = new[] { new ExportResult(one, 10, 1), new ExportResult(two, 20, 1) };
+            var row = new QuickExportShareRow();
+            Clipboard.SetText("Keep this clipboard value");
+            if (row.ShowOutputs(files, false) != QuickExportClipboardOutcome.NotRequested)
+                throw new Exception("Opt-out sharing reported a clipboard attempt.");
+            if (Clipboard.GetText() != "Keep this clipboard value") throw new Exception("Disabled automatic copy changed the clipboard.");
+            if (row.ShowOutputs(files, true) != QuickExportClipboardOutcome.Copied)
+                throw new Exception("A successful file copy did not report its outcome.");
+            AssertFileClipboard(new[] { one, two });
+            if (row.Copy(_ => throw new System.Runtime.InteropServices.ExternalException("busy")) != QuickExportClipboardOutcome.Failed)
+                throw new Exception("A busy clipboard did not report its failure.");
+            AssertFileClipboard(new[] { one, two });
+            File.AppendAllText(two, "changed");
+            bool copiedChanged = false;
+            if (row.Copy(_ => copiedChanged = true) != QuickExportClipboardOutcome.Failed || copiedChanged)
+                throw new Exception("A changed result was published to the clipboard or reported success.");
+            File.Delete(two);
+            if (row.Copy(_ => copiedChanged = true) != QuickExportClipboardOutcome.Failed || copiedChanged)
+                throw new Exception("A missing result was published to the clipboard or reported success.");
+            Console.WriteLine("Quick sharing: default-off persistence, opt-out, actual Windows FileDrop with multiple paths, busy clipboard, and stale/missing results passed.");
+        }
+        finally { Directory.Delete(root, true); }
+    }
 
     private static void TestShareExportFiles(Assembly assembly, IList results)
     {
@@ -2979,11 +3299,12 @@ internal static class WindowsFFmpegSmoke
             WaitForDispatcher(() => status.Text.StartsWith("Ready"), "the rendered preview's actual video decoder");
             var player = PlaybackOf(dialog, "player");
             BitmapSource renderedFrame = null;
-            if (!TryWaitForDispatcher(() => player.IsOpen && player.HasVideo &&
-                (renderedFrame = player.Snapshot())?.PixelWidth > 0, 10000))
-                throw new Exception($"Rendered preview opened without a visible frame: open={player.IsOpen}, video={player.HasVideo}, width={player.VideoWidth}, paused={player.IsPaused}.");
-            if (!player.IsPaused || player.VideoWidth != 320 || renderedFrame.PixelWidth != 320)
-                throw new Exception($"Rendered preview should show the paused 320px frame: paused={player.IsPaused}, width={player.VideoWidth}, snapshot={renderedFrame.PixelWidth}.");
+            // The decoded frame and Flyleaf's public video metadata can become
+            // available on different dispatcher turns. Wait for both, not just
+            // the first frame; still require a paused native 320px preview.
+            if (!TryWaitForDispatcher(() => player.IsOpen && player.HasVideo && player.IsPaused &&
+                (renderedFrame = player.Snapshot())?.PixelWidth == 320 && player.VideoWidth == 320, 10000))
+                throw new Exception($"Rendered preview should show the paused 320px frame: open={player.IsOpen}, video={player.HasVideo}, paused={player.IsPaused}, width={player.VideoWidth}, snapshot={renderedFrame?.PixelWidth}.");
             if (queue.Count != 1 || clip.End != TimeSpan.FromSeconds(2))
                 throw new Exception("Rendered preview changed the clip queue.");
             // The Windows runner intentionally has no audio output. Decode the
@@ -3073,6 +3394,77 @@ internal static class WindowsFFmpegSmoke
             load.Invoke(null, new object[] { language });
         }
         Console.WriteLine("Localization verified: saved English/Finnish preferences, English fallback, actual Finnish WPF controls, modern styles and clip creation.");
+    }
+
+    private static void TestTimelinePreferences(string sample)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        string folder = Path.Combine(Path.GetTempPath(), "jvt-timeline-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string layout = Path.Combine(folder, "workspace.txt");
+        File.WriteAllLines(layout, new[] { "JVT-workspace-1", "unified", "visible", "hidden", "250", "155" });
+        string legacy = File.ReadAllText(layout);
+        MainWindow window = null;
+        Action<WorkspaceMode> switchMode = mode =>
+            typeof(MainWindow).GetMethod("ChangeWorkspaceMode", members).Invoke(window, new object[] { mode });
+        Action<bool> toggle = show =>
+            ((System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle")).IsChecked = show;
+        Action<bool, string> assertTimeline = (show, label) =>
+        {
+            bool isChecked = ((System.Windows.Controls.Primitives.ToggleButton)window.FindName("visualTimelineToggle")).IsChecked == true;
+            var timeline = (FrameworkElement)window.FindName("visualTimelinePanel");
+            var slider = (FrameworkElement)window.FindName("playerTimeSliderCustom");
+            if (isChecked != show || (timeline.Visibility == Visibility.Visible) != show ||
+                (slider.Visibility == Visibility.Visible) == show)
+                throw new Exception("Wrong timeline or replaced slider: " + label);
+        };
+        try
+        {
+            window = new MainWindow(layout, WorkspaceMode.Simple) { InitialRecording = sample };
+            ShowFixtureSource(window, "timeline settings fixture");
+            assertTimeline(false, "Simple default");
+            CapturePresetWindow(window, "jvt-issue-115-simple.png");
+            switchMode(WorkspaceMode.Advanced);
+            assertTimeline(true, "Advanced default");
+            CapturePresetWindow(window, "jvt-issue-115-advanced.png");
+            switchMode(WorkspaceMode.Simple);
+            assertTimeline(false, "Simple default after switching");
+            if (Directory.GetFiles(folder, "*-timeline-*.txt").Length != 0)
+                throw new Exception("Applying mode defaults wrote an explicit preference.");
+            toggle(true);
+            switchMode(WorkspaceMode.Advanced);
+            assertTimeline(true, "Advanced unchanged by Simple override");
+            toggle(false);
+            switchMode(WorkspaceMode.Simple);
+            assertTimeline(true, "Simple explicit preference");
+            switchMode(WorkspaceMode.Advanced);
+            assertTimeline(false, "Advanced explicit preference");
+            CloseFixtureSource(window);
+            window = null;
+            window = new MainWindow(layout, WorkspaceMode.Advanced) { InitialRecording = sample };
+            ShowFixtureSource(window, "reopened timeline settings fixture");
+            assertTimeline(false, "Advanced preference after reopening");
+            switchMode(WorkspaceMode.Simple);
+            assertTimeline(true, "Simple preference after reopening");
+            if (File.ReadAllText(layout) != legacy)
+                throw new Exception("Timeline preferences overwrote an existing workspace layout.");
+            // Updating an explicit preference must replace the old value without
+            // changing the other mode's saved override.
+            toggle(false);
+            switchMode(WorkspaceMode.Advanced);
+            assertTimeline(false, "Advanced preference after changing Simple");
+            toggle(true);
+            switchMode(WorkspaceMode.Simple);
+            assertTimeline(false, "Simple updated override after switching back");
+            switchMode(WorkspaceMode.Advanced);
+            assertTimeline(true, "Advanced updated override after switching back");
+            Console.WriteLine("Timeline visibility passed: per-mode defaults, slider replacement, both saved overrides restored, and safe updates.");
+        }
+        finally
+        {
+            if (window != null) CloseFixtureSource(window);
+            Directory.Delete(folder, true);
+        }
     }
 
     private static void TestWorkspaceModes(string sample)
@@ -3267,6 +3659,11 @@ internal static class WindowsFFmpegSmoke
             ((ComboBox)manager.FindName("comboBoxResolution")).Text = "320x240";
             ((ComboBox)manager.FindName("comboBoxFPS")).Text = "24";
             ((ComboBox)manager.FindName("comboBoxBitrate")).Text = "1000";
+            var notifications = (ExportCompletionNotifications)typeof(MainWindow)
+                .GetField("exportNotifications", hidden).GetValue(window);
+            var priorCorner = notifications.PreferWindows;
+            // Keep exercising in-editor feedback independently of shell preferences.
+            notifications.SavePreferWindows(false);
             requestExport();
             WaitForDispatcher(() => jobs.Count > before, "the marked-range export to be submitted");
             var job = (ExportJob)jobs[jobs.Count - 1];
@@ -3282,6 +3679,20 @@ internal static class WindowsFFmpegSmoke
             string output = Path.Combine(AppPaths.Output, markedRange.OutputName);
             if (job.State != "Completed" || !File.Exists(output) || queue.Count != 0)
                 throw new Exception("The marked range did not render without altering the queue: " + job.Details);
+            window.Activate();
+            if (window.IsActive)
+            {
+                var oldFocus = Keyboard.FocusedElement;
+                // Do not enqueue synthetic feedback: this is the one toast from
+                // the real export command, including its verified output name.
+                WaitForDispatcher(() => notifications.InAppVisible, "the actual marked-range export toast");
+                if (!notifications.LastDetail.Contains(Path.GetFileName(output)) ||
+                    !ReferenceEquals(Keyboard.FocusedElement, oldFocus))
+                    throw new Exception("The single editor toast lost its output name or moved keyboard focus.");
+                CapturePresetWindow(window, "jvt-issue-144.png");
+                notifications.Hide();
+            }
+            notifications.SavePreferWindows(priorCorner);
             var ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ffmpeg", "encoder", "ffmpeg.exe");
             RunFfmpeg(ffmpeg, "-i \"" + output + "\" -map 0:v:0 -f null NUL");
             var ffprobe = Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(ffmpeg), "ffprobe"), ".exe");
@@ -4291,6 +4702,7 @@ internal static class WindowsFFmpegSmoke
 
             TestShortcutDispatch(sample, dir, true);
             TestShortcutDispatch(sample, dir, false);
+            TestShortcutProfiles(file);
             File.WriteAllText(file, "bad shortcut file");
             var recovered = type.GetMethod("Load", statics).Invoke(null, new object[] { file });
             apply.Invoke(null, new[] { recovered });
@@ -4305,6 +4717,89 @@ internal static class WindowsFFmpegSmoke
             Directory.Delete(dir, true);
         }
         Console.WriteLine("Custom shortcuts verified: duplicate/reserved validation, round-trip, both layouts, text input and default recovery.");
+    }
+
+    private static void TestShortcutProfiles(string file)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var defaults = ShortcutMap.DefaultMap();
+        if (defaults.Profile != ShortcutProfile.Jvt ||
+            defaults.Find(Key.Left, ModifierKeys.Shift) != EditorCommand.JumpIn)
+            throw new Exception("New installations must use the original JVT shortcut profile.");
+
+        // Genuine v1 shape, preserving every installed binding and one legacy customization.
+        defaults.Replace(EditorCommand.AddClip, Key.F7, ModifierKeys.None);
+        defaults.Save(file);
+        var saved = File.ReadAllLines(file);
+        File.WriteAllLines(file, new[] { "JVT-shortcuts-1" }.Concat(saved.Skip(3).Take(ShortcutMap.Commands.Length)));
+        var migrated = ShortcutMap.Load(file);
+        if (migrated.Profile != ShortcutProfile.Jvt || migrated.Find(Key.F7, ModifierKeys.None) != EditorCommand.AddClip)
+            throw new Exception("Profile migration lost the older customized JVT bindings.");
+
+        ShortcutMap.Apply(migrated);
+        var modal = new ShortcutWindow(ShortcutMap.Current, file);
+        try
+        {
+            modal.Show();
+            var selector = FindShortcutProfileControl(modal);
+            if (selector == null || selector.SelectedIndex != 0)
+                throw new Exception("Shortcut settings do not show the current JVT profile.");
+            selector.SelectedIndex = 1;
+            var rows = (ListView)typeof(ShortcutWindow).GetField("rows", members).GetValue(modal);
+            var jumpToIn = rows.Items.Cast<object>().FirstOrDefault(row =>
+                (string)row.GetType().GetProperty("Shortcut").GetValue(row) == "Shift+I");
+            if (jumpToIn == null)
+                throw new Exception("Premiere-style bindings are not shown on preview.");
+            if (ShortcutMap.Current.Profile != ShortcutProfile.Jvt)
+                throw new Exception("Previewing another profile must not activate it.");
+            rows.SelectedItem = jumpToIn;
+            rows.ScrollIntoView(jumpToIn);
+            CapturePresetWindow(modal, "jvt-issue-113-premiere-profile.png");
+        }
+        finally { modal.Close(); }
+
+        migrated.SelectProfile(ShortcutProfile.Premiere);
+        if (!migrated.IsValid || migrated.Find(Key.I, ModifierKeys.Shift) != EditorCommand.JumpIn ||
+            migrated.Find(Key.O, ModifierKeys.Shift) != EditorCommand.JumpOut ||
+            migrated.Find(Key.Space, ModifierKeys.None) != EditorCommand.TogglePlayback ||
+            migrated.Find(Key.Left, ModifierKeys.None) != EditorCommand.StepBack ||
+            migrated.Find(Key.I, ModifierKeys.Shift, new TextBox()) != EditorCommand.None ||
+            migrated.Find(Key.O, ModifierKeys.Shift, source: new ComboBox()) != EditorCommand.None)
+            throw new Exception("Premiere-style gestures conflict, fail to dispatch, or interfere with typing.");
+
+        migrated.Replace(EditorCommand.AddClip, Key.I, ModifierKeys.None);
+        if (migrated.IsValid || migrated.InvalidProfile != ShortcutProfile.Premiere)
+            throw new Exception("Premiere profile conflict was not detected.");
+        migrated.SelectProfile(ShortcutProfile.Jvt);
+        if (migrated.IsValid || migrated.InvalidProfile != ShortcutProfile.Premiere)
+            throw new Exception("Switching the preview hid an invalid unsaved profile.");
+        migrated.SelectProfile(ShortcutProfile.Premiere);
+        migrated.Reset(EditorCommand.AddClip);
+        migrated.Replace(EditorCommand.MarkOut, Key.F9, ModifierKeys.None);
+        migrated.Save(file);
+        var reopened = ShortcutMap.Load(file);
+        if (reopened.Profile != ShortcutProfile.Premiere || reopened.Find(Key.F9, ModifierKeys.None) != EditorCommand.MarkOut)
+            throw new Exception("Selected profile or its customized binding did not survive reloading.");
+        reopened.ResetProfile();
+        if (reopened.Find(Key.O, ModifierKeys.None) != EditorCommand.MarkOut)
+            throw new Exception("Reset did not restore the selected profile defaults.");
+        reopened.SelectProfile(ShortcutProfile.Jvt);
+        if (reopened.Find(Key.F7, ModifierKeys.None) != EditorCommand.AddClip)
+            throw new Exception("Editing or resetting Premiere-style overwrote the original JVT profile.");
+        Console.WriteLine("Shortcut profiles verified: v1 migration, preview before applying, conflicts, typing, persistence, independent reset.");
+    }
+
+    private static ComboBox FindShortcutProfileControl(DependencyObject parent)
+    {
+        if (parent is ComboBox box && System.Windows.Automation.AutomationProperties.GetAutomationId(box) == "shortcutProfile")
+            return box;
+        foreach (var child in LogicalTreeHelper.GetChildren(parent))
+            if (child is DependencyObject node)
+            {
+                var control = FindShortcutProfileControl(node);
+                if (control != null) return control;
+            }
+        return null;
     }
 
     private static void TestShortcutDispatch(string sample, string dir, bool unified)
@@ -4352,7 +4847,14 @@ internal static class WindowsFFmpegSmoke
         var begin = typeof(MainWindow).GetMethod("BeginSourceScrub", members);
         var move = typeof(MainWindow).GetMethod("MoveSourceScrub", members);
         var session = typeof(MainWindow).GetField("sourceScrub", members);
+        var toggle = (System.Windows.Controls.Primitives.ToggleButton)main.FindName("visualTimelineToggle");
+        // Advanced now defaults to Timeline. Switch to the actual seek bar
+        // before sending keyboard events to its controls; test Timeline below.
+        toggle.IsChecked = false;
+        main.UpdateLayout();
         var sliderHost = (UserControl)main.FindName("playerTimeSliderCustom");
+        WaitForDispatcher(() => sliderHost.IsVisible && PresentationSource.FromVisual(sliderHost) != null,
+            "the standard seek bar to attach before routing shortcuts");
         var slider = (Slider)sliderHost.FindName("CurrentSlider");
         var start = (Slider)sliderHost.FindName("StartSlider");
         var end = (Slider)sliderHost.FindName("EndSlider");
@@ -4399,7 +4901,6 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Rapid scrubbing lost the newest target, pause state, or clip markers.");
         if (unified) CapturePresetWindow(main, "jvt-issue-72.png");
 
-        var toggle = (System.Windows.Controls.Primitives.ToggleButton)main.FindName("visualTimelineToggle");
         var surface = (TimelineSurface)main.FindName("timelineSurface");
         var timelinePanel = (FrameworkElement)main.FindName("visualTimelinePanel");
         toggle.IsChecked = true;
@@ -4702,6 +5203,20 @@ internal static class WindowsFFmpegSmoke
             throw new Exception("Closing detached preview lost or restarted the source.");
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
         if (!player.IsNativeDetached) throw new Exception("Could not reopen the detached preview.");
+        var previousShortcuts = ShortcutMap.Current;
+        try
+        {
+            var profile = ShortcutMap.DefaultMap();
+            profile.SelectProfile(ShortcutProfile.Premiere);
+            profile.Replace(EditorCommand.JumpStart, Key.F6, ModifierKeys.None);
+            ShortcutMap.Apply(profile);
+            native.Surface.Activate();
+            Keyboard.ClearFocus();
+            RaiseShortcut(native.Surface, Key.F6);
+            WaitForDispatcher(() => Math.Abs(player.ActualPosition.TotalMilliseconds) < 150 && !player.IsSeeking,
+                "a customized Premiere-style shortcut from the detached preview");
+        }
+        finally { ShortcutMap.Apply(previousShortcuts); }
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
         if (player.IsNativeDetached || !player.IsPaused) throw new Exception("Dock back did not restore the main preview.");
         Console.WriteLine("Detached Flyleaf preview sought with one player and docked without losing playback.");
@@ -4725,6 +5240,9 @@ internal static class WindowsFFmpegSmoke
         double previousWidth = window.Width, previousHeight = window.Height;
         window.Width = 1366;
         window.Height = 768;
+        // The large-viewport test exercises the standard seek bar explicitly.
+        // Timeline defaults are checked separately, and compact Timeline below.
+        timelineToggle.IsChecked = false;
         window.UpdateLayout();
         if (!slider.IsVisible || !transport.IsVisible || video.ActualHeight < previewSize.ActualHeight * 0.65)
             throw new Exception("At 1366×768 the video was not the main editor area.");
@@ -5062,7 +5580,17 @@ internal static class WindowsFFmpegSmoke
         var cmd = (RoutedUICommand)((Button)manager.FindName("quickExportButton")).Command;
         string[] names = { "Ranked_Final (2).mp4", "Ranked_Final (3).mp4", "Ranked_Final_merged (2).mp4" };
         var state = (TextBlock)manager.FindName("presetStatus");
-        RunQuickCommand(manager, cmd, () => state.Text.Contains("3 output(s) saved"));
+        var sharePreference = (CheckBox)manager.FindName("copyQuickExports");
+        if (sharePreference.IsChecked == true) throw new Exception("Quick sharing must be opt-in.");
+        sharePreference.IsChecked = true;
+        try
+        {
+            RunQuickCommand(manager, cmd, () => state.Text.Contains("3 output(s) saved") &&
+                manager.LatestQuickExport.Outputs.Count == 3);
+            AssertFileClipboard(names.Select(name => Path.Combine(folder, name)).ToArray());
+            CapturePresetWindow(manager, "jvt-issue-129.png");
+        }
+        finally { sharePreference.IsChecked = false; }
         foreach (var name in names)
             RunFfmpeg(Path.Combine(dir, "ffmpeg", "encoder", "ffmpeg.exe"),
                 "-i \"" + Path.Combine(folder, name) + "\" -map 0:v:0 -map 0:a:0 -f null NUL");
@@ -5078,23 +5606,8 @@ internal static class WindowsFFmpegSmoke
 
     private static void RunQuickCommand(ClipsManager manager, RoutedUICommand command, Func<bool> finished)
     {
-        bool sawResults = false;
-        var frame = new DispatcherFrame();
-        var due = DateTime.UtcNow.AddSeconds(35);
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        timer.Tick += (s, e) =>
-        {
-            var results = System.Linq.Enumerable.FirstOrDefault(
-                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export results");
-            if (results != null) { sawResults = true; results.Close(); }
-            if ((finished() && (sawResults || ((TextBlock)manager.FindName("presetStatus")).Text.Contains("already exists"))) ||
-                DateTime.UtcNow >= due) frame.Continue = false;
-        };
-        timer.Start();
         command.Execute(null, manager);
-        Dispatcher.PushFrame(frame);
-        timer.Stop();
-        if (!finished()) throw new Exception("Quick export did not finish: " + ((TextBlock)manager.FindName("presetStatus")).Text);
+        WaitForDispatcher(finished, "quick export completion");
     }
 
     private static void CapturePresetWindow(Window window, string name)
@@ -5376,24 +5889,14 @@ internal static class WindowsFFmpegSmoke
 
         var queue = (IList)typeof(MainWindow).GetField("videoClips", fields).GetValue(window);
         int size = queue.Count;
-        string output = null;
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        timer.Tick += (s, e) =>
+        ClipsManager shareManager = null;
+        ((Button)window.FindName("exportHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitForDispatcher(() =>
         {
-            var results = System.Linq.Enumerable.FirstOrDefault(
-                System.Linq.Enumerable.Cast<Window>(Application.Current.Windows), w => w.Title == "Export results");
-            if (results == null) return;
-            var rows = (ListBox)results.GetType().GetField("Outputs", fields).GetValue(results);
-            if (rows.Items.Count == 1) output = (string)rows.Items[0].GetType().GetProperty("Path").GetValue(rows.Items[0]);
-            results.Close();
-        };
-        timer.Start();
-        try
-        {
-            ((Button)window.FindName("exportHighlightButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            WaitForDispatcher(() => output != null, "the isolated-highlight export results window");
-        }
-        finally { timer.Stop(); }
+            shareManager = (ClipsManager)typeof(MainWindow).GetField("highlightManager", fields).GetValue(window);
+            return shareManager?.LatestQuickExport.Outputs.Count == 1;
+        }, "the isolated-highlight latest export row");
+        string output = shareManager.LatestQuickExport.Outputs[0].Path;
         if (!File.Exists(output) || queue.Count != size) throw new Exception("Highlight export should save one file without changing the queue.");
         RunFfmpeg(Path.Combine(dir, @"ffmpeg\encoder\ffmpeg.exe"),
             "-i \"" + output + "\" -map 0:v:0 -map 0:a:0 -f null NUL");

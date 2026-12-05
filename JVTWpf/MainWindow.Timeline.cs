@@ -58,11 +58,22 @@ namespace JVTWpf
                 return null;
             }
         }
+        private bool restoringTimelineVisibility;
+
+        private string TimelinePreferencePath
+        {
+            get
+            {
+                string layout = Path.GetFullPath(workspaceSettingsPath);
+                string suffix = workspaceMode == WorkspaceMode.Simple ? "-timeline-simple.txt" : "-timeline-advanced.txt";
+                return Path.Combine(Path.GetDirectoryName(layout), Path.GetFileNameWithoutExtension(layout) + suffix);
+            }
+        }
 
         private void InitializeVisualTimeline()
         {
-            visualTimelineToggle.Checked += (s, e) => ToggleVisualTimeline(true);
-            visualTimelineToggle.Unchecked += (s, e) => ToggleVisualTimeline(false);
+            visualTimelineToggle.Checked += (s, e) => TimelineVisibilityChanged(true);
+            visualTimelineToggle.Unchecked += (s, e) => TimelineVisibilityChanged(false);
             timelineEditClip.Click += (s, e) =>
             {
                 if (managerWindow == null || managerWindow.dataGridClips.SelectedItem == null)
@@ -93,6 +104,50 @@ namespace JVTWpf
                 timelineDelay.Stop();
                 await LoadVisualTimelineAsync();
             };
+        }
+
+        private void RestoreTimelineVisibility()
+        {
+            bool show = workspaceMode == WorkspaceMode.Advanced;
+            try
+            {
+                string[] lines = File.ReadAllLines(TimelinePreferencePath);
+                if (lines.Length == 2 && lines[0] == "JVT-timeline-1")
+                {
+                    if (lines[1] == "visible") show = true;
+                    if (lines[1] == "hidden") show = false;
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            restoringTimelineVisibility = true;
+            try { visualTimelineToggle.IsChecked = show; }
+            finally { restoringTimelineVisibility = false; }
+        }
+
+        private void TimelineVisibilityChanged(bool show)
+        {
+            ToggleVisualTimeline(show);
+            if (restoringTimelineVisibility || workspaceSettingsPath == null) return;
+            try
+            {
+                string path = TimelinePreferencePath;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllLines(temporary, new[] { "JVT-timeline-1", show ? "visible" : "hidden" });
+                    if (File.Exists(path)) File.Replace(temporary, path, null);
+                    else File.Move(temporary, path);
+                }
+                finally
+                {
+                    if (File.Exists(temporary)) File.Delete(temporary);
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                workspaceStatus.Text = sessionStatus.Text = UiText.Get("Couldn't save the workspace layout: ") + ex.Message;
+            }
         }
 
         private void ToggleVisualTimeline(bool show)
