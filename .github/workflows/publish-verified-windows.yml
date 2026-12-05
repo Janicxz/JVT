@@ -24,7 +24,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      GH_REPO: Janiczx/JVT
+      GH_REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
       TARGET: ${{ inputs.target }}
       RUN_ID: ${{ inputs.run_id }}
