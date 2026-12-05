@@ -12,6 +12,7 @@ namespace JVTWpf
     {
         private ExportCompletionNotifications exportNotifications;
         private CheckBox exportNotificationsCheck;
+        private CheckBox exportCornerCheck;
 
         private void InitializeExportNotifications(string settingsDirectory)
         {
@@ -21,6 +22,8 @@ namespace JVTWpf
                 () => IsVisible && IsActive && WindowState != WindowState.Minimized, shell.Show);
             exportNotificationsMenu.IsChecked = exportNotifications.Enabled;
             exportNotificationsMenu.Click += (s, e) => SetExportNotifications(exportNotificationsMenu.IsChecked);
+            exportCornerMenu.IsChecked = exportNotifications.PreferWindows;
+            exportCornerMenu.Click += (s, e) => SetExportCorner(exportCornerMenu.IsChecked);
             Deactivated += (s, e) => exportNotifications.Hide();
             Closed += (s, e) => { exportNotifications.Dispose(); shell.Dispose(); };
         }
@@ -31,6 +34,23 @@ namespace JVTWpf
                 IsChecked = exportNotifications.Enabled, Margin = new Thickness(0, 3, 0, 5) };
             exportNotificationsCheck.Click += (s, e) => SetExportNotifications(exportNotificationsCheck.IsChecked == true);
             return exportNotificationsCheck;
+        }
+
+        private CheckBox CreateExportCornerCheck()
+        {
+            exportCornerCheck = new CheckBox { Content = UiText.Get(ExportCompletionNotifications.CornerLabel),
+                IsChecked = exportNotifications.PreferWindows, Margin = new Thickness(0, 3, 0, 5) };
+            exportCornerCheck.Click += (s, e) => SetExportCorner(exportCornerCheck.IsChecked == true);
+            return exportCornerCheck;
+        }
+
+        private void SetExportCorner(bool enabled)
+        {
+            try { exportNotifications.SavePreferWindows(enabled); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            { workspaceStatus.Text = UiText.Get("Couldn't save the export notification preference."); }
+            exportCornerMenu.IsChecked = exportNotifications.PreferWindows;
+            if (exportCornerCheck != null) exportCornerCheck.IsChecked = exportNotifications.PreferWindows;
         }
 
         private void SetExportNotifications(bool enabled)
