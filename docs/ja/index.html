@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/JVT/product-tools.css?v=downloads3">
   <script src="/JVT/site.js?v=locale1" defer></script>
   <script src="/JVT/gallery.js?v=r3" defer></script>
-  <script src="/JVT/product-tools.js?v=locale1" defer></script>
+  <script src="/JVT/product-tools.js?v=release220" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -49,10 +49,10 @@
         <p class="hero-slogan">切り抜いて、シェアして、ゲームに戻ろう。</p>
         <p class="intro">ゲーム録画をサクッと切り抜いたり、複数のクリップをつないでハイライト動画にしたり。Discordの容量上限に合わせた書き出しも、すべてPC上でできます。</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Windows版をダウンロード</a>
+          <a class="button primary" href="#download"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Windows版をダウンロード</a>
           <a class="text-link" href="https://github.com/Janicxz/JVT/releases/latest">リリースノート <span aria-hidden="true">↗</span></a>
         </div>
-        <p class="micro">ポータブルZIP版・インストール不要</p>
+        <p class="micro">Windowsインストーラー版とポータブルZIP版</p>
         <ul class="hero-hints" aria-label="主な機能"><li>手軽な切り抜き</li><li>ハイライト動画</li><li>ハードウェアエンコード</li><li>PC内で処理</li></ul>
       </div>
       <figure class="demo">
@@ -78,7 +78,7 @@
         <section class="jvt-gallery wrap" id="gallery" aria-labelledby="gallery-title">
       <p class="eyebrow section-kicker">02 / スクリーンショット</p>
       <h2 id="gallery-title">予告編より、実際の画面。</h2>
-      <p class="jvt-gallery-intro">Windows版の実際の画面です。クリックすると拡大できます。日本語対応はこのサイトのみです。アプリ本体は英語とフィンランド語に対応しています。</p>
+      <p class="jvt-gallery-intro">Windows版の実際の画面です。クリックすると拡大できます。アプリは日本語・英語・フィンランド語に対応しています。初回セットアップで言語を選べます。</p>
       <ul class="jvt-shots">
         <li><a class="jvt-shot" data-jvt-shot data-title="シンプルモードの編集画面" href="/JVT/media/gallery/simple.png" aria-label="拡大：シンプルモードの編集画面">
           <img src="/JVT/media/gallery/simple.png" width="1028" height="729" loading="lazy" decoding="async" alt="動画プレビューとクリップ一覧が表示されたJVTのシンプルモード。">
@@ -141,7 +141,7 @@
     
     <section class="setup wrap" id="setup" aria-labelledby="setup-title">
       <div><p class="eyebrow section-kicker">04 / クイックスタート</p><h2 id="setup-title">最初のクリップを作ろう。</h2><p class="setup-note">セットアップ済みなら、録画ファイルをJVTにドラッグするだけ。</p></div>
-      <ol class="steps"><li><div><h3>ZIPを展開して起動</h3><p><a href="https://github.com/Janicxz/JVT/releases/latest">最新のWindows版</a>をダウンロードして展開し、<code>JVTWpf.exe</code>を起動します。</p></div></li><li><div><h3>FFmpegをセットアップ</h3><p>画面の案内に従い、再生用ライブラリと書き出しツールをインストールします。再生用ライブラリを入れたらJVTを開き直します。</p></div></li><li><div><h3>範囲を決めて書き出す</h3><p>録画をドラッグ＆ドロップし、開始点と終了点を指定します。クリップを追加し、書き出しプリセットを選びます。</p></div></li></ol>
+      <ol class="steps"><li><div><h3>インストールまたはZIPを展開</h3><p>インストーラーを実行するか、ZIPを展開して<code>JVTWpf.exe</code>を起動します。初回起動時に日本語を選べます。</p></div></li><li><div><h3>FFmpegをセットアップ</h3><p>画面の案内に従い、再生用ライブラリと書き出しツールをインストールします。再生用ライブラリの読み込みに必要な場合は、JVTが自動で再起動します。</p></div></li><li><div><h3>範囲を決めて書き出す</h3><p>録画をドラッグ＆ドロップし、開始点と終了点を指定します。クリップを追加し、書き出しプリセットを選びます。</p></div></li></ol>
     </section>
     <section class="faq wrap" id="faq" aria-labelledby="faq-title">
   <p class="eyebrow section-kicker">05 / よくある質問</p>
@@ -166,27 +166,27 @@
         <div class="download-summary">
           <p class="eyebrow section-kicker">06 / ダウンロード</p>
           <h2 id="download-title">JVTのWindows版を入手</h2>
-          <p>ポータブルZIP版をダウンロードして展開し、<code>JVTWpf.exe</code>を起動してください。インストールは不要です。</p>
+          <p>インストーラーを実行するか、ポータブルZIP版を展開して<code>JVTWpf.exe</code>を起動してください。</p>
         </div>
         <div class="download-details">
           <dl class="release-facts">
-            <div><dt>安定版</dt><dd data-release-version>v2.1.1</dd></div>
-            <div><dt>公開日</dt><dd><time data-release-date datetime="2026-12-04">2026年12月4日</time></dd></div>
-            <div><dt>ダウンロード容量</dt><dd data-release-size>68.6 MiB</dd></div>
+            <div><dt>安定版</dt><dd data-release-version>v2.2.0</dd></div>
+            <div><dt>公開日</dt><dd><time data-release-date datetime="2026-12-05">2026年12月5日</time></dd></div>
+            <div><dt>ポータブルZIP版の容量</dt><dd data-release-size>68.7 MiB</dd></div>
             <div><dt>対応OS</dt><dd>Windows x64</dd></div>
           </dl>
           <div class="release-actions">
-            <a class="button primary" data-release-installer hidden>Windowsインストーラーをダウンロード <span data-release-installer-size></span></a>
-            <a class="button primary" data-release-zip href="https://github.com/Janicxz/JVT/releases/download/v2.1.1/JVT-Windows-Portable.zip">ポータブルZIP版をダウンロード <span aria-hidden="true">↓</span></a>
-            <a data-release-notes href="https://github.com/Janicxz/JVT/releases/tag/v2.1.1">リリースノート</a>
+            <a class="button primary" data-release-installer href="https://github.com/Janicxz/JVT/releases/download/v2.2.0/JVT-Windows-Setup.exe">Windowsインストーラーをダウンロード <span data-release-installer-size>(49.2 MiB)</span></a>
+            <a class="button primary" data-release-zip href="https://github.com/Janicxz/JVT/releases/download/v2.2.0/JVT-Windows-Portable.zip">ポータブルZIP版をダウンロード <span aria-hidden="true">↓</span></a>
+            <a data-release-notes href="https://github.com/Janicxz/JVT/releases/tag/v2.2.0">リリースノート</a>
           </div>
-          <p data-release-installer-note hidden>インストーラーにはデジタル署名がありません。下のSHA-256チェックサムでダウンロードしたファイルを確認してください。</p>
+          <p data-release-installer-note>インストーラーにはデジタル署名がありません。下のSHA-256チェックサムでダウンロードしたファイルを確認してください。</p>
           <details class="release-verify">
             <summary>ダウンロードしたファイルを確認</summary>
-            <p>ダウンロードしたファイルのSHA-256を<a data-release-checksum href="https://github.com/Janicxz/JVT/releases/download/v2.1.1/SHA256SUMS.txt">SHA256SUMS.txt</a>と照合してください。</p>
+            <p>ダウンロードしたファイルのSHA-256を<a data-release-checksum href="https://github.com/Janicxz/JVT/releases/download/v2.2.0/SHA256SUMS.txt">SHA256SUMS.txt</a>と照合してください。</p>
             <span data-zip-label>ポータブルZIP版のSHA-256</span><br>
-            <code class="release-hash" data-release-digest>fdb3f7538dd7938c7f332e88ac35bca8236913c4e301a16b7ca1e8697fbfcbc0</code>
-            <p data-installer-digest-row hidden>インストーラーのSHA-256<br><code class="release-hash" data-release-installer-digest></code></p>
+            <code class="release-hash" data-release-digest>912e2c2ac165736040c918290551b87019b6b74a80dc57b35ea21ec51595bd62</code>
+            <p data-installer-digest-row>インストーラーのSHA-256<br><code class="release-hash" data-release-installer-digest>093157e9c6f1398b0eb85aaac6442602795dbe38657521168dfd3fe49ab0e15c</code></p>
           </details>
           <p class="release-fallback" data-release-fallback>確認済みのリリースを表示しています。<a href="https://github.com/Janicxz/JVT/releases/latest">最新版はGitHubで確認してください。</a></p>
         </div>

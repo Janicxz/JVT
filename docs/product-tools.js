@@ -45,7 +45,7 @@
       card.querySelector('[data-release-version]').textContent = release.tag_name;
       time.dateTime = date.toISOString().slice(0, 10);
       time.textContent = new Intl.DateTimeFormat(locale, {
-        day: 'numeric', month: fi || ja ? 'numeric' : 'short', year: 'numeric', timeZone: 'UTC'
+        day: 'numeric', month: ja ? 'long' : (fi ? 'numeric' : 'short'), year: 'numeric', timeZone: 'UTC'
       }).format(date);
       card.querySelector('[data-release-size]').textContent = decimal.format(zip.size / units) + ' MiB';
       card.querySelector('[data-release-zip]').href = assetRoot + zipName;
@@ -57,17 +57,14 @@
       digest.textContent = match ? match[1].toLowerCase() : '';
       digest.hidden = !match;
       card.querySelector('[data-zip-label]').hidden = !match;
-      if (install) {
-        const link = card.querySelector('[data-release-installer]');
-        link.href = assetRoot + installerName;
-        link.querySelector('[data-release-installer-size]').textContent = '(' + decimal.format(install.size / units) + ' MiB)';
-        link.hidden = false;
-        card.querySelector('[data-release-installer-note]').hidden = false;
-      }
-      if (installDigest) {
-        card.querySelector('[data-release-installer-digest]').textContent = installDigest[1].toLowerCase();
-        card.querySelector('[data-installer-digest-row]').hidden = false;
-      }
+      const link = card.querySelector('[data-release-installer]');
+      link.hidden = !install;
+      if (install) link.href = assetRoot + installerName;
+      else link.removeAttribute('href');
+      link.querySelector('[data-release-installer-size]').textContent = install ? '(' + decimal.format(install.size / units) + ' MiB)' : '';
+      card.querySelector('[data-release-installer-note]').hidden = !install;
+      card.querySelector('[data-release-installer-digest]').textContent = installDigest ? installDigest[1].toLowerCase() : '';
+      card.querySelector('[data-installer-digest-row]').hidden = !installDigest;
       card.querySelector('.release-verify').hidden = !hashes && !match && !installDigest;
       card.querySelector('[data-release-fallback]').hidden = true;
     } catch {
