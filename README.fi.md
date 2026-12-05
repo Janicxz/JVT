@@ -62,7 +62,7 @@ Valitse **Näytä → Irrota lähde-esikatselu…**, jos haluat siirtää videon
 
 ## Toistoväli ja avainruudut
 
-**Toista merkitty väli** toistaa lähde-esikatselussa leikkeen alku- ja loppumerkin välin. Tauolla voit tarkastella myös välin ulkopuolisia ruutuja. **Edellinen avainruutu** ja **Seuraava avainruutu** siirtävät toistokohtaa. Aikajanalla varmennetut avainruudut näkyvät violetteina vinoneliöinä.
+**Toista merkitty väli** toistaa lähde-esikatselussa leikkeen alku- ja loppumerkin välin. Tauolla voit tarkastella myös välin ulkopuolisia ruutuja. **Edellinen avainruutu** ja **Seuraava avainruutu** siirtävät toistokohtaa. Aikajanalla varmennetut avainruudut näkyvät violetteina vinoneliöinä. Jos tallenteessa on useita ääniraitoja, valitse aikajanalla aaltomuotona näytettävä raita. Valinta ei muuta viennin äänimiksausta.
 
 **Kohdista avainruutuihin** on oletuksena pois päältä. Kun se on käytössä, JVT näyttää alku- tai loppumerkille sekä pyydetyn että käytetyn kohdan. Jos avainruutuja ei voitu tarkistaa, tarkat leikkaukset toimivat silti. **Tarkista pikavienti** tarkistaa lähteen ja aloituskohdan. JVT tarkistaa tuloksen ja yhdistettävien leikkeiden yhteensopivuuden vielä viennin aikana.
 

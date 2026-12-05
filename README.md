@@ -52,7 +52,7 @@ Nobody needs a film degree to share 20 seconds of their friend walking off a cli
 - Create instant 15, 30 or 60-second highlights.
 - Export individual clips or entire compilations.
 - Lossless stream copying for compatible recordings.
-- Thumbnail and audio waveform timelines.
+- Thumbnail and audio waveform timelines. For recordings with multiple audio tracks, choose which track to see without changing the export mix.
 
 ### From random clips to a fragmovie
 

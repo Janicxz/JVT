@@ -220,6 +220,12 @@
                                VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{local:UiTextExtension 'Playhead'}"/>
                     <TextBlock x:Name="timelineVisibleRange" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <TextBlock Text="{local:UiTextExtension 'Waveform'}" DockPanel.Dock="Left" VerticalAlignment="Center"
+                               Margin="0,0,5,0" Visibility="{Binding Visibility, ElementName=timelineWaveformTrack}"/>
+                    <ComboBox x:Name="timelineWaveformTrack" DockPanel.Dock="Left" Width="120" Margin="0,0,8,0"
+                              Visibility="Collapsed" DisplayMemberPath="Label"
+                              AutomationProperties.Name="{local:UiTextExtension 'Waveform audio track'}"
+                              ToolTip="{local:UiTextExtension 'Choose an audio track for the waveform only. This does not change the export mix.'}"/>
                     <TextBlock x:Name="timelineStatus" Text="{local:UiTextExtension 'Open a recording to see thumbnails and its waveform.'}" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
