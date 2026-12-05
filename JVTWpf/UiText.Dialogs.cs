@@ -6,8 +6,25 @@ namespace JVTWpf
     {
         static partial void AddDialogTranslations(Dictionary<string, string> target)
         {
+            target["Restore Discord defaults"] = "Palauta Discord-oletukset";
+            target["WebM may not play inline in Discord or other chat apps and does not use this preset’s size cap."] = "WebM ei välttämättä toistu suoraan Discordissa tai muissa viestisovelluksissa eikä käytä tämän esiasetuksen tiedostokokorajaa.";
+            target["Use Discord MP4 defaults"] = "Käytä Discordin MP4-oletuksia";
+            target["Discord defaults restored for this export. Save the preset to keep them."] = "Discord-oletukset palautettu tätä vientiä varten. Tallenna esiasetus, jos haluat säilyttää ne.";
+            target["{0} MP4 may not play inline in Discord or other chat apps."] = "{0}-koodekilla tehty MP4 ei välttämättä toistu suoraan Discordissa tai muissa viestisovelluksissa.";
+            target["Fast copy keeps the source format and may not play inline."] = "Pikakopiointi säilyttää lähdemuodon, joka ei välttämättä toistu suoraan viestisovelluksessa.";
+            target["No size cap is set for this Discord preset."] = "Tällä Discord-esiasetuksella ei ole tiedostokokorajaa.";
+            target["This size cap is higher than the Discord preset default."] = "Tiedostokokoraja on suurempi kuin Discord-esiasetuksen oletus.";
+            target["Chat apps may play only one audio track. Select Mix in Audio mixer if all tracks should be heard."] = "Viestisovellus voi toistaa vain yhden ääniraidan. Valitse äänimikserissä Yhdistä, jos kaikkien raitojen pitää kuulua.";
             target["Copy or drag completed files to an app that accepts files."] = "Kopioi tai vedä valmis tiedosto sovellukseen, joka ottaa vastaan tiedostoja.";
             target["Copy video file"] = "Kopioi videotiedosto";
+            target["Show export completion notifications"] = "Ilmoita, kun vienti valmistuu";
+            target["Use Windows notification corner"] = "Käytä Windowsin ilmoituksia";
+            target["Couldn't save the export notification preference."] = "Vienti-ilmoitusten asetusta ei voitu tallentaa.";
+            target["Dismiss notification"] = "Sulje ilmoitus";
+            target["Export complete"] = "Vienti valmis";
+            target["Export complete · Copied to clipboard"] = "Vienti valmis · Kopioitu leikepöydälle";
+            target["Export complete · Couldn't copy to clipboard"] = "Vienti valmis · Kopiointi leikepöydälle epäonnistui";
+            target["Couldn't copy the output. Try Export history."] = "Tiedostoa ei voitu kopioida. Kokeile vientihistoriasta.";
             target["Video file copied."] = "Videotiedosto kopioitu.";
             target["{0} video files copied."] = "Kopioitiin {0} videotiedostoa.";
             target["Clipboard is busy. Try copying the video files again."] = "Leikepöytä on varattu. Yritä kopioida videotiedostot uudelleen.";
@@ -40,6 +57,16 @@ namespace JVTWpf
             target["_Help"] = "_Ohje";
             target["Checking…"] = "Tarkistetaan…";
             target["FFmpeg setup and repair…"] = "FFmpegin asennus ja korjaus…";
+            target["Copy exported video to clipboard"] = "Kopioi viety video leikepöydälle";
+            target["Only after a successful quick export. Copies all completed files, not paths."] = "Vain onnistuneen pikaviennin jälkeen. Kopioi kaikki valmistuneet tiedostot, ei tiedostopolkuja.";
+            target["Latest quick export"] = "Uusin pikavienti";
+            target["{0} · {1:N2} MiB"] = "{0} · {1:N2} MiB";
+            target["{0} files · {1:N2} MiB"] = "{0} tiedostoa · {1:N2} MiB";
+            target["Drag the latest exported files to an app that accepts files."] = "Vedä uusimman viennin tiedostot sovellukseen, joka ottaa vastaan tiedostoja.";
+            target["Copy video files"] = "Kopioi videotiedostot";
+            target["Open first file’s folder"] = "Avaa ensimmäisen tiedoston kansio";
+            target["Output folder is unavailable."] = "Vientikansio ei ole käytettävissä.";
+            target["Could not save the clipboard preference."] = "Leikepöytäasetusta ei voitu tallentaa.";
             target["FFmpeg installation progress"] = "FFmpeg-asennuksen edistyminen";
             target["SHA-256 mismatch. No files were installed."] = "SHA-256-tarkistussumma ei täsmää. Tiedostoja ei asennettu.";
             target["Automatic setup timed out. Try again or use manual setup."] = "Automaattinen asennus aikakatkaistiin. Yritä uudelleen tai asenna tiedostot itse.";
