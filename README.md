@@ -52,7 +52,7 @@ Nobody needs a film degree to share 20 seconds of their friend walking off a cli
 - Create instant 15, 30 or 60-second highlights.
 - Export individual clips or entire compilations.
 - Lossless stream copying for compatible recordings.
-- Thumbnail and audio waveform timelines.
+- Thumbnail and audio waveform timelines. For recordings with multiple audio tracks, choose which track to see without changing the export mix.
 
 ### From random clips to a fragmovie
 
@@ -207,7 +207,7 @@ are unavailable for WebM; use MP4 for a size-capped Discord export.
 Choose an export preset, arrange your clips and export them
 individually or as a combined video.
 
-JVT shows a short notification when a manual export finishes, without opening a results window. If automatic clipboard copying is on, the toast reports whether the copy succeeded. Turn completion notifications off under **Settings → Show export completion notifications**. Finished files stay in export history. Background notifications follow Windows notification settings; watch-folder exports do not show completion notices.
+JVT shows a short notification when a manual export finishes, without opening a results window. If automatic clipboard copying is on, the toast reports whether the copy succeeded. Turn completion notifications off under **Settings → Show export completion notifications**. Finished files stay in export history. JVT uses the Windows notification corner by default. It stays silent and follows Windows notification settings. Turn off **Settings → Use Windows notification corner** to show the toast inside JVT while editing instead. Watch-folder exports do not show completion notices.
 
 ### Keyboard shortcuts
 
@@ -223,7 +223,13 @@ JVT shows a short notification when a manual export finishes, without opening a 
 | `Ctrl + Z` | Undo |
 | `Ctrl + Y` | Redo |
 
-Keyboard shortcuts can be customized in the application settings.
+Open **Settings → Keyboard shortcuts** to preview or customize either profile,
+then select **Save** to activate it. **JVT** is the default and retains your
+existing bindings. **Premiere-style** keeps Space, I/O and Left/Right for
+playback, marking and frame stepping. It uses Shift+I/O to jump to the marked
+start/end and Ctrl+Shift+Z to redo. One-second seeking, queuing and exporting
+still behave like JVT, not Premiere. Each profile keeps its own edits. Choose
+**Reset this profile** to restore its factory bindings.
 
 For more information, open the quick-start guide or interactive
 tour from the application's **Help** menu.

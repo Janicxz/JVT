@@ -94,6 +94,13 @@ namespace JVTWpf
             panel.Children.Add(webm);
             panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = UiText.Get(webmAvailable
                 ? "WebM uses the selected preset’s dimensions and rate, without its size cap or Fast mode." : WebMExport.Unavailable) });
+            var compatibility = new TextBlock { Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+            var restoreDefaults = new Button { Content = UiText.Get("Use Discord MP4 defaults"),
+                HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 4, 0, 0) };
+            panel.Children.Add(compatibility);
+            panel.Children.Add(restoreDefaults);
+            ExportPreset restoredMp4 = null;
+            Func<ExportPreset> selected = () => preset.SelectedIndex < 0 ? null : presets.Items[preset.SelectedIndex];
             var count = new TextBlock { Margin = new Thickness(0, 9, 0, 5), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
             AnimationFields gif = null, animatedWebp = null;
             var submit = new Button { HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(12, 5, 12, 5), IsDefault = true };
@@ -104,6 +111,14 @@ namespace JVTWpf
                 count.Text = UiText.Format("{0} jobs · existing files will not be overwritten", jobs);
                 submit.Content = UiText.Format("Queue {0} outputs", jobs);
                 submit.IsEnabled = jobs > 0;
+                var profile = selected();
+                bool warnWebM = webm.IsChecked == true && profile?.IsDiscord == true;
+                var effectiveMp4 = restoredMp4 ?? profile;
+                string mp4Warning = mp4.IsChecked == true ? effectiveMp4?.DiscordCompatibilityWarning(false) : null;
+                compatibility.Text = string.Join(" ", new[] { warnWebM ? profile.DiscordCompatibilityWarning(false, true) : null, mp4Warning }
+                    .Where(warning => !string.IsNullOrEmpty(warning)));
+                compatibility.Visibility = compatibility.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                restoreDefaults.Visibility = compatibility.Visibility;
             };
             gif = new AnimationFields(panel, false, true, update);
             animatedWebp = new AnimationFields(panel, true, webp, update);
@@ -114,6 +129,15 @@ namespace JVTWpf
             mp4.Unchecked += videoChanged;
             webm.Checked += videoChanged;
             webm.Unchecked += videoChanged;
+            preset.SelectionChanged += (sender, args) => { restoredMp4 = null; update(); };
+            restoreDefaults.Click += (sender, args) =>
+            {
+                restoredMp4 = ExportPresets.Defaults().Items.SingleOrDefault(item => item.IsDiscord && item.Name == selected()?.Name);
+                if (restoredMp4 == null) return;
+                mp4.IsChecked = true;
+                webm.IsChecked = false;
+                update();
+            };
             panel.Children.Add(count);
             panel.Children.Add(new TextBlock { Text = ExportPlan.OutputFolder, TextTrimming = TextTrimming.CharacterEllipsis,
                 ToolTip = ExportPlan.OutputFolder });
@@ -126,7 +150,7 @@ namespace JVTWpf
                 try
                 {
                     if ((mp4.IsChecked == true || webm.IsChecked == true) && preset.SelectedIndex < 0) preset.SelectedIndex = 0;
-                    var choice = new BatchExportChoice { Mp4 = mp4.IsChecked == true ? presets.Items[preset.SelectedIndex] : null,
+                    var choice = new BatchExportChoice { Mp4 = mp4.IsChecked == true ? restoredMp4 ?? presets.Items[preset.SelectedIndex] : null,
                         WebM = webm.IsChecked == true ? presets.Items[preset.SelectedIndex] : null,
                         Gif = gif.Read(), WebP = animatedWebp.Read() };
                     ValidateBatch(clips, choice);

@@ -488,6 +488,9 @@ namespace JVTWpf
 
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // Let the waveform picker use arrows and typing without seeking or editing the source.
+            if (timelineWaveformTrack.IsKeyboardFocusWithin || timelineWaveformTrack.IsDropDownOpen ||
+                ReferenceEquals(e.OriginalSource, timelineWaveformTrack)) return;
             var command = ShortcutMap.Current.Find(e);
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (key == Key.Space && (SpaceBelongsToControl(e.OriginalSource as DependencyObject) ||
