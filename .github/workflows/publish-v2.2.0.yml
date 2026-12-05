@@ -1,4 +1,4 @@
-name: Build and publish tested JVT 2.2.0
+name: Build and publish tested JVT 2.2.0 with Japanese
 on:
   push:
     branches: [release/publish-v2.2.0]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency: jvt-publish-2.2.0
 env:
-  JVT_PINNED_SOURCE: bdbf9d6e03b93ffe08482f3c1553c726ae89befa
+  JVT_PINNED_SOURCE: 2880604e9d36c7755225c07f50e23416b62b8ebd
 jobs:
   test:
     runs-on: windows-2022
@@ -157,6 +157,7 @@ jobs:
             -RedirectStandardOutput $portableLog -RedirectStandardError $portableErrors
           try {
             $deadline = (Get-Date).AddSeconds(45)
+            $choseLanguage = $false
             $choseMode = $false
             $skippedSetup = $false
             $observed = @{}
@@ -174,6 +175,20 @@ jobs:
                   $title = $dialog.Current.Name
                   if (!$observed.ContainsKey($title)) { Write-Host "Portable window: $title"; $observed[$title] = $true }
                   if ($title -like '*recording with spaces.mp4*') { $openedTitle = $title; break }
+                  if (!$choseLanguage) {
+                    $languageCondition = [System.Windows.Automation.PropertyCondition]::new(
+                      [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'setupLanguage-en')
+                    $continueCondition = [System.Windows.Automation.PropertyCondition]::new(
+                      [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'continueSetupLanguage')
+                    $english = $dialog.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $languageCondition)
+                    $continueLanguage = $dialog.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $continueCondition)
+                    if ($null -ne $english -and $null -ne $continueLanguage -and $continueLanguage.Current.IsEnabled) {
+                      $english.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                      $continueLanguage.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                      $choseLanguage = $true
+                      continue
+                    }
+                  }
                   $actionId = $null
                   if (!$skippedSetup -and $title -eq 'Setup wizard') { $actionId = 'skipRecordingSetup' }
                   elseif (!$choseMode -and $title -eq 'Welcome to JVT') { $actionId = 'confirmWorkspaceMode' }
@@ -198,6 +213,11 @@ jobs:
               throw "Portable UI exited after the first frame in normal playback: $($gui.ExitCode)"
             }
             $setupFile = Join-Path $portable 'settings/recording-setup.json'
+            $languageFile = Join-Path $portable 'settings/language.txt'
+            if (!$choseLanguage -or !(Test-Path -LiteralPath $languageFile) -or
+                (Get-Content -LiteralPath $languageFile -Raw).Trim() -cne 'en') {
+              throw 'Portable startup did not persist the language chosen before setup.'
+            }
             if (!$skippedSetup -or !(Test-Path $setupFile) -or (Test-Path (Join-Path $portable 'settings/recording-folders.json'))) {
               throw 'Portable setup skip did not persist completion or unexpectedly created a recording folder preference.'
             }
@@ -479,10 +499,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: Janiczx/JVT
       VERSION: '2.2.0'
-      TARGET: bdbf9d6e03b93ffe08482f3c1553c726ae89befa
+      TARGET: 2880604e9d36c7755225c07f50e23416b62b8ebd
       NOTES: |
         This Windows x64 release includes the tested master changes since v2.1.1.
 
+        - Japanese is available in the Windows app. Choose English, Suomi or 日本語 before first-run setup, and add future languages with one JSON catalog.
         - Install required FFmpeg components in one step. First-run setup restarts JVT and reopens the recording.
         - Export WebM with VP9 and Opus, including from batch export.
         - Copy files after a quick export if enabled, and get optional, silent Windows completion notifications.
@@ -556,18 +577,28 @@ jobs:
             SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
+      - name: Read current master and tags with standard checkout
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+          path: release-source
       - name: Publish stable release from verified artifacts
         shell: bash
         run: |
           set -euo pipefail
-          api="https://api.github.com/repos/$GH_REPO"
           tag="v$VERSION"
-          curl -fsS "$api/git/ref/heads/master" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
-          tag_status=$(curl -sS -o tag.json -w '%{http_code}' "$api/git/ref/tags/$tag")
-          test "$tag_status" = 404
-          jq -e '.message == "Not Found"' tag.json
+          if [[ "$(git -C release-source rev-parse HEAD)" != "$TARGET" ]]; then
+            echo "Current master no longer matches the verified candidate." >&2
+            exit 1
+          fi
+          if git -C release-source show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "Tag $tag already exists; refusing to overwrite." >&2
+            exit 1
+          fi
           printf '%s\n\n[Windows app and installer checks](https://github.com/%s/actions/runs/%s).\n' "$NOTES" "$GH_REPO" "$GITHUB_RUN_ID" > notes.md
           gh release create "$tag" JVT-Windows-Setup.exe JVT-Windows-Portable.zip SHA256SUMS.txt --draft --target "$TARGET" --title "JVT $VERSION" --notes-file notes.md
           gh release view "$tag" --json isDraft,assets | jq -e '.isDraft and ([.assets[].name]|sort) == ["JVT-Windows-Portable.zip","JVT-Windows-Setup.exe","SHA256SUMS.txt"]'
           gh release edit "$tag" --draft=false --latest
-          curl -fsS "$api/git/ref/tags/$tag" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
+          gh release view "$tag" --json isDraft,isPrerelease,tagName | jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft | not) and (.isPrerelease | not)'

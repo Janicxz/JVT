@@ -9,6 +9,7 @@
   <link rel="canonical" href="https://janicxz.github.io/JVT/">
   <link rel="alternate" hreflang="en" href="https://janicxz.github.io/JVT/">
   <link rel="alternate" hreflang="fi" href="https://janicxz.github.io/JVT/fi/">
+  <link rel="alternate" hreflang="ja" href="https://janicxz.github.io/JVT/ja/">
   <link rel="alternate" hreflang="x-default" href="https://janicxz.github.io/JVT/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="JVT">
@@ -22,12 +23,12 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/JVT/icon.svg" type="image/svg+xml">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "JVT", "description": "Trim gameplay clips, build highlight reels, and fit Discord uploads with a local Windows video editor.", "url": "https://janicxz.github.io/JVT/", "inLanguage": "en", "applicationCategory": "MultimediaApplication", "operatingSystem": "Windows x64", "downloadUrl": "https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip", "screenshot": "https://janicxz.github.io/JVT/demo-poster.webp"}</script>
-  <link rel="stylesheet" href="/JVT/site.css?v=clarity1">
+  <link rel="stylesheet" href="/JVT/site.css?v=locale1">
   <link rel="stylesheet" href="/JVT/gallery.css?v=r3">
   <link rel="stylesheet" href="/JVT/product-tools.css?v=downloads3">
-  <script src="/JVT/site.js?v=r3" defer></script>
+  <script src="/JVT/site.js?v=locale1" defer></script>
   <script src="/JVT/gallery.js?v=r3" defer></script>
-  <script src="/JVT/product-tools.js?v=downloads3" defer></script>
+  <script src="/JVT/product-tools.js?v=locale1" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -35,7 +36,7 @@
     <div class="masthead wrap">
       <a class="brand" href="/JVT/" aria-label="JVT home"><img src="/JVT/icon.svg" width="32" height="32" alt=""><b>JVT</b><span>VIDEO EDITOR</span></a>
       <nav class="chapter-nav" aria-label="On this page"><a href="#overview" aria-current="location">Overview</a><a href="#features">Features</a><a href="#gallery">Gallery</a><a href="#discord">Discord</a><a href="#setup">Setup</a><a href="#faq">FAQ</a><a href="#download">Download</a></nav>
-      <a class="language-switch" href="/JVT/fi/" hreflang="fi" lang="fi" data-language="fi">Suomeksi</a>
+      <nav class="language-selector" aria-label="Language"><a href="/JVT/" hreflang="en" lang="en" data-language="en" aria-current="page">English</a><a href="/JVT/fi/" hreflang="fi" lang="fi" data-language="fi">Suomi</a><a href="/JVT/ja/" hreflang="ja" lang="ja" data-language="ja">日本語</a></nav>
     </div>
     <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="scroll-progress"></div></div>
   </header>
@@ -57,11 +58,11 @@
       <figure class="demo">
         <div class="demo-head"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>JVT / CLIP WORKFLOW</span><span class="duration">00:13</span></div>
         <div class="demo-view">
-          <video id="demo-video" width="960" height="540" src="/JVT/media/demo.mp4" poster="/JVT/demo-poster.webp" aria-label="JVT clip editing demonstration" aria-describedby="demo-caption" preload="none" muted loop playsinline controls>Watch how to open a recording, mark a clip, and export it.</video>
+          <video id="demo-video" width="960" height="540" src="/JVT/media/demo-v2.mp4" poster="/JVT/demo-poster.webp" aria-label="JVT clip editing demonstration" aria-describedby="demo-caption" preload="none" muted loop playsinline controls>Watch how to open a recording, mark a clip, and export it.</video>
           <img id="demo-poster-fallback" width="960" height="540" src="/JVT/demo-poster.webp" alt="JVT clip editing demonstration" hidden>
         </div>
         <div class="demo-controls">
-          <a class="demo-switch" id="expand-demo" aria-haspopup="dialog" href="/JVT/media/demo.mp4" data-demo-expand><span aria-hidden="true">↗</span> Expand demo</a>
+          <a class="demo-switch" id="expand-demo" aria-haspopup="dialog" href="/JVT/media/demo-v2.mp4" data-demo-expand><span aria-hidden="true">↗</span> Expand demo</a>
           <span class="clip-steps" aria-hidden="true">IMPORT · TRIM · EXPORT</span>
         </div>
         <figcaption class="sr-only" id="demo-caption">Watch how to open a recording, mark a clip, and export it.</figcaption>

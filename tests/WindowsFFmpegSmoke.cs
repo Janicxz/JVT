@@ -146,6 +146,7 @@ internal static partial class WindowsFFmpegSmoke
             TestFrameCaptureDecode(dir);
             TestRenderedPreview(dir, sample);
             TestLocalizedWorkspace(sample);
+            TestJapaneseLanguageCatalog(sample);
             TestTimelinePreferences(sample);
             TestWorkspaceModes(sample);
             TestUnifiedWorkspace(sample, dir);

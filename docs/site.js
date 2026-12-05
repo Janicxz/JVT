@@ -1,16 +1,20 @@
 (() => {
-  const language = document.querySelector('[data-language]');
+  const languages = new Map(Array.from(document.querySelectorAll('.language-selector [data-language]'),
+    (link) => [link.dataset.language, link]));
   try {
-    const chosen = localStorage.getItem('jvt-language');
-    if (chosen === 'fi' && location.pathname === '/JVT/' && !location.hash && !location.search) {
-      location.replace('/JVT/fi/');
+    const chosen = languages.get(localStorage.getItem('jvt-language'));
+    if (chosen && chosen.pathname !== '/JVT/' && location.pathname === '/JVT/' && !location.hash && !location.search) {
+      location.replace(chosen.pathname);
       return;
     }
   } catch {}
-  language.addEventListener('click', () => {
-    try { localStorage.setItem('jvt-language', language.dataset.language); } catch {}
-    if (location.hash) language.hash = location.hash;
-  });
+  for (const [locale, link] of languages) {
+    link.addEventListener('click', () => {
+      try { localStorage.setItem('jvt-language', locale); } catch {}
+      const section = location.hash.slice(1);
+      link.hash = /^(main|overview|features|gallery|discord|setup|faq|download)$/.test(section) ? section : '';
+    });
+  }
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const video = document.querySelector('#demo-video');

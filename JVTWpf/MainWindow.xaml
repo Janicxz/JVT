@@ -71,7 +71,7 @@
                 <MenuItem x:Name="detailedQueueMenu" Header="{local:UiTextExtension 'Show _detailed queue columns'}" IsCheckable="True"/>
                 <MenuItem x:Name="resetWorkspaceMenu" Header="{local:UiTextExtension '_Reset workspace layout'}"/>
                 <Separator/>
-                <MenuItem Header="{local:UiTextExtension '_Language'}">
+                <MenuItem x:Name="viewLanguageMenu" Header="{local:UiTextExtension '_Language'}">
                     <MenuItem x:Name="englishLanguageMenu" Header="English" IsCheckable="True"/>
                     <MenuItem x:Name="finnishLanguageMenu" Header="Suomi" IsCheckable="True"/>
                 </MenuItem>
