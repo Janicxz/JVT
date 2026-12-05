@@ -35,21 +35,31 @@ namespace JVTWpf
         static partial void AddLibraryTranslations(Dictionary<string, string> target);
         static partial void AddWatchTranslations(Dictionary<string, string> target);
 
-        internal static string Get(string english)
+        internal static string Get(string english) => GetForLanguage(Language, english);
+
+        internal static string GetForLanguage(string language, string english)
         {
+            if (english == null) return null;
             string localized;
-            return english != null && Language == Finnish && FinnishText.Value.TryGetValue(english, out localized)
-                ? localized : english;
+            if (UiTextCatalogs.TryGet(language, english, out localized)) return localized;
+            return string.Equals(language, Finnish, StringComparison.OrdinalIgnoreCase)
+                && FinnishText.Value.TryGetValue(english, out localized) ? localized : english;
         }
 
         internal static string Format(string english, params object[] arguments)
         {
-            return string.Format(CultureInfo.GetCultureInfo(Language), Get(english), arguments);
+            var culture = CultureInfo.GetCultureInfo(Language);
+            var localized = Get(english);
+            try { return string.Format(culture, localized, arguments); }
+            catch (FormatException) when (localized != english)
+            {
+                return string.Format(culture, english, arguments);
+            }
         }
 
         internal static string ReadPreference(string path = null)
         {
-            try { return File.ReadAllText(path ?? PreferencePath).Trim() == Finnish ? Finnish : English; }
+            try { return UiTextCatalogs.Find(File.ReadAllText(path ?? PreferencePath).Trim())?.Code ?? English; }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return English; }
         }
 
@@ -62,7 +72,7 @@ namespace JVTWpf
 
         internal static void SavePreference(string language, string path = null)
         {
-            if (language != English && language != Finnish) throw new ArgumentOutOfRangeException(nameof(language));
+            language = UiTextCatalogs.Find(language)?.Code ?? throw new ArgumentOutOfRangeException(nameof(language));
             string destination = Path.GetFullPath(path ?? PreferencePath);
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
             string temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -77,6 +87,8 @@ namespace JVTWpf
                 if (File.Exists(temp)) File.Delete(temp);
             }
         }
+
+        internal static IReadOnlyList<UiLanguage> AvailableLanguages => UiTextCatalogs.AvailableLanguages;
     }
 
     [MarkupExtensionReturnType(typeof(string))]

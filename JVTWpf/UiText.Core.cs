@@ -274,6 +274,10 @@ namespace JVTWpf
             target["Finishing the previous preview. Try Sequence preview again in a moment."] = "Edellistä esikatselua suljetaan. Avaa koosteen esikatselu hetken päästä uudelleen.";
             target["Add a clip to preview a sequence."] = "Lisää leike, jotta voit esikatsella koostetta.";
             target["Restart JVT to apply the selected language."] = "Käynnistä JVT uudelleen, jotta valittu kieli tulee käyttöön.";
+            target["Choose a language"] = "Valitse kieli";
+            target["Continue"] = "Jatka";
+            target["Language"] = "Kieli";
+            target["Could not save the selected language."] = "Valittua kieltä ei voitu tallentaa.";
             target["The selected language is already in use."] = "Valittu kieli on jo käytössä.";
             target["Couldn't save the language preference: "] = "Kieliasetusta ei voitu tallentaa: ";
             target["{0} sec"] = "{0} s";

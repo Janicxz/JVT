@@ -135,6 +135,10 @@ function Start-WizardAndCheck([string]$Root) {
     $script:app = Start-Process -FilePath (Join-Path $Root 'JVTWpf.exe') -PassThru -WorkingDirectory $scratch
     $condition = [Windows.Automation.PropertyCondition]::new(
         [Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$script:app.Id)
+    $selectEnglish = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'setupLanguage-en')
+    $continueLanguage = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'continueSetupLanguage')
     $stop = [Diagnostics.Stopwatch]::StartNew()
     do {
         $script:app.Refresh()
@@ -146,6 +150,12 @@ function Start-WizardAndCheck([string]$Root) {
                 if ($node.Current.Name -ceq 'Setup wizard') {
                     Write-Host 'Fresh installed app opened the dependency setup wizard with no native FFmpeg.'
                     return
+                }
+                $english = $node.FindFirst([Windows.Automation.TreeScope]::Descendants, $selectEnglish)
+                $continue = $node.FindFirst([Windows.Automation.TreeScope]::Descendants, $continueLanguage)
+                if ($null -ne $english -and $null -ne $continue -and $continue.Current.IsEnabled) {
+                    $english.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                    $continue.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
                 }
             } catch [Windows.Automation.ElementNotAvailableException] { }
         }

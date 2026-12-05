@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 
@@ -250,10 +251,27 @@ namespace JVTWpf
         private FrameworkElement CreateSettingsWorkspace()
         {
             var panel = new StackPanel { Margin = new Thickness(18) };
+            panel.Children.Add(new TextBlock { Text = UiText.Get("Language"), FontSize = 17,
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 11, 0, 4) });
+            var languages = new WrapPanel();
+            uiLanguageSettings.Clear();
+            foreach (var language in UiText.AvailableLanguages)
+            {
+                var choice = new RadioButton { Content = language.NativeName, Margin = new Thickness(0, 0, 14, 5),
+                    IsChecked = language.Code == preferredUiLanguage };
+                AutomationProperties.SetAutomationId(choice, "settingsUiLanguage-" + language.Code);
+                choice.Click += (s, e) => SelectLanguage(language.Code);
+                uiLanguageSettings.Add(language.Code, choice);
+                languages.Children.Add(choice);
+            }
+            panel.Children.Add(languages);
+            uiLanguageStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4),
+                Text = preferredUiLanguage != UiText.Language ? UiText.Get("Restart JVT to apply the selected language.") : "" };
+            AutomationProperties.SetLiveSetting(uiLanguageStatus, AutomationLiveSetting.Polite);
+            panel.Children.Add(uiLanguageStatus);
             DestinationCommands(panel, "Workspace and playback",
-                new[] { "English", "Suomi", "Keyboard shortcuts…", "Playback performance", "_Reset workspace layout" },
-                new Action[] { () => SelectLanguage(UiText.English), () => SelectLanguage(UiText.Finnish),
-                    () => ClickWorkspaceMenu(keyboardShortcutsMenu), () => ClickWorkspaceMenu(playbackPerformanceMenu),
+                new[] { "Keyboard shortcuts…", "Playback performance", "_Reset workspace layout" },
+                new Action[] { () => ClickWorkspaceMenu(keyboardShortcutsMenu), () => ClickWorkspaceMenu(playbackPerformanceMenu),
                     () => ClickWorkspaceMenu(resetWorkspaceMenu) });
             DestinationCommands(panel, "Files and automation", new[] { "Recent recordings…", "Watch rules…", "Explorer…" },
                 new Action[] { ShowRecentRecordings, () => OpenWatchRules(this, null),
