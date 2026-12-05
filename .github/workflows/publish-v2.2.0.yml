@@ -1,15 +1,31 @@
-name: Supersede the old JVT 2.2.0 release run
+name: Publish tested JVT 2.2.0 from master
 on:
   push:
     branches: [release/publish-v2.2.0]
     paths: [.github/workflows/publish-v2.2.0.yml]
 permissions:
-  contents: read
-concurrency:
-  group: jvt-publish-2.2.0
-  cancel-in-progress: true
+  actions: read
+  contents: write
 jobs:
-  hold:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Publication is paused until the repository-context fix is merged and verified."
+  publish:
+    uses: ./.github/workflows/publish-verified-windows.yml
+    with:
+      version: '2.2.0'
+      target: 'efdd0d3c8de539de81dd127a4506c1da8780d2f3'
+      run_id: '47558578980'
+      portable_artifact: '15948763977'
+      portable_digest: 'e6c3b4e1d7034ba87400d49bdcec0ec6380b47e72982a565e3d3484561531a96'
+      installer_artifact: '15949536011'
+      installer_digest: 'db1fdf0eb454f596618766964d6f76110733cfd139faa914ed9957fd9acfab06'
+      notes: |
+        New since JVT 2.1.1:
+
+        - Japanese is available in the Windows app. Choose English, Suomi or 日本語 before first-run setup. Contributors can add a language with a single JSON file.
+        - Install required FFmpeg components in one step. First-run setup restarts JVT and reopens the recording.
+        - Export WebM with VP9 and Opus, including from batch export.
+        - Optionally copy a quick export to the clipboard and receive a silent Windows completion notice.
+        - Simple and Advanced modes remember timeline visibility separately. Switch between JVT and Premiere-style shortcut profiles.
+        - Discord MP4 presets improve compatibility. Mixed-frame-rate highlight reels preserve audio timing.
+        - View individual audio track waveforms, mute or bleep timed ranges in processed previews and exports, and match loudness across a reel. Ordinary source playback is not redacted.
+
+        Choose the Windows x64 installer or portable ZIP. SHA256SUMS.txt covers both packages.
