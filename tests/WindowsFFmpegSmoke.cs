@@ -152,6 +152,7 @@ internal static partial class WindowsFFmpegSmoke
             TestStoryboard(sample);
             TestClipRangeEdits(sample, dir);
             TestLoudness(dir);
+            TestNormalizeReelAudio();
             var window = LegacyMainWindow();
             typeof(MainWindow).GetProperty("InitialRecording", BindingFlags.Instance | BindingFlags.NonPublic)
                 .SetValue(window, sample, null);

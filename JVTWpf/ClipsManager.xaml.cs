@@ -108,6 +108,7 @@ namespace JVTWpf
             effectsClipButton.Click += async (sender, args) => await ShowVideoAdjustmentsAsync(true);
             loudnessButton.Click += (sender, args) => ShowLoudness(false);
             loudnessQueueButton.Click += (sender, args) => ShowLoudness(true);
+            normalizeReelButton.Click += (sender, args) => ShowLoudness(false, reel: true);
             audioMixerButton.Click += async (sender, args) => await ShowAudioMixerAsync();
             dataGridClips.SelectionChanged += (sender, args) => RefreshAudioMixerButton();
             Closed += (sender, args) =>
@@ -294,6 +295,7 @@ namespace JVTWpf
 
         internal void RefreshQuickScope()
         {
+            RefreshNormalizeReelButton();
             if (dockOwner == null)
             {
                 quickExportButton.Content = ShortcutMap.Current.PrimaryLabel(EditorCommand.QuickExport);
@@ -459,6 +461,7 @@ namespace JVTWpf
             audioMixerButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count == 1 && dataGridClips.SelectedItem is VideoClip;
             cropClipButton.IsEnabled = effectsClipButton.IsEnabled = animationClipButton.IsEnabled = audioMixerButton.IsEnabled;
             loudnessButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count > 0;
+            RefreshNormalizeReelButton();
             if (multiOutputButton != null) multiOutputButton.IsEnabled = !loadingMixer && dataGridClips.SelectedItems.Count > 0;
         }
 
@@ -568,15 +571,26 @@ namespace JVTWpf
             }
         }
 
-        private void ShowLoudness(bool queue)
+        private VideoClip[] GetReelClips() => videoClips.Where(clip => clip.Merge).ToArray();
+
+        private void RefreshNormalizeReelButton()
+        {
+            bool hasMerge = videoClips.Any(clip => clip.Merge);
+            normalizeReelButton.IsEnabled = !loadingMixer && hasMerge;
+            normalizeReelButton.ToolTip = UiText.Get(hasMerge
+                ? "Analyze the clips marked Merge. Nothing changes until you apply gain."
+                : "Mark clips for Merge to normalize reel audio.");
+        }
+
+        private void ShowLoudness(bool queue, bool reel = false)
         {
             if (loadingMixer || !CommitClipEdit()) return;
             var selected = new HashSet<VideoClip>(dataGridClips.SelectedItems.OfType<VideoClip>());
-            var clips = queue ? videoClips.Where(c => c.Encode || c.Merge).ToArray()
+            var clips = reel ? GetReelClips() : queue ? videoClips.Where(c => c.Encode || c.Merge).ToArray()
                 : videoClips.Where(selected.Contains).ToArray();
             if (clips.Length == 0) { presetStatus.Text = UiText.Get("Add a clip and select it for export or merge."); return; }
             PauseForMixer?.Invoke();
-            var dialog = new LoudnessWindow(clips) { Owner = DialogOwner };
+            var dialog = new LoudnessWindow(clips, reel) { Owner = DialogOwner };
             if (dialog.ShowDialog() != true || dialog.Changes == null) return;
             var changes = dialog.Changes.Where(entry => videoClips.Contains(entry.Key)).ToArray();
             if (changes.Length == 0) return;
