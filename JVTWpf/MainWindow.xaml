@@ -82,6 +82,8 @@
                 <MenuItem x:Name="interactiveTourMenu" Header="{local:UiTextExtension 'Interactive tour…'}"/>
                 <MenuItem x:Name="ffmpegSetupMenu" Header="{local:UiTextExtension 'FFmpeg setup and repair…'}"/>
                 <MenuItem x:Name="checkUpdatesMenu" Header="{local:UiTextExtension 'Check for updates…'}"/>
+                <Separator/>
+                <MenuItem x:Name="aboutLicenseMenu" Header="{local:UiTextExtension 'About JVT and license…'}"/>
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Settings'}">
                 <MenuItem Header="{local:UiTextExtension 'Workspace mode'}">

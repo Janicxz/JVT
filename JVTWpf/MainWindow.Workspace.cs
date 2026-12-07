@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -185,6 +186,7 @@ namespace JVTWpf
                 var wizard = new RecordingSetupWizard { Owner = this };
                 if (wizard.ShowDialog() == true) RefreshRecordingWatchers();
             };
+            aboutLicenseMenu.Click += (s, e) => ShowLicense();
             quickStartGuideMenu.Click += (s, e) => ShowQuickStartGuide();
             interactiveTourMenu.Click += (s, e) => ShowEditorTour();
             ffmpegSetupMenu.Click += (s, e) => new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot) { Owner = this }.ShowDialog();

@@ -47,3 +47,12 @@ The portable ZIP and the optional per-user installer use the same validated, sel
 3. On `release/publish-vX.Y.Z`, call the reusable `publish-verified-windows.yml` workflow with that commit, workflow run, both artifact IDs and SHA-256 digests, and the release notes. The workflow verifies the package identities and checksums, publishes both artifacts in one stable release, and adds a shared `SHA256SUMS.txt`.
 
 The portable ZIP remains the in-app updater's package. The unsigned installer creates a separate per-user copy and does not bundle native FFmpeg. Use isolated Windows profiles or CI to test install, upgrade, and uninstall.
+
+## Release source and licensing checks
+
+The [license and source guide](LICENSING.md) explains the application grant and
+the contents of `JVT-Source.zip`. Before changing packages, update the reviewed
+Windows dependency list and license evidence in [the audit](research/LICENSE-AUDIT.md).
+The Windows build fails on an unexpected packaged NuGet dependency, missing
+notices, or a mismatch between the installed and portable copies. The release
+publisher builds the source archive from the exact tested commit.

@@ -27,6 +27,8 @@
   [Report a Bug](https://github.com/Janicxz/JVT/issues) ·
   [Suomeksi](README.fi.md)
 
+JVT’s original code is open source under **GNU GPL v3 or later**. [License and corresponding source](LICENSING.md) · [Contributing](CONTRIBUTING.md). Third-party components retain their own licenses.
+
 </div>
 
 ---

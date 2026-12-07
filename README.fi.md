@@ -2,6 +2,8 @@
 
 [English guide](README.md) · [JVT:n sivusto](https://janicxz.github.io/JVT/fi/)
 
+JVT:n oma lähdekoodi on avointa ja julkaistu **GNU GPL v3 -lisenssillä tai sen uudemmalla versiolla**. [Lisenssi ja julkaisua vastaava lähdekoodi](LICENSING.md) · [Ohjeet osallistumiseen](CONTRIBUTING.md). Kolmansien osapuolten osilla on omat lisenssinsä.
+
 **Klipit jakoon. Takaisin peliin.**
 
 Leikkaa pelitallenteista klippejä ja yhdistä eri tallenteiden parhaat palat yhdeksi koosteeksi. Discordin vientiesiasetukset auttavat pysymään kokorajoissa. Kaikki omalla koneella.

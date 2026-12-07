@@ -1,6 +1,11 @@
 {
   "nativeName": "日本語",
   "messages": {
+    "About JVT and license": "JVTについて・ライセンス",
+    "About JVT and license…": "JVTについて・ライセンス…",
+    "JVT's original code is licensed under GNU GPL version 3 or later. Third-party components keep their own licenses.": "JVT独自のコードにはGNU GPL バージョン3以降が適用されます。第三者のコンポーネントには、それぞれのライセンスが適用されます。",
+    "Source code": "ソースコード",
+    "Third-party licenses": "第三者のライセンス",
     "Invalid clip attributes.": "クリップの属性が無効です。",
     "The destination does not have two audio tracks to combine.": "貼り付け先にミックスできる2本の音声トラックがありません。",
     "An audio track in the copied mix is missing from this clip.": "コピーしたミックスで使用する音声トラックが、このクリップにありません。",

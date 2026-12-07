@@ -27,7 +27,7 @@ function Assert-PlainPath($item) {
     }
 }
 Assert-PlainPath (Get-Item -LiteralPath $root)
-foreach ($name in @('JVTWpf.exe','JVTWpf.dll','JVT-BUILD.txt','JVT.portable','hostfxr.dll','coreclr.dll','FlyleafLib.dll','THIRD-PARTY-NOTICES.md')) {
+foreach ($name in @('JVTWpf.exe','JVTWpf.dll','JVT-BUILD.txt','JVT.portable','hostfxr.dll','coreclr.dll','FlyleafLib.dll','LICENSE','LICENSING.md','JVT-SOURCE.txt','THIRD-PARTY-NOTICES.md')) {
     if (!(Test-Path -LiteralPath (Join-Path $root $name) -PathType Leaf)) { throw "Missing publish file: $name" }
 }
 $marker = (Get-Content -LiteralPath (Join-Path $root 'JVT-BUILD.txt') -Raw).Trim()

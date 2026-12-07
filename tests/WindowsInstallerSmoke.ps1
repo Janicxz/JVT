@@ -108,12 +108,19 @@ function Assert-AppRegistration([string]$Root, [string]$ExpectedVersion, [bool]$
 }
 
 function Assert-Installed([string]$Root, [string]$ExpectedVersion, [string]$Build, [bool]$ExpectDesktop = $false) {
-    foreach ($name in @('JVTWpf.exe','JVTWpf.dll','hostfxr.dll','coreclr.dll','FlyleafLib.dll','Flyleaf.FFmpeg.ABI.dll','THIRD-PARTY-NOTICES.md')) {
+    foreach ($name in @('JVTWpf.exe','JVTWpf.dll','hostfxr.dll','coreclr.dll','FlyleafLib.dll','Flyleaf.FFmpeg.ABI.dll','LICENSE','LICENSING.md','JVT-SOURCE.txt','THIRD-PARTY-NOTICES.md')) {
         $installed = Join-Path $Root $name
         if (!(Test-Path -LiteralPath $installed -PathType Leaf)) { throw "Installed payload missing $name." }
         $left = (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
         $right = (Get-FileHash -LiteralPath (Join-Path $portable $name) -Algorithm SHA256).Hash
         Assert-Equal $left $right "Installer must use the exact portable build bytes for $name"
+    }
+    $portableLicenses = Join-Path $portable 'licenses'
+    foreach ($notice in Get-ChildItem -LiteralPath $portableLicenses -File -Recurse) {
+        $relative = $notice.FullName.Substring($portableLicenses.Length + 1)
+        $installed = Join-Path (Join-Path $Root 'licenses') $relative
+        if (!(Test-Path -LiteralPath $installed -PathType Leaf)) { throw "Installed notices missing $relative." }
+        Assert-Equal (Get-FileHash -LiteralPath $installed).Hash (Get-FileHash -LiteralPath $notice.FullName).Hash "Installed notice differs: $relative"
     }
     foreach ($name in @('JVT.portable','ffme.win.dll','installer')) {
         if (Test-Path -LiteralPath (Join-Path $Root $name)) { throw "Disallowed installed file/directory: $name." }
