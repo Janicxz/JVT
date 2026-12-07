@@ -23,7 +23,9 @@ $assets = Get-Content -LiteralPath (Join-Path $root 'JVTWpf/obj/project.assets.j
 $packageRoots = @($assets.packageFolders.PSObject.Properties.Name)
 $licenseDirectory = New-Item -ItemType Directory -Force (Join-Path $publish 'licenses/runtime')
 $dotnetRevision = '8e0f8ed2312954727f8919d7d1c2f78b483b4ee7'
-foreach ($name in @('microsoft.netcore.app.host.win-x64', 'microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64')) {
+# The pinned SDK can provide the app host from its installed packs. Its LICENSE and
+# THIRD-PARTY-NOTICES are byte-identical to the matching Core runtime pack texts.
+foreach ($name in @('microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64')) {
     $id = "$name/10.0.15"
     $dir = $packageRoots | ForEach-Object { Join-Path $_ $id } | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
     if (!$dir) { throw "Could not locate exact runtime NuGet package $id." }
