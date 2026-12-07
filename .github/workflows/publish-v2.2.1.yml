@@ -1,0 +1,28 @@
+name: Publish tested JVT 2.2.1 from master
+on:
+  push:
+    branches: [release/publish-v2.2.1]
+    paths: [.github/workflows/publish-v2.2.1.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    uses: ./.github/workflows/publish-verified-windows.yml
+    with:
+      version: '2.2.1'
+      target: 'ffad11a251fe927b9cdc5faa368852db09c33d36'
+      run_id: '47785924460'
+      portable_artifact: '16045200934'
+      portable_digest: '70772f658d7ae5da87ba24086008624f20e52df7a275973e144413d31dbfa2bf'
+      installer_artifact: '16045071784'
+      installer_digest: 'c926e4a105c9bc6aa87639f350b1410792b6bcfc9b626a6e315735a4f59f157b'
+      notes: |
+        JVT's original application code is now licensed under GNU GPL version 3 or later.
+
+        - Help → About JVT and license includes the license and links to source and dependency notices.
+        - The installer and portable ZIP carry the app license, third-party notices and a matching-source receipt.
+        - The release source archive includes the exact JVT code and build scripts plus the source for the shipped LGPL FlyleafLib library.
+
+        FFmpeg setup is unchanged. Earlier releases and tags were not modified.
+        SHA256SUMS.txt covers the installer, portable ZIP and source archive.
