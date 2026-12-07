@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 using System.Collections.Generic;
 
 namespace JVTWpf
@@ -6,6 +7,11 @@ namespace JVTWpf
     {
         private static void AddCoreTranslations(Dictionary<string, string> target)
         {
+            target["About JVT and license"] = "Tietoja JVT:stä ja lisenssistä";
+            target["About JVT and license…"] = "Tietoja JVT:stä ja lisenssistä…";
+            target["JVT's original code is licensed under GNU GPL version 3 or later. Third-party components keep their own licenses."] = "JVT:n oma lähdekoodi on julkaistu GNU GPL v3 -lisenssillä tai sen uudemmalla versiolla. Kolmansien osapuolten osilla on omat lisenssinsä.";
+            target["Source code"] = "Lähdekoodi";
+            target["Third-party licenses"] = "Kolmansien osapuolten lisenssit";
             target["Invalid clip attributes."] = "Leikkeen ominaisuudet eivät kelpaa.";
             target["The destination does not have two audio tracks to combine."] = "Kohteessa ei ole kahta yhdistettävää ääniraitaa.";
             target["An audio track in the copied mix is missing from this clip."] = "Tästä leikkeestä puuttuu kopioidussa miksauksessa käytetty ääniraita.";

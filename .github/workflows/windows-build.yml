@@ -68,32 +68,20 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.404'
       - name: Publish the Windows x64 portable editor
         shell: pwsh
         run: |
-          dotnet publish JVTWpf/JVTWpf.csproj -c Release -r win-x64 --self-contained true -o package
+          dotnet publish JVTWpf/JVTWpf.csproj -c Release -r win-x64 --self-contained true -p:RestoreLockedMode=true -o package
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($file in @('JVTWpf.exe','hostfxr.dll','coreclr.dll','FlyleafLib.dll','PresentationCore.dll')) {
             if (!(Test-Path "package/$file")) { throw "Missing self-contained file: $file" }
           }
           if (Test-Path 'package/ffme.win.dll') { throw 'The retired preview engine is present.' }
-          Copy-Item README.md,README.fi.md,DEVELOPMENT.md package
+          Copy-Item README.md,README.fi.md,DEVELOPMENT.md,LICENSE,LICENSING.md package
           Get-ChildItem packaging | Where-Object Name -ne 'installer' | Copy-Item -Recurse -Destination package
           Copy-Item -Recurse licenses package/licenses
-          $dest = New-Item -ItemType Directory -Force package/licenses/runtime
-          $assets = Get-Content JVTWpf/obj/project.assets.json -Raw | ConvertFrom-Json
-          $packages = @($assets.packageFolders.PSObject.Properties.Name)
-          foreach ($lib in $assets.libraries.PSObject.Properties) {
-            if ($lib.Value.type -ne 'package') { continue }
-            foreach ($folder in $packages) {
-              $path = Join-Path $folder $lib.Value.path
-              if (!(Test-Path $path)) { continue }
-              Get-ChildItem $path -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|NOTICE|THIRD-PARTY-NOTICES)([._-].*)?$' } |
-                ForEach-Object { Copy-Item $_.FullName (Join-Path $dest ($lib.Name.Replace('/', '-') + '-' + $_.Name)) }
-              break
-            }
-          }
+          ./tests/PackageLicensing.ps1 -PublishDirectory package -Commit $env:GITHUB_SHA
           if (Get-ChildItem package/ffmpeg -Recurse -File -Include '*.dll','*.exe') { throw 'Native FFmpeg must not be in the portable distribution.' }
           if ($env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$') { throw 'Missing exact build commit.' }
           $env:GITHUB_SHA | Set-Content -Encoding ascii package/JVT-BUILD.txt

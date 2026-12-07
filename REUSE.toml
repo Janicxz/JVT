@@ -1,0 +1,7 @@
+version = 1
+
+[[annotations]]
+path = ["JVTWpf/**/*.cs", "JVTWpf/**/*.xaml", "JVTWpf/**/*.csproj", "JVTWpf/Translations/*.json", "JVTCap/**/*.cs", "JVTCap/**/*.xaml", "JVTCap/**/*.csproj", "tests/**", "packaging/installer/*.ps1", "packaging/installer/*.nsi", "packaging/*.cmd", "packaging/winget/*.ps1", ".github/workflows/*.yml", ".github/scripts/*.py"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2019–2026 Jani Luostarinen (Janicxz) and contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"

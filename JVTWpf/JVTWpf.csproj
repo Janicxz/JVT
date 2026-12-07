@@ -11,10 +11,13 @@
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>Assets/JVT.ico</ApplicationIcon>
     <AssemblyName>JVTWpf</AssemblyName>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/Janicxz/JVT</RepositoryUrl>
     <RootNamespace>JVTWpf</RootNamespace>
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../LICENSE" LogicalName="JVTWpf.GPL3" />
     <Resource Include="Assets/JVT.ico" />
     <EmbeddedResource Include="Translations/*.json" LogicalName="JVTWpf.Translations.%(Filename)%(Extension)" WithCulture="false" />
     <PackageReference Include="FlyleafLib" Version="3.11.18" />

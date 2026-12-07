@@ -34,6 +34,9 @@ jobs:
       INSTALLER_DIGEST: ${{ inputs.installer_digest }}
       NOTES: ${{ inputs.notes }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verify the exact successful build and both artifacts
         shell: bash
         run: |
@@ -95,20 +98,35 @@ jobs:
               names = archive.namelist()
               assert len(names) <= 500 and len(names) == len(set(names)) and archive.testzip() is None
               assert {"JVTWpf.exe", "JVT.portable", "THIRD-PARTY-NOTICES.md", "FlyleafLib.dll", "Flyleaf.FFmpeg.ABI.dll",
-                      "licenses/Flyleaf-FFmpeg-ABI-MIT.txt", "hostfxr.dll", "JVT-BUILD.txt"}.issubset(names)
+                      "licenses/Flyleaf-FFmpeg-ABI-MIT.txt", "licenses/Flyleaf-LGPL-3.0.txt",
+                      "LICENSE", "LICENSING.md", "JVT-SOURCE.txt", "hostfxr.dll", "JVT-BUILD.txt"}.issubset(names)
               assert archive.read("JVT-BUILD.txt").decode("ascii").strip() == os.environ["TARGET"]
+              source = archive.read("JVT-SOURCE.txt").decode("ascii")
+              assert f'Commit: {os.environ["TARGET"]}' in source
+              assert f'/releases/download/v{os.environ["VERSION"]}/JVT-Source.zip' in source
               assert not any(n.lower().endswith("ffme.win.dll") or (n.lower().startswith("ffmpeg/") and n.lower().endswith((".exe", ".dll"))) for n in names)
           Path("SHA256SUMS.txt").write_text("".join(f"{digest}  {name}\n" for name, digest in sums.items()), encoding="ascii")
           PY
+      - name: Archive the exact tested source and verify the included license
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$TARGET"
+          test "$(git rev-parse FETCH_HEAD)" = "$TARGET"
+          test "$(git show "$TARGET:packaging/installer/VERSION" | tr -d '\r\n')" = "$VERSION"
+          cmp <(git show "$TARGET:LICENSE") <(unzip -p JVT-Windows-Portable.zip LICENSE)
+          python3 .github/scripts/release-source.py . "$TARGET" JVT-Source.zip
+          sha256sum JVT-Source.zip >> SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
       - name: Upload the tested packages and publish the stable release
         shell: bash
         run: |
           set -euo pipefail
           tag="v$VERSION"
           gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" | jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)'
-          printf '%s\n\n[Windows build and installer tests](https://github.com/%s/actions/runs/%s).\n' "$NOTES" "$GH_REPO" "$RUN_ID" > notes.md
-          gh release create "$tag" JVT-Windows-Setup.exe JVT-Windows-Portable.zip SHA256SUMS.txt --draft --target "$TARGET" --title "JVT $VERSION" --notes-file notes.md
-          gh release view "$tag" --json isDraft,assets | jq -e '.isDraft and ([.assets[].name] | sort) == ["JVT-Windows-Portable.zip","JVT-Windows-Setup.exe","SHA256SUMS.txt"]'
+          printf '%s\n\n[Corresponding source for both Windows builds](https://github.com/%s/releases/download/%s/JVT-Source.zip). JVT’s original code is GPLv3-or-later; dependencies retain their own licenses.\n\n[Windows build and installer tests](https://github.com/%s/actions/runs/%s).\n' "$NOTES" "$GH_REPO" "$tag" "$GH_REPO" "$RUN_ID" > notes.md
+          gh release create "$tag" JVT-Windows-Setup.exe JVT-Windows-Portable.zip JVT-Source.zip SHA256SUMS.txt --draft --target "$TARGET" --title "JVT $VERSION" --notes-file notes.md
+          gh release view "$tag" --json isDraft,assets | jq -e '.isDraft and ([.assets[].name] | sort) == ["JVT-Source.zip","JVT-Windows-Portable.zip","JVT-Windows-Setup.exe","SHA256SUMS.txt"]'
           gh release edit "$tag" --draft=false --latest
           gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$tag" --arg sha "$TARGET" '.tag_name == $tag and .target_commitish == $sha and (.draft | not)'
           gh api "repos/$GH_REPO/git/ref/tags/$tag" | jq -e --arg sha "$TARGET" '.object.type == "commit" and .object.sha == $sha'
