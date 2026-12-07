@@ -5,7 +5,6 @@ import json
 import re
 import struct
 from pathlib import Path
-from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 REPO = "https://github.com/Janicxz/JVT"
@@ -13,18 +12,23 @@ API = "https://api.github.com/repos/Janicxz/JVT/releases/latest"
 PACKAGE_ID = "Janicxz.JVT"
 INSTALLER = "JVT-Windows-Setup.exe"
 SUMS = "SHA256SUMS.txt"
+SOURCE = "JVT-Source.zip"
+LICENSE = "GPL-3.0-or-later"
 SCHEMA = "1.6.0"
 
 
-def generate(release, version, license_name, license_url, fetch):
+def generate(release, version, fetch):
     if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
             or release.get("tag_name") != "v" + version
             or release.get("draft") is not False or release.get("prerelease") is not False):
         raise ValueError("Require the matching published stable JVT release")
-    terms = urlsplit(license_url)
-    if not license_name.strip() or terms.scheme != "https" or not terms.hostname or terms.username:
-        raise ValueError("Supply the confirmed JVT application license and an HTTPS URL for its terms")
     base_url = f"{REPO}/releases/download/v{version}/"
+    license_url = f"{REPO}/blob/v{version}/LICENSING.md"
+    # Older releases predate the licensing change and must not be relabeled.
+    source = [a for a in release.get("assets", []) if a.get("name") == SOURCE]
+    if (len(source) != 1 or source[0].get("browser_download_url") != base_url + SOURCE
+            or not re.fullmatch(r"sha256:[a-f0-9]{64}", source[0].get("digest") or "")):
+        raise ValueError("Require the corresponding source asset on the official GPL release")
 
     def checked(name, cap):
         assets = [a for a in release.get("assets", []) if a.get("name") == name]
@@ -59,7 +63,7 @@ def generate(release, version, license_name, license_url, fetch):
             Installers=[dict(Architecture="x64", InstallerUrl=base_url + INSTALLER, InstallerSha256=sha.upper())]),
         PACKAGE_ID + ".locale.en-US.yaml": dict(base, ManifestType="defaultLocale", PackageLocale="en-US",
             PackageName="JVT", Publisher="Janicxz", PublisherUrl="https://github.com/Janicxz",
-            PackageUrl="https://janicxz.github.io/JVT/", License=license_name, LicenseUrl=license_url,
+            PackageUrl="https://janicxz.github.io/JVT/", License=LICENSE, LicenseUrl=license_url,
             ShortDescription="Windows video editor for gameplay clips and highlight reels."),
     }
 
@@ -71,12 +75,11 @@ def fetch(url, limit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--license", required=True, help="Publisher-confirmed JVT application license")
-    parser.add_argument("--license-url", required=True, help="HTTPS link to the JVT application terms")
+    parser.add_argument("--version", required=True, help="Exact published GPL release version (e.g. 2.2.1)")
     parser.add_argument("--output", required=True, type=Path, help="Output directory (e.g. a winget-pkgs checkout)")
     args = parser.parse_args()
-    version = Path(__file__).resolve().parents[1].joinpath("installer", "VERSION").read_text().strip()
-    manifests = generate(json.loads(fetch(API, 1024 * 1024)), version, args.license, args.license_url, fetch)
+    version = args.version
+    manifests = generate(json.loads(fetch(API, 1024 * 1024)), version, fetch)
     out = args.output / "manifests" / "j" / "Janicxz" / "JVT" / version
     out.mkdir(parents=True, exist_ok=False)
     for name, manifest in manifests.items():

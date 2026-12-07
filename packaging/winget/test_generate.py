@@ -3,7 +3,7 @@ import hashlib
 import struct
 import unittest
 
-from generate import generate, INSTALLER, REPO, SUMS
+from generate import generate, INSTALLER, LICENSE, REPO, SOURCE, SUMS
 
 
 class GeneratorTests(unittest.TestCase):
@@ -14,7 +14,7 @@ class GeneratorTests(unittest.TestCase):
         exe[:2] = b"MZ"
         struct.pack_into("<I", exe, 0x3c, 64)
         exe[64:68] = b"PE\0\0"
-        self.bytes = {INSTALLER: bytes(exe)}
+        self.bytes = {INSTALLER: bytes(exe), SOURCE: b"fixture source"}
         self.bytes[SUMS] = f"{hashlib.sha256(exe).hexdigest()}  {INSTALLER}\n".encode()
         self.release = dict(tag_name="v" + self.version, draft=False, prerelease=False, assets=[])
         for name in self.bytes:
@@ -29,7 +29,7 @@ class GeneratorTests(unittest.TestCase):
         def read(url, limit):
             self.assertTrue(url.startswith(self.root))
             return self.bytes[url[len(self.root):]][:limit]
-        return generate(release, self.version, "Fixture terms", "https://example.com/fixture", read)
+        return generate(release, self.version, read)
 
     def test_only_exact_verified_stable_release_generates_manifests(self):
         manifests = self.draft(self.release)
@@ -38,6 +38,15 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(setup["Scope"], "user")
         self.assertEqual(setup["Installers"][0]["InstallerUrl"], self.root + INSTALLER)
         self.assertEqual(setup["Installers"][0]["InstallerSha256"], hashlib.sha256(self.bytes[INSTALLER]).hexdigest().upper())
+
+        locale = manifests["Janicxz.JVT.locale.en-US.yaml"]
+        self.assertEqual(locale["License"], LICENSE)
+        self.assertEqual(locale["LicenseUrl"], f"{REPO}/blob/v{self.version}/LICENSING.md")
+
+    def test_rejects_pre_gpl_release_without_source_asset(self):
+        older = {**self.release, "assets": [a for a in self.release["assets"] if a["name"] != SOURCE]}
+        with self.assertRaises(ValueError):
+            self.draft(older)
 
     def test_rejects_draft_prerelease_wrong_version_and_missing_asset(self):
         for update in (dict(draft=True), dict(prerelease=True), dict(tag_name="v1.0.0"), dict(assets=[])):
