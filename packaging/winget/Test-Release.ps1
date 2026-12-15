@@ -25,7 +25,7 @@ function Assert-Registration($Version) {
     if (-not $key) { throw "Missing HKCU uninstall registration: $keyPath" }
     try {
         $product = $key.Name.Split('\')[-1]
-        $manifest = Get-Content (Join-Path $ManifestDirectory 'Janiczx.JVT.installer.yaml') -Raw
+        $manifest = Get-Content (Join-Path $ManifestDirectory 'Janicxz.JVT.installer.yaml') -Raw
         $entry = [regex]::Match($manifest, '(?m)^AppsAndFeaturesEntries: (.+)$').Groups[1].Value | ConvertFrom-Json
         $actual = [ordered]@{
             ProductCode = $product
@@ -65,7 +65,7 @@ if ((Get-FileHash $prior).Hash -cne '093157E9C6F1398B0EB85AAAC6442602795DBE38657
     throw 'Unexpected v2.2.0 installer hash.'
 }
 $installer = Join-Path $env:RUNNER_TEMP 'jvt-2.2.1.exe'
-$manifest = Get-Content (Join-Path $ManifestDirectory 'Janiczx.JVT.installer.yaml') -Raw
+$manifest = Get-Content (Join-Path $ManifestDirectory 'Janicxz.JVT.installer.yaml') -Raw
 $item = [regex]::Match($manifest, '(?m)^Installers: (.+)$').Groups[1].Value | ConvertFrom-Json
 Invoke-WebRequest $item.InstallerUrl -OutFile $installer
 if ((Get-FileHash $installer).Hash -cne $item.InstallerSha256) { throw 'Manifest installer hash mismatch.' }

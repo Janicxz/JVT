@@ -36,7 +36,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(len(manifests), 3)
         setup = manifests[f"{PACKAGE_ID}.installer.yaml"]
         self.assertEqual(setup["Scope"], "user")
-        self.assertEqual(setup["PackageIdentifier"], "Janiczx.JVT")
+        self.assertEqual(setup["PackageIdentifier"], "Janicxz.JVT")
         self.assertEqual(setup["AppsAndFeaturesEntries"][0]["ProductCode"], "Janicxz.JVT")
         self.assertEqual(setup["Installers"][0]["InstallerUrl"], self.root + INSTALLER)
         self.assertEqual(setup["Installers"][0]["InstallerSha256"], hashlib.sha256(self.bytes[INSTALLER]).hexdigest().upper())

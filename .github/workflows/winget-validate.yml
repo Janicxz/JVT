@@ -25,8 +25,8 @@ jobs:
           VERSION: ${{ inputs.version || '2.2.1' }}
         run: |
           python3 packaging/winget/generate.py --version "$VERSION" --output generated
-          snapshot="packaging/winget/submission/manifests/j/Janiczx/JVT/$VERSION"
-          if [[ -d "$snapshot" ]]; then diff -ru "$snapshot" "generated/manifests/j/Janiczx/JVT/$VERSION"; fi
+          snapshot="packaging/winget/submission/manifests/j/Janicxz/JVT/$VERSION"
+          if [[ -d "$snapshot" ]]; then diff -ru "$snapshot" "generated/manifests/j/Janicxz/JVT/$VERSION"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: winget-manifests
@@ -47,7 +47,7 @@ jobs:
       - name: Check public v2.2.1 setup, upgrade and removal
         if: ${{ (inputs.version || '2.2.1') == '2.2.1' }}
         shell: pwsh
-        run: ./packaging/winget/Test-Release.ps1 -ManifestDirectory generated/manifests/j/Janiczx/JVT/2.2.1
+        run: ./packaging/winget/Test-Release.ps1 -ManifestDirectory generated/manifests/j/Janicxz/JVT/2.2.1
       - name: Validate with native WinGet
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -61,5 +61,5 @@ jobs:
           $winget = (Get-Command winget.exe -ErrorAction Stop).Source
           & $winget --version
           if ($LASTEXITCODE -ne 0) { throw 'WinGet could not start.' }
-          & $winget validate --manifest "generated/manifests/j/Janiczx/JVT/$env:VERSION"
+          & $winget validate --manifest "generated/manifests/j/Janicxz/JVT/$env:VERSION"
           if ($LASTEXITCODE -ne 0) { throw 'Native WinGet manifest validation failed.' }

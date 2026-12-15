@@ -10,15 +10,13 @@ has accepted the package and it is discoverable in the official source.
   portable ZIP and corresponding source were downloaded and matched against
   SHA256SUMS.txt and GitHub asset digests. The checksum file itself matched its
   GitHub asset digest. License: GPL-3.0-or-later.
-- The draft uses the explicitly requested WinGet ID `Janiczx.JVT`. Issue #135
-  originally proposed `Janicxz.JVT`, which is also the actual NSIS uninstall
-  product code. Confirm the permanent package ID before filing upstream; do not
-  change the installer product code. Neither manifest path existed and a search
-  for both IDs and the repository URL found no matching upstream PR.
+- Jani confirmed `Janicxz.JVT` as the permanent WinGet ID. It matches the
+  existing NSIS uninstall product code. Neither candidate manifest path existed
+  and searches for both spellings and the repository URL found no upstream PR.
 - Submit **only** the three files under
-  `submission/manifests/j/Janiczx/JVT/2.2.1/`, preserving the directory structure.
+  `submission/manifests/j/Janicxz/JVT/2.2.1/`, preserving the directory structure.
   The Windows check must pass first.
-- Draft upstream PR title: **New package: Janiczx.JVT version 2.2.1**.
+- Draft upstream PR title: **New package: Janicxz.JVT version 2.2.1**.
   Draft body: “Adds JVT, a local Windows video editor for gameplay clips and
   highlight reels. The manifest uses the official per-user x64 NSIS installer
   from JVT v2.2.1. Corresponding GPL-3.0-or-later source and checksums are linked

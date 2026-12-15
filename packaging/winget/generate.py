@@ -9,7 +9,7 @@ from urllib.request import urlopen
 
 REPO = "https://github.com/Janicxz/JVT"
 API = "https://api.github.com/repos/Janicxz/JVT/releases/tags/v"
-PACKAGE_ID = "Janiczx.JVT"
+PACKAGE_ID = "Janicxz.JVT"
 PRODUCT_CODE = "Janicxz.JVT"  # Actual NSIS HKCU uninstall key, not the package ID.
 INSTALLER = "JVT-Windows-Setup.exe"
 SUMS = "SHA256SUMS.txt"
