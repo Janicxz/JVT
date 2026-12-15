@@ -1,0 +1,65 @@
+name: JVT WinGet submission checks
+on:
+  pull_request:
+    paths: ['packaging/winget/**', '.github/workflows/winget-validate.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published GPL release version (e.g. 2.2.1)
+        type: string
+        required: true
+        default: '2.2.1'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s packaging/winget -v
+      - name: Generate manifests from public release bytes
+        env:
+          VERSION: ${{ inputs.version || '2.2.1' }}
+        run: |
+          python3 packaging/winget/generate.py --version "$VERSION" --output generated
+          snapshot="packaging/winget/submission/manifests/j/Janicxz/JVT/$VERSION"
+          if [[ -d "$snapshot" ]]; then diff -ru "$snapshot" "generated/manifests/j/Janicxz/JVT/$VERSION"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests
+          path: generated/
+          if-no-files-found: error
+  windows:
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: winget-manifests
+          path: generated
+      - name: Check public v2.2.1 setup, upgrade and removal
+        if: ${{ (inputs.version || '2.2.1') == '2.2.1' }}
+        shell: pwsh
+        run: ./packaging/winget/Test-Release.ps1 -ManifestDirectory generated/manifests/j/Janicxz/JVT/2.2.1
+      - name: Validate with native WinGet
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version || '2.2.1' }}
+        run: |
+          if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+            Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
+            Repair-WinGetPackageManager
+          }
+          $winget = (Get-Command winget.exe -ErrorAction Stop).Source
+          & $winget --version
+          if ($LASTEXITCODE -ne 0) { throw 'WinGet could not start.' }
+          & $winget validate --manifest "generated/manifests/j/Janicxz/JVT/$env:VERSION"
+          if ($LASTEXITCODE -ne 0) { throw 'Native WinGet manifest validation failed.' }
