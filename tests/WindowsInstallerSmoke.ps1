@@ -108,12 +108,19 @@ function Assert-AppRegistration([string]$Root, [string]$ExpectedVersion, [bool]$
 }
 
 function Assert-Installed([string]$Root, [string]$ExpectedVersion, [string]$Build, [bool]$ExpectDesktop = $false) {
-    foreach ($name in @('JVTWpf.exe','JVTWpf.dll','hostfxr.dll','coreclr.dll','FlyleafLib.dll','Flyleaf.FFmpeg.ABI.dll','THIRD-PARTY-NOTICES.md')) {
+    foreach ($name in @('JVTWpf.exe','JVTWpf.dll','hostfxr.dll','coreclr.dll','FlyleafLib.dll','Flyleaf.FFmpeg.ABI.dll','LICENSE','LICENSING.md','JVT-SOURCE.txt','THIRD-PARTY-NOTICES.md')) {
         $installed = Join-Path $Root $name
         if (!(Test-Path -LiteralPath $installed -PathType Leaf)) { throw "Installed payload missing $name." }
         $left = (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
         $right = (Get-FileHash -LiteralPath (Join-Path $portable $name) -Algorithm SHA256).Hash
         Assert-Equal $left $right "Installer must use the exact portable build bytes for $name"
+    }
+    $portableLicenses = Join-Path $portable 'licenses'
+    foreach ($notice in Get-ChildItem -LiteralPath $portableLicenses -File -Recurse) {
+        $relative = $notice.FullName.Substring($portableLicenses.Length + 1)
+        $installed = Join-Path (Join-Path $Root 'licenses') $relative
+        if (!(Test-Path -LiteralPath $installed -PathType Leaf)) { throw "Installed notices missing $relative." }
+        Assert-Equal (Get-FileHash -LiteralPath $installed).Hash (Get-FileHash -LiteralPath $notice.FullName).Hash "Installed notice differs: $relative"
     }
     foreach ($name in @('JVT.portable','ffme.win.dll','installer')) {
         if (Test-Path -LiteralPath (Join-Path $Root $name)) { throw "Disallowed installed file/directory: $name." }
@@ -135,6 +142,10 @@ function Start-WizardAndCheck([string]$Root) {
     $script:app = Start-Process -FilePath (Join-Path $Root 'JVTWpf.exe') -PassThru -WorkingDirectory $scratch
     $condition = [Windows.Automation.PropertyCondition]::new(
         [Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$script:app.Id)
+    $selectEnglish = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'setupLanguage-en')
+    $continueLanguage = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::AutomationIdProperty, 'continueSetupLanguage')
     $stop = [Diagnostics.Stopwatch]::StartNew()
     do {
         $script:app.Refresh()
@@ -146,6 +157,12 @@ function Start-WizardAndCheck([string]$Root) {
                 if ($node.Current.Name -ceq 'Setup wizard') {
                     Write-Host 'Fresh installed app opened the dependency setup wizard with no native FFmpeg.'
                     return
+                }
+                $english = $node.FindFirst([Windows.Automation.TreeScope]::Descendants, $selectEnglish)
+                $continue = $node.FindFirst([Windows.Automation.TreeScope]::Descendants, $continueLanguage)
+                if ($null -ne $english -and $null -ne $continue -and $continue.Current.IsEnabled) {
+                    $english.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                    $continue.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
                 }
             } catch [Windows.Automation.ElementNotAvailableException] { }
         }
@@ -187,7 +204,16 @@ function Wait-Uninstalled([string]$Root) {
         Start-Sleep -Milliseconds 200
     } while ($timer.Elapsed.TotalSeconds -lt 25)
     Read-InstallerTrace 'Uninstall completion'
-    throw 'The uninstaller did not remove the application and its integrations.'
+    $remaining = @()
+    $key = $reg.OpenSubKey($keyName)
+    if ($key) {
+        try { $remaining += 'Installed Apps registration' } finally { $key.Dispose() }
+    }
+    if (Test-Path -LiteralPath (Join-Path $Root 'JVTWpf.exe')) { $remaining += 'JVTWpf.exe' }
+    if (Test-Path -LiteralPath $startLink) { $remaining += 'Start menu shortcut' }
+    if (Test-Path -LiteralPath $desktopLink) { $remaining += 'desktop shortcut' }
+    if (!(Test-InstallerStopped)) { $remaining += 'installer mutex' }
+    throw "Uninstall did not finish in time. Remaining footprint: $($remaining -join ', ')."
 }
 
 function Add-PreservationFixture([string]$Path) {

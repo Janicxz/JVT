@@ -3,7 +3,7 @@ import hashlib
 import struct
 import unittest
 
-from generate import generate, INSTALLER, LICENSE, REPO, SOURCE, SUMS
+from generate import generate, INSTALLER, LICENSE, REPO, SOURCE, SUMS, PORTABLE, PACKAGE_ID
 
 
 class GeneratorTests(unittest.TestCase):
@@ -14,8 +14,8 @@ class GeneratorTests(unittest.TestCase):
         exe[:2] = b"MZ"
         struct.pack_into("<I", exe, 0x3c, 64)
         exe[64:68] = b"PE\0\0"
-        self.bytes = {INSTALLER: bytes(exe), SOURCE: b"fixture source"}
-        self.bytes[SUMS] = f"{hashlib.sha256(exe).hexdigest()}  {INSTALLER}\n".encode()
+        self.bytes = {INSTALLER: bytes(exe), SOURCE: b"fixture source", PORTABLE: b"fixture portable"}
+        self.bytes[SUMS] = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in self.bytes.items()).encode()
         self.release = dict(tag_name="v" + self.version, draft=False, prerelease=False, assets=[])
         for name in self.bytes:
             self.release["assets"].append(self.asset(name))
@@ -34,12 +34,14 @@ class GeneratorTests(unittest.TestCase):
     def test_only_exact_verified_stable_release_generates_manifests(self):
         manifests = self.draft(self.release)
         self.assertEqual(len(manifests), 3)
-        setup = manifests["Janicxz.JVT.installer.yaml"]
+        setup = manifests[f"{PACKAGE_ID}.installer.yaml"]
         self.assertEqual(setup["Scope"], "user")
+        self.assertEqual(setup["PackageIdentifier"], "Janiczx.JVT")
+        self.assertEqual(setup["AppsAndFeaturesEntries"][0]["ProductCode"], "Janicxz.JVT")
         self.assertEqual(setup["Installers"][0]["InstallerUrl"], self.root + INSTALLER)
         self.assertEqual(setup["Installers"][0]["InstallerSha256"], hashlib.sha256(self.bytes[INSTALLER]).hexdigest().upper())
 
-        locale = manifests["Janicxz.JVT.locale.en-US.yaml"]
+        locale = manifests[f"{PACKAGE_ID}.locale.en-US.yaml"]
         self.assertEqual(locale["License"], LICENSE)
         self.assertEqual(locale["LicenseUrl"], f"{REPO}/blob/v{self.version}/LICENSING.md")
 

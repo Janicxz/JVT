@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -10,6 +12,9 @@ namespace JVTWpf
 {
     public partial class App : Application
     {
+        // A failed relaunch can show repair instructions but must never trigger another restart.
+        private const string PlaybackSetupRelaunch = "--after-playback-setup";
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
@@ -19,10 +24,49 @@ namespace JVTWpf
                 catch (Exception ex) { Console.Error.WriteLine(ex.Message); Shutdown(2); }
                 return;
             }
+            if (e.Args.Length == 1 && e.Args[0] == FlyleafDependencyInstaller.InstalledProbeArgument)
+            {
+                try
+                {
+                    FlyleafRuntime.Initialize(FFmpegRuntime.InstallationRoot);
+                    Shutdown(0);
+                }
+                catch (Exception ex) { Console.Error.WriteLine(ex.Message); Shutdown(2); }
+                return;
+            }
+            bool afterPlaybackSetup = e.Args.Length > 0 && e.Args[0] == PlaybackSetupRelaunch;
             bool checkOnly = e.Args.Length == 1 && e.Args[0] == "--check-ffmpeg";
             bool flyleafSmoke = FlyleafRuntime.SoftwareTest && e.Args.Length == 3 && e.Args[0] == "--smoke-flyleaf";
-            var recordingArgs = flyleafSmoke ? new[] { e.Args[1] } : e.Args;
-            if (!checkOnly) UiText.LoadPreference();
+            var recordingArgs = afterPlaybackSetup ? e.Args.Skip(1).ToArray() :
+                (flyleafSmoke ? new[] { e.Args[1] } : e.Args);
+            if (!checkOnly)
+            {
+                UiText.LoadPreference();
+                if (!flyleafSmoke && !afterPlaybackSetup && ShouldOfferSetupLanguage())
+                {
+                    // Choose before constructing any localized UI. A successful choice also
+                    // persists across FFmpeg repair and the first-run playback relaunch.
+                    var previousShutdownMode = ShutdownMode;
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    bool continueSetup;
+                    try
+                    {
+                        var language = new SetupLanguageWindow();
+                        continueSetup = language.ShowDialog() == true;
+                        MainWindow = null;
+                    }
+                    finally
+                    {
+                        ShutdownMode = previousShutdownMode;
+                    }
+                    if (!continueSetup)
+                    {
+                        Shutdown(0);
+                        return;
+                    }
+                    UiText.LoadPreference();
+                }
+            }
             string initialRecording = null;
             if (!checkOnly)
             {
@@ -42,7 +86,19 @@ namespace JVTWpf
             catch (Exception ex)
             {
                 string details = UiText.Get("JVT could not initialize FFmpeg.\n\n") + ex.Message;
-                if (!checkOnly && !flyleafSmoke) new RecordingSetupWizard(details).ShowDialog();
+                if (!checkOnly && !flyleafSmoke)
+                {
+                    // This is the only window so far. Closing it must not end the process before
+                    // we can relaunch, or let an in-editor repair interrupt editing or exports.
+                    ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                    var wizard = new RecordingSetupWizard(details, !afterPlaybackSetup && ShouldOfferRecordingSetup());
+                    wizard.ShowDialog();
+                    if (wizard.RestartAfterSetup && TryRestartAfterPlaybackSetup(initialRecording))
+                    {
+                        Shutdown(0);
+                        return;
+                    }
+                }
                 Console.Error.WriteLine(details);
                 Shutdown(2);
                 return;
@@ -111,6 +167,52 @@ namespace JVTWpf
                     UiText.Get("You can close this assistant and use playback without the export tools."))
                     { Owner = window };
                 guide.Show();
+            }
+        }
+
+        private static bool TryRestartAfterPlaybackSetup(string recording)
+        {
+            try
+            {
+                var executable = Environment.ProcessPath;
+                if (string.IsNullOrEmpty(executable)) throw new InvalidOperationException("The JVT executable path is unavailable.");
+                var start = new ProcessStartInfo(executable) { WorkingDirectory = AppPaths.Root, UseShellExecute = false };
+                start.ArgumentList.Add(PlaybackSetupRelaunch);
+                if (recording != null)
+                {
+                    start.ArgumentList.Add("--open");
+                    start.ArgumentList.Add(recording);
+                }
+                using (var restarted = Process.Start(start))
+                {
+                    if (restarted == null) throw new InvalidOperationException("The JVT process did not start.");
+                }
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is Win32Exception || ex is InvalidOperationException ||
+                ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+            {
+                Console.Error.WriteLine(ex.Message);
+                MessageBox.Show(UiText.Get("Setup was saved, but JVT could not restart. Close this message and reopen JVTWpf.exe from the same folder.") +
+                    (recording == null ? "" : Environment.NewLine + UiText.Get("Then open your recording again.")),
+                    UiText.Get("Setup wizard"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
+            }
+        }
+
+        internal static bool ShouldOfferSetupLanguage(string settings = null)
+        {
+            settings = settings ?? AppPaths.Settings;
+            if (!ShouldOfferRecordingSetup(settings)) return false;
+            try
+            {
+                var saved = File.ReadAllText(Path.Combine(settings, "language.txt")).Trim();
+                return !UiText.AvailableLanguages.Any(choice =>
+                    string.Equals(choice.Code, saved, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return true;
             }
         }
 

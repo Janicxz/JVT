@@ -71,7 +71,7 @@
                 <MenuItem x:Name="detailedQueueMenu" Header="{local:UiTextExtension 'Show _detailed queue columns'}" IsCheckable="True"/>
                 <MenuItem x:Name="resetWorkspaceMenu" Header="{local:UiTextExtension '_Reset workspace layout'}"/>
                 <Separator/>
-                <MenuItem Header="{local:UiTextExtension '_Language'}">
+                <MenuItem x:Name="viewLanguageMenu" Header="{local:UiTextExtension '_Language'}">
                     <MenuItem x:Name="englishLanguageMenu" Header="English" IsCheckable="True"/>
                     <MenuItem x:Name="finnishLanguageMenu" Header="Suomi" IsCheckable="True"/>
                 </MenuItem>
@@ -82,6 +82,8 @@
                 <MenuItem x:Name="interactiveTourMenu" Header="{local:UiTextExtension 'Interactive tour…'}"/>
                 <MenuItem x:Name="ffmpegSetupMenu" Header="{local:UiTextExtension 'FFmpeg setup and repair…'}"/>
                 <MenuItem x:Name="checkUpdatesMenu" Header="{local:UiTextExtension 'Check for updates…'}"/>
+                <Separator/>
+                <MenuItem x:Name="aboutLicenseMenu" Header="{local:UiTextExtension 'About JVT and license…'}"/>
             </MenuItem>
             <MenuItem Header="{local:UiTextExtension '_Settings'}">
                 <MenuItem Header="{local:UiTextExtension 'Workspace mode'}">
@@ -90,6 +92,8 @@
                 </MenuItem>
                 <MenuItem x:Name="keyboardShortcutsMenu" Header="{local:UiTextExtension 'Keyboard shortcuts…'}"/>
                 <MenuItem x:Name="playbackPerformanceMenu" Header="{local:UiTextExtension 'Playback performance'}"/>
+                <MenuItem x:Name="exportNotificationsMenu" Header="{local:UiTextExtension 'Show export completion notifications'}" IsCheckable="True"/>
+                <MenuItem x:Name="exportCornerMenu" Header="{local:UiTextExtension 'Use Windows notification corner'}" IsCheckable="True"/>
             </MenuItem>
                 </Menu>
             </DockPanel>
@@ -218,6 +222,12 @@
                                VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{local:UiTextExtension 'Playhead'}"/>
                     <TextBlock x:Name="timelineVisibleRange" DockPanel.Dock="Right" FontFamily="Consolas" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <TextBlock Text="{local:UiTextExtension 'Waveform'}" DockPanel.Dock="Left" VerticalAlignment="Center"
+                               Margin="0,0,5,0" Visibility="{Binding Visibility, ElementName=timelineWaveformTrack}"/>
+                    <ComboBox x:Name="timelineWaveformTrack" DockPanel.Dock="Left" Width="120" Margin="0,0,8,0"
+                              Visibility="Collapsed" DisplayMemberPath="Label"
+                              AutomationProperties.Name="{local:UiTextExtension 'Waveform audio track'}"
+                              ToolTip="{local:UiTextExtension 'Choose an audio track for the waveform only. This does not change the export mix.'}"/>
                     <TextBlock x:Name="timelineStatus" Text="{local:UiTextExtension 'Open a recording to see thumbnails and its waveform.'}" Foreground="{DynamicResource UiMuted}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>

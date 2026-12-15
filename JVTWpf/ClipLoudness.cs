@@ -49,6 +49,10 @@ namespace JVTWpf
                 parts.Add(mix.Separate.ToString()); parts.Add(mix.LimitPeaks.ToString());
                 foreach (var t in mix.Tracks.OrderBy(track => track.Stream))
                     parts.Add(t.Stream + ":" + t.GainDb + ":" + t.Muted + ":" + t.Solo);
+                if (mix.HasRedactions)
+                    foreach (var range in mix.Redactions.OrderBy(r => r.Stream).ThenBy(r => r.From))
+                        parts.Add(string.Format(CultureInfo.InvariantCulture, "redact:{0}:{1}:{2}:{3}",
+                            range.Stream, range.From, range.To, range.Bleep));
             }
             using (var hash = System.Security.Cryptography.SHA256.Create())
                 return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", parts))));
@@ -57,7 +61,7 @@ namespace JVTWpf
         internal static AudioGraph IntendedGraph(VideoClip clip, AudioStream[] streams)
         {
             var graph = clip.CustomAudio != null
-                ? AudioGraph.Create(clip.CustomAudio.Active(streams), clip.CustomAudio.Separate, clip.CustomAudio.LimitPeaks)
+                ? AudioGraph.Create(clip.CustomAudio.Active(streams), clip.CustomAudio.Separate, clip.CustomAudio.LimitPeaks, clip.CustomAudio.Redactions, clip.Start)
                 : AudioGraph.Legacy(streams, clip.Volume, clip.MergeAudioTracks);
             double sourceSeconds = (clip.End - clip.Start).TotalSeconds;
             string filter = clip.Effects?.AudioFilter(sourceSeconds) ?? "atrim=duration=" + VideoEffects.N(sourceSeconds) + ",asetpts=PTS-STARTPTS";
@@ -81,6 +85,7 @@ namespace JVTWpf
             public string Integrated { get; set; }
             public string TruePeak { get; set; }
             public string Gain { get; set; }
+            public string Estimated { get; set; }
             public string Status { get; set; }
         }
 
@@ -91,13 +96,26 @@ namespace JVTWpf
             [DataMember(Name = "input_tp")] public string Peak { get; set; }
         }
 
-        internal static ClipLoudness Analyze(VideoClip clip, double target, double ceiling, List<Result> rows, CancellationToken token)
+        internal static ClipLoudness Analyze(VideoClip clip, double target, double ceiling, List<Result> rows, CancellationToken token) =>
+            AnalyzeCore(clip, target, ceiling, rows, token, false);
+
+        internal static ClipLoudness AnalyzeForReel(VideoClip clip, double target, double ceiling, List<Result> rows, CancellationToken token) =>
+            AnalyzeCore(clip, target, ceiling, rows, token, true);
+
+        private static ClipLoudness AnalyzeCore(VideoClip clip, double target, double ceiling, List<Result> rows, CancellationToken token, bool reel)
         {
             ValidateTargets(target, ceiling);
             token.ThrowIfCancellationRequested();
             string key = Key(clip);
             var streams = AudioMixer.Probe(clip.filePath, token);
             var graph = IntendedGraph(clip, streams);
+            if (reel && clip.Loudness != null && clip.Loudness.SourceKey != key)
+                rows.Add(new Result { Name = clip.OutputName, Status = UiText.Get("Saved gain is out of date. Review the new estimate or clear the saved gain.") });
+            if (reel && graph.Outputs > 1)
+            {
+                rows.Add(new Result { Name = clip.OutputName, Status = UiText.Get("Reels use one audio track. Choose Mix in Audio mixer first.") });
+                return null;
+            }
             double duration = (clip.End - clip.Start).TotalSeconds / (clip.Effects?.Speed ?? 1);
             if (graph.Outputs == 0 || duration < 0.4 || graph.Outputs > 16)
             {
@@ -132,6 +150,7 @@ namespace JVTWpf
                 row.Integrated = UiText.Format("{0:0.0}", lufs);
                 row.TruePeak = UiText.Format("{0:0.0}", peak);
                 row.Gain = UiText.Format("{0:+0.0;-0.0;0.0}", gain);
+                row.Estimated = UiText.Format("{0:0.0}", lufs + gain);
                 row.Status = safe < requested ? UiText.Get("Peak ceiling limits gain.") : UiText.Get("Ready");
             }
             if (key != Key(clip)) throw new InvalidDataException(UiText.Get("The recording changed during analysis. Try again."));

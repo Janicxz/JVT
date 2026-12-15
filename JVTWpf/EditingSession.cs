@@ -87,14 +87,16 @@ namespace JVTWpf
 
         internal static EditingSession Capture(IEnumerable<VideoClip> queue, VideoClip selection, TimeSpan position, ExportPreset preset)
         {
-            return new EditingSession { Version = 1, Clips = queue.Select(SessionClip.FromClip).ToList(),
+            var clips = queue.Select(SessionClip.FromClip).ToList();
+            bool redacted = clips.Any(c => c.CustomAudio?.HasRedactions == true) || selection?.CustomAudio?.HasRedactions == true;
+            return new EditingSession { Version = redacted ? 2 : 1, Clips = clips,
                 Selection = selection == null ? null : SessionClip.FromClip(selection),
                 PlayheadTicks = Math.Max(0, position.Ticks), Preset = preset };
         }
 
         internal void Validate()
         {
-            if (Version != 1) throw new InvalidDataException("This JVT session version is not supported.");
+            if (Version != 1 && Version != 2) throw new InvalidDataException("This JVT session version is not supported.");
             if (Clips == null || Clips.Count > 2000 || Clips.Any(clip => clip == null) || PlayheadTicks < 0 || Preset == null)
                 throw new InvalidDataException("The session is incomplete or too large.");
             if (ProjectSources != null && (ProjectSources.Count > 2000 ||

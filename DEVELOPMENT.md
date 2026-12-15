@@ -20,6 +20,15 @@ Set up the two sets of FFmpeg files beside the executable as in the [user guide]
 
 Windows CI also exercises capped and unlimited exports, exact byte limits, retries, preservation of an existing output, and copying the selected output path.
 
+## Add a UI language
+
+1. Copy [`JVTWpf/Translations/ja.json`](JVTWpf/Translations/ja.json) to a UTF-8 file named for the new language, such as `de.json` or `pt-br.json`. Use a lowercase .NET culture code.
+2. Set `nativeName` to the language name as its speakers write it. In `messages`, keep the English keys exactly as written in the app. Translate only the values. The English key is the fallback if a value is missing, empty, or invalid.
+3. Keep composite placeholders such as `{0}` and `{1:0.00}` and any necessary line breaks. You can move placeholders to fit the sentence. Keep names such as FFmpeg and preset IDs unchanged. Translating labels does not change settings files, shortcut bindings, or number parsing.
+4. Build and launch JVT. The catalog is embedded automatically; no picker or installer code changes are needed. Check both the language menu and Settings, then test a clean portable extraction to see your language on the first setup screen. Check long text and keyboard access. To verify the first-run flow without touching your normal settings, use a fresh portable folder and leave its FFmpeg folder unconfigured.
+
+English uses the source strings. Finnish’s existing C# translations are still supported. New catalogs use JSON. Switching from an open editor takes effect after a restart; the first-run selection applies immediately, before the FFmpeg wizard.
+
 ## Research prototypes
 
 - [Hybrid H.264 trimming study](research/HYBRID-RENDER.md): fixture-only investigation; not part of the app.
@@ -38,3 +47,12 @@ The portable ZIP and the optional per-user installer use the same validated, sel
 3. On `release/publish-vX.Y.Z`, call the reusable `publish-verified-windows.yml` workflow with that commit, workflow run, both artifact IDs and SHA-256 digests, and the release notes. The workflow verifies the package identities and checksums, publishes both artifacts in one stable release, and adds a shared `SHA256SUMS.txt`.
 
 The portable ZIP remains the in-app updater's package. The unsigned installer creates a separate per-user copy and does not bundle native FFmpeg. Use isolated Windows profiles or CI to test install, upgrade, and uninstall.
+
+## Release source and licensing checks
+
+The [license and source guide](LICENSING.md) explains the application grant and
+the contents of `JVT-Source.zip`. Before changing packages, update the reviewed
+Windows dependency list and license evidence in [the audit](research/LICENSE-AUDIT.md).
+The Windows build fails on an unexpected packaged NuGet dependency, missing
+notices, or a mismatch between the installed and portable copies. The release
+publisher builds the source archive from the exact tested commit.

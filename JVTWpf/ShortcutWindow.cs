@@ -10,7 +10,7 @@ namespace JVTWpf
 {
     internal sealed class ShortcutWindow : Window
     {
-        private ShortcutMap draft;
+        private readonly ShortcutMap draft;
         private readonly TextBox search;
         private readonly ListView rows;
         private readonly TextBox capture;
@@ -35,6 +35,22 @@ namespace JVTWpf
             var panel = new DockPanel { Margin = new Thickness(20) };
             var header = new StackPanel();
             header.Children.Add(new TextBlock { Text = Title, FontSize = 23, FontWeight = FontWeights.SemiBold });
+            var profiles = new ComboBox
+            {
+                ItemsSource = ShortcutMap.Profiles.Select(profile => new ComboBoxItem
+                { Content = ShortcutMap.ProfileName(profile), Tag = profile }).ToArray(),
+                SelectedIndex = Array.IndexOf(ShortcutMap.Profiles, draft.Profile),
+                HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 210, Margin = new Thickness(0, 0, 0, 4)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(profiles, UiText.Get("Shortcut profile"));
+            System.Windows.Automation.AutomationProperties.SetAutomationId(profiles, "shortcutProfile");
+            header.Children.Add(new TextBlock { Text = UiText.Get("Shortcut profile"), Margin = new Thickness(0, 9, 0, 4) });
+            header.Children.Add(profiles);
+            header.Children.Add(new TextBlock
+            {
+                Text = UiText.Get("Preview the bindings below. The profile only changes when you save; each profile keeps its own edits."),
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 3)
+            });
             header.Children.Add(new TextBlock { Text = UiText.Get("Search commands"), Margin = new Thickness(0, 9, 0, 4) });
             search = new TextBox { Margin = new Thickness(0, 0, 0, 8) };
             System.Windows.Automation.AutomationProperties.SetName(search, UiText.Get("Search commands"));
@@ -55,10 +71,10 @@ namespace JVTWpf
             actions.Children.Add(MakeButton("Capture shortcut", BeginCapture));
             actions.Children.Add(MakeButton("Clear shortcut", () => EditSelected(draft.Clear)));
             actions.Children.Add(MakeButton("Reset selected", () => EditSelected(draft.Reset)));
-            actions.Children.Add(MakeButton("Reset defaults", () =>
+            actions.Children.Add(MakeButton("Reset this profile", () =>
             {
                 var selection = SelectedCommand;
-                draft = ShortcutMap.DefaultMap();
+                draft.ResetProfile();
                 Refresh(selection);
             }));
             actions.Children.Add(MakeButton("Cancel", Close));
@@ -78,6 +94,14 @@ namespace JVTWpf
             panel.Children.Add(rows);
             Content = panel;
 
+            profiles.SelectionChanged += (sender, args) =>
+            {
+                if (profiles.SelectedItem is ComboBoxItem item && item.Tag is ShortcutProfile profile)
+                {
+                    draft.SelectProfile(profile);
+                    Refresh(SelectedCommand);
+                }
+            };
             search.TextChanged += (sender, args) => Refresh(SelectedCommand);
             rows.SelectionChanged += (sender, args) => { if (!rebuilding) ShowSelection(); };
             capture.PreviewKeyDown += OnCaptureKey;
@@ -124,8 +148,11 @@ namespace JVTWpf
             rows.SelectedItem = items.FirstOrDefault(row => row.Command == selection) ?? items.FirstOrDefault();
             rebuilding = false;
             ShowSelection();
-            save.IsEnabled = draft.IsValid;
-            message.Text = draft.IsValid ? "" : UiText.Get("Resolve shortcut conflicts before saving.");
+            var invalid = draft.InvalidProfile;
+            save.IsEnabled = !invalid.HasValue;
+            message.Text = invalid.HasValue
+                ? UiText.Format("Resolve shortcut conflicts in {0} before saving.", ShortcutMap.ProfileName(invalid.Value))
+                : "";
         }
 
         private void EditSelected(Action<EditorCommand> action)

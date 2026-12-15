@@ -50,6 +50,8 @@ namespace JVTWpf
         private SoundPlayer playback;
         private Stream previewStream;
         private bool closing;
+        private List<AudioRedaction> redactions;
+        private TimeSpan? previewPoint;
         internal AudioMix Result { get; private set; }
         internal bool LoudnessChanged { get; private set; }
         internal ClipLoudness LoudnessResult { get; private set; }
@@ -62,6 +64,7 @@ namespace JVTWpf
             mixSource.Text = UiText.Format(streams.Length == 1 ? "{0} · {1} audio track" : "{0} · {1} audio tracks",
                 Path.GetFileName(clip.filePath), streams.Length);
             var previous = clip.CustomAudio;
+            redactions = previous?.Redactions?.ToList() ?? new List<AudioRedaction>();
             var settings = previous?.Tracks.ToDictionary(track => track.Stream);
             rows = streams.Select(track =>
             {
@@ -81,6 +84,21 @@ namespace JVTWpf
                 ? UiText.Get("Some saved tracks are missing. Review this list before applying.")
                 : UiText.Get("Solo overrides other enabled tracks. Preview plays the first 8 seconds of this clip.");
             mixLoudness.IsEnabled = streams.Length != 0;
+            mixRedactions.IsEnabled = streams.Length != 0;
+            mixRedactions.Click += (sender, args) =>
+            {
+                if (!(trackRows.SelectedItem is AudioMixerRow selected)) return;
+                StopPreview();
+                var dialog = new AudioRedactionWindow(clip, selected.Stream, selected.Name, redactions) { Owner = this };
+                if (dialog.ShowDialog() != true) return;
+                redactions = dialog.Result ?? new List<AudioRedaction>();
+                previewPoint = dialog.PreviewPoint;
+                mixReset.IsEnabled = previous != null;
+                mixStatus.Text = UiText.Get("Apply the mixer to save the ranges. Preview audio plays near the selected range.");
+            };
+            if (redactions.Count > 0 && !redactions.Any(r => !rows.Any(row => row.Stream == r.Stream)))
+                mixStatus.Text = UiText.Get("Timed redactions apply to processed preview and export, not live playback.");
+
             mixLoudness.Click += (sender, args) =>
             {
                 var mix = ReadSettings();
@@ -128,6 +146,10 @@ namespace JVTWpf
             };
             mixReset.Click += (sender, args) =>
             {
+                if (redactions.Count > 0 && MessageBox.Show(this,
+                    UiText.Get("Resetting will remove all timed redactions from this clip. The original audio may then be exported. Reset anyway?"),
+                    UiText.Get("Audio mixer"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    return;
                 Result = null;
                 LoudnessChanged = clip.Loudness != null || LoudnessChanged;
                 LoudnessResult = null;
@@ -150,7 +172,12 @@ namespace JVTWpf
                 mixStatus.Text = UiText.Get("Correct the gain value before continuing (−24 to +12 dB).");
                 return null;
             }
-            return new AudioMix { Separate = mixMode.SelectedIndex == 1, LimitPeaks = mixLimiter.IsChecked == true,
+            if (redactions.Any(r => !rows.Any(row => row.Stream == r.Stream)))
+            {
+                mixStatus.Text = UiText.Get("A redacted audio track is missing. Review the audio mixer before exporting.");
+                return null;
+            }
+            return new AudioMix { Redactions = redactions.Count == 0 ? null : redactions.ToList(), Separate = mixMode.SelectedIndex == 1, LimitPeaks = mixLimiter.IsChecked == true,
                 Tracks = rows.Select(row => new AudioTrackMix { Stream = row.Stream, Muted = row.Muted,
                     Solo = row.Solo, GainDb = row.GainDb }).ToList() };
         }
@@ -163,7 +190,8 @@ namespace JVTWpf
             if (mix.Separate && selected == null) throw new InvalidDataException(UiText.Get("Select the audio track you want to audition."));
             int? audition = mix.Separate ? (int?)selected.Stream : null;
             var token = lifetime.Token;
-            return Task.Run(() => AudioMixer.RenderPreview(clip, mix, streams, audition, token), token);
+            var start = previewPoint ?? clip.Start;
+            return Task.Run(() => AudioMixer.RenderPreview(clip, mix, streams, audition, start, token), token);
         }
 
         private async Task PreviewAsync()

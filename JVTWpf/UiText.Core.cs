@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 using System.Collections.Generic;
 
 namespace JVTWpf
@@ -6,6 +7,11 @@ namespace JVTWpf
     {
         private static void AddCoreTranslations(Dictionary<string, string> target)
         {
+            target["About JVT and license"] = "Tietoja JVT:stä ja lisenssistä";
+            target["About JVT and license…"] = "Tietoja JVT:stä ja lisenssistä…";
+            target["JVT's original code is licensed under GNU GPL version 3 or later. Third-party components keep their own licenses."] = "JVT:n oma lähdekoodi on julkaistu GNU GPL v3 -lisenssillä tai sen uudemmalla versiolla. Kolmansien osapuolten osilla on omat lisenssinsä.";
+            target["Source code"] = "Lähdekoodi";
+            target["Third-party licenses"] = "Kolmansien osapuolten lisenssit";
             target["Invalid clip attributes."] = "Leikkeen ominaisuudet eivät kelpaa.";
             target["The destination does not have two audio tracks to combine."] = "Kohteessa ei ole kahta yhdistettävää ääniraitaa.";
             target["An audio track in the copied mix is missing from this clip."] = "Tästä leikkeestä puuttuu kopioidussa miksauksessa käytetty ääniraita.";
@@ -274,6 +280,10 @@ namespace JVTWpf
             target["Finishing the previous preview. Try Sequence preview again in a moment."] = "Edellistä esikatselua suljetaan. Avaa koosteen esikatselu hetken päästä uudelleen.";
             target["Add a clip to preview a sequence."] = "Lisää leike, jotta voit esikatsella koostetta.";
             target["Restart JVT to apply the selected language."] = "Käynnistä JVT uudelleen, jotta valittu kieli tulee käyttöön.";
+            target["Choose a language"] = "Valitse kieli";
+            target["Continue"] = "Jatka";
+            target["Language"] = "Kieli";
+            target["Could not save the selected language."] = "Valittua kieltä ei voitu tallentaa.";
             target["The selected language is already in use."] = "Valittu kieli on jo käytössä.";
             target["Couldn't save the language preference: "] = "Kieliasetusta ei voitu tallentaa: ";
             target["{0} sec"] = "{0} s";
@@ -315,6 +325,9 @@ namespace JVTWpf
             target["▶️ Resume"] = "▶️ Jatka";
             target["Loading timeline preview…"] = "Ladataan aikajanan esikatselua…";
             target["No preview samples could be decoded."] = "Esikatseludataa ei voitu purkaa.";
+            target["Waveform"] = "Aaltomuoto";
+            target["Waveform audio track"] = "Aaltomuodon ääniraita";
+            target["Choose an audio track for the waveform only. This does not change the export mix."] = "Valitse aaltomuotona näytettävä ääniraita. Valinta ei muuta viennin äänimiksausta.";
             target["No audio stream · click or drag to seek"] = "Ei ääniraitaa · siirry aikajanalla napsauttamalla tai vetämällä";
             target["No audio samples decoded · click or drag to seek"] = "Ääntä ei voitu purkaa · siirry aikajanalla napsauttamalla tai vetämällä";
             target["Silent waveform · click or drag to seek"] = "Äänetön jakso · siirry aikajanalla napsauttamalla tai vetämällä";
@@ -479,6 +492,17 @@ namespace JVTWpf
             target["Analyze loudness"] = "Analysoi äänekkyys";
             target["Analyze loudness…"] = "Analysoi äänekkyys…";
             target["Analyze queue loudness…"] = "Analysoi jonon äänekkyys…";
+            target["Normalize reel audio…"] = "Tasaa koosteen äänenvoimakkuus…";
+            target["Normalize reel audio"] = "Tasaa koosteen äänenvoimakkuus";
+            target["Mark clips for Merge to normalize reel audio."] = "Merkitse koosteeseen yhdistettävät leikkeet, jotta voit tasata niiden äänenvoimakkuutta.";
+            target["Analyze the clips marked Merge. Nothing changes until you apply gain."] = "Analysoi yhdistettäviksi merkityt leikkeet. Muutokset tehdään vasta, kun hyväksyt säädön.";
+            target["Analyze {0} clip(s) marked Merge. Review the proposed gain before applying it."] = "Analysoi yhdistettäviksi merkityt leikkeet ({0} kpl). Tarkista ehdotetut säädöt ennen hyväksymistä.";
+            target["Gain is saved per clip and also applies if you export that clip separately."] = "Säätö tallennetaan leikkeeseen, ja se vaikuttaa myös leikkeen erilliseen vientiin.";
+            target["Est. after gain (LUFS)"] = "Arvio säädön jälkeen (LUFS)";
+            target["The reel or its audio changed. Analyze again before applying gain."] = "Kooste tai sen ääni muuttui. Tee uusi analyysi ennen säädön hyväksymistä.";
+            target["Analyzing reel clip {0} of {1}…"] = "Analysoidaan koosteen leikettä {0}/{1}…";
+            target["Saved gain is out of date. Review the new estimate or clear the saved gain."] = "Tallennettu säätö ei ole enää ajan tasalla. Tarkista uusi arvio tai poista vanha säätö.";
+            target["Reels use one audio track. Choose Mix in Audio mixer first."] = "Koosteessa voi olla yksi ääniraita. Valitse ensin äänimikserissä raitojen yhdistäminen.";
             target["Measure the audio that will be exported from {0} selected clip(s)."] = "Mittaa vietävä ääni valituista leikkeistä ({0} kpl).";
             target["Target (LUFS)"] = "Tavoite (LUFS)";
             target["Ceiling (dBTP)"] = "Huippuraja (dBTP)";

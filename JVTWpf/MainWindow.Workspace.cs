@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -82,6 +85,9 @@ namespace JVTWpf
         private bool switchingPreview;
         private bool? compactSourceChrome;
         private string preferredUiLanguage;
+        private readonly Dictionary<string, MenuItem> uiLanguageItems = new Dictionary<string, MenuItem>(StringComparer.Ordinal);
+        private readonly Dictionary<string, RadioButton> uiLanguageSettings = new Dictionary<string, RadioButton>(StringComparer.Ordinal);
+        private TextBlock uiLanguageStatus;
         internal string LanguagePreferenceFile { get; set; }
         private Task sequenceRelease = Task.CompletedTask;
 
@@ -180,13 +186,12 @@ namespace JVTWpf
                 var wizard = new RecordingSetupWizard { Owner = this };
                 if (wizard.ShowDialog() == true) RefreshRecordingWatchers();
             };
+            aboutLicenseMenu.Click += (s, e) => ShowLicense();
             quickStartGuideMenu.Click += (s, e) => ShowQuickStartGuide();
             interactiveTourMenu.Click += (s, e) => ShowEditorTour();
             ffmpegSetupMenu.Click += (s, e) => new FFmpegSetupWindow(FFmpegRuntime.InstallationRoot) { Owner = this }.ShowDialog();
             preferredUiLanguage = UiText.Language;
-            UpdateLanguageMenu();
-            englishLanguageMenu.Click += (s, e) => SelectLanguage(UiText.English);
-            finnishLanguageMenu.Click += (s, e) => SelectLanguage(UiText.Finnish);
+            InitializeLanguageMenu();
             sourceTab.Checked += (s, e) => ShowSourcePreview();
             sequenceTab.Checked += (s, e) => ShowDockedSequence();
             workspaceRenderedPreview.Click += (s, e) => { EnsureWorkspaceManager(); managerWindow.OpenRenderedPreview(); };
@@ -247,6 +252,7 @@ namespace JVTWpf
                 EnsureWorkspaceManager();
             }
             SizeChanged += (sender, args) => UpdatePreviewMinimum();
+            RestoreTimelineVisibility();
             ApplyWorkspaceGeometry();
         }
 
@@ -284,6 +290,7 @@ namespace JVTWpf
             workspaceMode = next;
             workspaceLayout = ReadModeLayout(next, unified);
             compactSourceChrome = null;
+            RestoreTimelineVisibility();
             if (unified) managerWindow?.SetCompactColumns(!workspaceLayout.DetailedQueue);
             ApplyWorkspaceGeometry();
             if (unified && next == WorkspaceMode.Advanced && rememberedAdvancedDestination != WorkspaceDestination.Editor)
@@ -434,10 +441,25 @@ namespace JVTWpf
             detailedQueueMenu.IsChecked = workspaceLayout.DetailedQueue;
         }
 
+        private void InitializeLanguageMenu()
+        {
+            foreach (var language in UiText.AvailableLanguages)
+            {
+                var menu = language.Code == UiText.English ? englishLanguageMenu
+                    : language.Code == UiText.Finnish ? finnishLanguageMenu : new MenuItem { IsCheckable = true };
+                menu.Header = language.NativeName;
+                AutomationProperties.SetAutomationId(menu, "uiLanguage-" + language.Code);
+                menu.Click += (s, e) => SelectLanguage(language.Code);
+                uiLanguageItems.Add(language.Code, menu);
+                if (menu != englishLanguageMenu && menu != finnishLanguageMenu) viewLanguageMenu.Items.Add(menu);
+            }
+            UpdateLanguageMenu();
+        }
+
         private void UpdateLanguageMenu()
         {
-            englishLanguageMenu.IsChecked = preferredUiLanguage == UiText.English;
-            finnishLanguageMenu.IsChecked = preferredUiLanguage == UiText.Finnish;
+            foreach (var choice in uiLanguageItems) choice.Value.IsChecked = choice.Key == preferredUiLanguage;
+            foreach (var choice in uiLanguageSettings) choice.Value.IsChecked = choice.Key == preferredUiLanguage;
         }
 
         private void SelectLanguage(string language)
@@ -449,15 +471,21 @@ namespace JVTWpf
                     UiText.SavePreference(language, LanguagePreferenceFile);
                     preferredUiLanguage = language;
                 }
-                workspaceStatus.Text = sessionStatus.Text = UiText.Get(language == UiText.Language
+                SetUiLanguageStatus(UiText.Get(language == UiText.Language
                     ? "The selected language is already in use."
-                    : "Restart JVT to apply the selected language.");
+                    : "Restart JVT to apply the selected language."));
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
-                workspaceStatus.Text = sessionStatus.Text = UiText.Get("Couldn't save the language preference: ") + ex.Message;
+                SetUiLanguageStatus(UiText.Get("Couldn't save the language preference: ") + ex.Message);
             }
             finally { UpdateLanguageMenu(); }
+        }
+
+        private void SetUiLanguageStatus(string value)
+        {
+            workspaceStatus.Text = sessionStatus.Text = value;
+            if (uiLanguageStatus != null) uiLanguageStatus.Text = value;
         }
 
         private void SaveWorkspaceLayout()

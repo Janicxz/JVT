@@ -26,8 +26,8 @@ namespace JVTWpf
         private const int CacheCapacity = 8;
         private const int SampleRate = 8000;
         private static readonly object CacheLock = new object();
-        private static readonly LinkedList<KeyValuePair<string, TimelinePreview>> Cache =
-            new LinkedList<KeyValuePair<string, TimelinePreview>>();
+        private static readonly LinkedList<((string Source, string Audio) Key, TimelinePreview Preview)> Cache =
+            new LinkedList<((string Source, string Audio) Key, TimelinePreview Preview)>();
 
         internal static long TimeAt(double x, double width, long start, long end)
         {
@@ -37,31 +37,46 @@ namespace JVTWpf
             return start + (long)((end - start) * (x / width));
         }
 
-        internal static TimelinePreview Load(string path, long start, long end, bool hasAudio, CancellationToken token)
+        internal static TimelinePreview Load(string path, long start, long end, bool hasAudio, CancellationToken token) =>
+            LoadCore(path, start, end, hasAudio ? "0:a:0" : null, token);
+
+        internal static TimelinePreview LoadTrack(string path, long start, long end, int streamIndex, CancellationToken token)
+        {
+            if (streamIndex < 0) throw new ArgumentOutOfRangeException(nameof(streamIndex));
+            return LoadCore(path, start, end, "0:" + streamIndex.ToString(CultureInfo.InvariantCulture), token);
+        }
+
+        private static TimelinePreview LoadCore(string path, long start, long end, string audio, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            string key = CacheKey(path, start, end, hasAudio);
+            string source = CacheKey(path, start, end);
+            var key = (source, audio);
+            BitmapSource[] sharedFrames = null;
             lock (CacheLock)
             {
                 var node = Cache.First;
                 while (node != null)
                 {
-                    if (StringComparer.OrdinalIgnoreCase.Equals(node.Value.Key, key))
+                    if (StringComparer.OrdinalIgnoreCase.Equals(node.Value.Key.Source, source))
                     {
-                        Cache.Remove(node);
-                        Cache.AddFirst(node);
-                        return node.Value.Value;
+                        if (node.Value.Key.Audio == audio)
+                        {
+                            Cache.Remove(node);
+                            Cache.AddFirst(node);
+                            return node.Value.Preview;
+                        }
+                        if (sharedFrames == null) sharedFrames = node.Value.Preview.Frames;
                     }
                     node = node.Next;
                 }
             }
 
             var ffmpeg = FFmpegRuntime.GetEncoderPath();
-            var frames = new BitmapSource[FrameCount];
+            var frames = sharedFrames ?? new BitmapSource[FrameCount];
             var peaks = Enumerable.Repeat(-1f, PeakCount).ToArray();
             double left = TimeSpan.FromTicks(start).TotalSeconds;
             double seconds = TimeSpan.FromTicks(end - start).TotalSeconds;
-            for (int i = 0; i < frames.Length; i++)
+            for (int i = 0; sharedFrames == null && i < frames.Length; i++)
             {
                 token.ThrowIfCancellationRequested();
                 double at = left + seconds * (i + 0.5) / frames.Length;
@@ -85,7 +100,7 @@ namespace JVTWpf
                 catch (Exception ex) when (ex is IOException || ex is NotSupportedException || ex is FileFormatException) { }
             }
 
-            if (hasAudio)
+            if (audio != null)
             {
                 // In a zoomed view decode the whole visible interval, not the whole recording.
                 // For a large view decode short windows, leaving unmeasured bins blank.
@@ -96,9 +111,12 @@ namespace JVTWpf
                     double cell = seconds / samples;
                     double duration = Math.Min(cell, 24.0 / samples);
                     double offset = i * cell + (cell - duration) / 2;
+                    string interval = Seconds(duration);
+                    // Trim before padding delayed tracks to bound generated silence to the sampled interval.
                     byte[] pcm = RecentRecordings.Run(ffmpeg, Input(path, left + offset) +
-                        " -map 0:a:0 -vn -sn -dn -t " + Seconds(duration) + " -ac 1 -ar " + SampleRate +
-                        " -c:a pcm_s16le -f s16le pipe:1", SampleRate * 2 * 24 + 8192, token);
+                        " -map " + audio + " -vn -sn -dn -t " + interval + " -ac 1" +
+                        " -af atrim=end=" + interval + ",aresample=" + SampleRate +
+                        ":async=1:first_pts=0 -c:a pcm_s16le -f s16le pipe:1", SampleRate * 2 * 24 + 8192, token);
                     for (int sample = 0; sample + 1 < pcm.Length; sample += 2)
                     {
                         double at = offset + sample / (2.0 * SampleRate);
@@ -112,22 +130,22 @@ namespace JVTWpf
             token.ThrowIfCancellationRequested();
             var preview = new TimelinePreview(frames, peaks);
             // Do not cache stale results if a still-writing source changed during extraction.
-            if (StringComparer.OrdinalIgnoreCase.Equals(key, CacheKey(path, start, end, hasAudio)))
+            if (StringComparer.OrdinalIgnoreCase.Equals(source, CacheKey(path, start, end)))
             {
                 lock (CacheLock)
                 {
-                    Cache.AddFirst(new KeyValuePair<string, TimelinePreview>(key, preview));
+                    Cache.AddFirst((key, preview));
                     while (Cache.Count > CacheCapacity) Cache.RemoveLast();
                 }
             }
             return preview;
         }
 
-        private static string CacheKey(string path, long start, long end, bool audio)
+        private static string CacheKey(string path, long start, long end)
         {
             var file = new FileInfo(path);
             if (!file.Exists) throw new FileNotFoundException("The recording is missing.", path);
-            return file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks + "|" + start + "|" + end + "|" + audio;
+            return file.FullName + "|" + file.Length + "|" + file.LastWriteTimeUtc.Ticks + "|" + start + "|" + end;
         }
 
         private static string Input(string path, double at)

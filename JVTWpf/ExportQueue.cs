@@ -22,6 +22,7 @@ namespace JVTWpf
         private readonly string hardware;
         private readonly bool retryOnCpu;
         private readonly string notice;
+        private readonly bool webm;
         internal string WatchFolder { get; set; }
         internal bool WatchRemux { get; set; }
         internal WatchEntry WatchSource { get; set; }
@@ -29,7 +30,12 @@ namespace JVTWpf
 
         internal ExportSnapshot(ObservableCollection<VideoClip> snapshot, ExportPreset preset,
             ExportNaming naming, string hardware, bool retryOnCpu, string notice)
+            : this(snapshot, preset, naming, hardware, retryOnCpu, notice, false) { }
+
+        internal ExportSnapshot(ObservableCollection<VideoClip> snapshot, ExportPreset preset,
+            ExportNaming naming, string hardware, bool retryOnCpu, string notice, bool webm)
         {
+            this.webm = webm;
             clips = snapshot;
             this.preset = preset?.Snapshot();
             this.naming = naming == null ? null : new ExportNaming { Enabled = naming.Enabled,
@@ -49,13 +55,14 @@ namespace JVTWpf
         internal int SourceCount { get { return clips.Where(item => item.Encode || item.Merge || animation != null)
             .Select(item => item.filePath).Where(path => !string.IsNullOrWhiteSpace(path))
             .Distinct(StringComparer.OrdinalIgnoreCase).Count(); } }
-        internal bool AutomaticNames { get { return animation != null || naming?.Enabled == true; } }
+        internal bool AutomaticNames { get { return webm || animation != null || naming?.Enabled == true; } }
         internal string Title
         {
             get
             {
                 return animation != null ? animation.Format + " · " + clips[0].OutputName
-                    : UiText.Format("{0} · {1} clip(s)", UiText.Get(preset.Name), clips.Count(item => item.Encode || item.Merge));
+                    : UiText.Format("{0} · {1} clip(s)", UiText.Get(preset.Name), clips.Count(item => item.Encode || item.Merge)) +
+                        (webm ? " · WebM" : "");
             }
         }
         internal ExportPlan Plan(IEnumerable<string> reserved, bool retry)
@@ -63,15 +70,15 @@ namespace JVTWpf
             if (WatchFolder != null) return WatchRules.Plan(clips.Single(), WatchFolder, reserved ?? Enumerable.Empty<string>());
             return animation != null ? ExportPlan.CreateAnimation(clips[0], clipIndex, naming,
                 ExportPlan.OutputFolder, queuedAt, reserved, animation.Extension)
-                : ExportPlan.Create(clips, naming, ExportPlan.OutputFolder, queuedAt, reserved, retry);
+                : ExportPlan.CreateVideo(clips, naming, ExportPlan.OutputFolder, queuedAt, reserved, retry, webm);
         }
 
         internal List<ExportResult> Run(ExportPlan plan, ISet<string> approved, CancellationToken token,
             Action<EncoderProgressEventArgs> progress, Action<ExportResult> published)
         {
             var encoder = new FFmpegEncoder(clips) {
-                SoftwareCodec = H264EncoderProbe.Software(preset?.Codec),
-                Quality = preset?.Quality, HardwareCodec = hardware, RetryOnCpu = retryOnCpu, EncoderNotice = notice,
+                SoftwareCodec = H264EncoderProbe.Software(preset?.Codec), WebM = webm,
+                Quality = preset?.Quality, ShareableMp4 = !webm && preset?.UsesShareableMp4 == true, HardwareCodec = hardware, RetryOnCpu = retryOnCpu, EncoderNotice = notice,
                 ApprovedOverwrites = approved, OutputPlan = plan, Cancellation = token, OutputPublished = published
             };
             encoder.OnEncodingProgress += (s, e) => progress(e);
@@ -97,7 +104,7 @@ namespace JVTWpf
             }
             if (animation != null) return encoder.EncodeAnimation(clips[0], animation, plan.Clips[clips[0]]);
             return encoder.Encode(preset.Width, preset.Height, preset.Bitrate, preset.Fps,
-                hardware != null, preset.LimitMiB * 1048576L, preset.Fast);
+                !webm && hardware != null, webm ? 0 : preset.LimitMiB * 1048576L, !webm && preset.Fast);
         }
     }
 

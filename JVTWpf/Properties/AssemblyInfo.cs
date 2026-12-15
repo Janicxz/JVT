@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿// SPDX-License-Identifier: GPL-3.0-or-later
+using System.Reflection;
 using System.Resources;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -8,11 +9,11 @@ using System.Windows;
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
 [assembly: AssemblyTitle("JVTWpf")]
-[assembly: AssemblyDescription("")]
+[assembly: AssemblyDescription("JVT Windows video editor (GPL-3.0-or-later)")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("")]
 [assembly: AssemblyProduct("JVTWpf")]
-[assembly: AssemblyCopyright("Copyright ©  2019")]
+[assembly: AssemblyCopyright("Copyright © 2019–2026 Jani Luostarinen (Janicxz)")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 

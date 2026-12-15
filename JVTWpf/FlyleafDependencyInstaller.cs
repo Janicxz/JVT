@@ -49,6 +49,19 @@ namespace JVTWpf
             return FFmpegSetupCheck.IsNativeFile(path, false, true) && FFmpegRuntime.PlaybackMachineMatches(path, true);
         });
 
+        internal const string InstalledProbeArgument = "--probe-installed-playback";
+
+        internal static bool ReadyForSetup(string root, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!FilesReady(root)) return false;
+            if (FlyleafRuntime.IsInitialized ||
+                !string.Equals(Path.GetFullPath(root), Path.GetFullPath(FFmpegRuntime.InstallationRoot), StringComparison.OrdinalIgnoreCase))
+                return true; // An external inspection root is only checked on disk, never loaded.
+            try { TestPlayerInChild(root, token, installed: true); return true; }
+            catch (InvalidDataException) { return false; }
+        }
+
         internal static async Task<string> InstallAsync(string root, IProgress<Tuple<string, int>> progress, CancellationToken token)
         {
             if (!FfmpegDependencyInstaller.Supported || FlyleafRuntime.IsInitialized)
@@ -65,7 +78,7 @@ namespace JVTWpf
                         FfmpegDependencyInstaller.EnsureOrdinaryDirectory(root);
                         using (File.Open(Path.Combine(root, ".playback-install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                         {
-                            if (FilesReady(root)) return null;
+                            if (ReadyForSetup(root, limit.Token)) return null;
                             VerifyDestination(Destination(root));
                             string stage = Path.Combine(root, ".playback-stage-" + Guid.NewGuid().ToString("N"));
                             Directory.CreateDirectory(stage);
@@ -103,7 +116,7 @@ namespace JVTWpf
                 "License: LGPL v3 or later (see UPSTREAM-LICENSE.txt)."
             });
             token.ThrowIfCancellationRequested();
-            if (FilesReady(root)) return null;
+            if (ReadyForSetup(root, token)) return null;
             FfmpegDependencyInstaller.Report(progress, "Activating the verified playback libraries…");
             return FfmpegDependencyInstaller.ActivateWithValidation(payload, Destination(root), VerifyDestination, installed =>
             {
@@ -111,13 +124,13 @@ namespace JVTWpf
             });
         }
 
-        private static void TestPlayerInChild(string stage, CancellationToken token)
+        private static void TestPlayerInChild(string stage, CancellationToken token, bool installed = false)
         {
             using (var child = new Process())
             {
                 child.StartInfo.FileName = Environment.ProcessPath;
-                child.StartInfo.ArgumentList.Add(ProbeArgument);
-                child.StartInfo.ArgumentList.Add(stage);
+                child.StartInfo.ArgumentList.Add(installed ? InstalledProbeArgument : ProbeArgument);
+                if (!installed) child.StartInfo.ArgumentList.Add(stage);
                 child.StartInfo.WorkingDirectory = stage;
                 child.StartInfo.UseShellExecute = false;
                 child.StartInfo.CreateNoWindow = true;

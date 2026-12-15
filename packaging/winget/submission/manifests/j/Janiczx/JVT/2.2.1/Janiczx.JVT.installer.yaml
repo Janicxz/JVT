@@ -1,0 +1,8 @@
+PackageIdentifier: "Janiczx.JVT"
+PackageVersion: "2.2.1"
+ManifestVersion: "1.6.0"
+ManifestType: "installer"
+InstallerType: "nullsoft"
+Scope: "user"
+AppsAndFeaturesEntries: [{"DisplayName": "JVT", "Publisher": "Janicxz", "ProductCode": "Janicxz.JVT", "DisplayVersion": "2.2.1"}]
+Installers: [{"Architecture": "x64", "InstallerUrl": "https://github.com/Janicxz/JVT/releases/download/v2.2.1/JVT-Windows-Setup.exe", "InstallerSha256": "9C7D90AF062FE01847053108085CA536A780A821C0EDD846243B9E3B150DFAA8"}]

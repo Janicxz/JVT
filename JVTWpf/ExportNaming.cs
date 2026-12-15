@@ -84,6 +84,13 @@ namespace JVTWpf
         internal static ExportPlan Create(IList<VideoClip> queue, ExportNaming options, string folder, DateTime localTime,
             IEnumerable<string> queued = null, bool avoidExisting = false)
         {
+            return CreateVideo(queue, options, folder, localTime, queued, avoidExisting, false);
+        }
+
+        internal static ExportPlan CreateVideo(IList<VideoClip> queue, ExportNaming options, string folder, DateTime localTime,
+            IEnumerable<string> queued, bool avoidExisting, bool webm)
+        {
+            string extension = webm ? ".webm" : ".mp4";
             bool automatic = options != null && options.Enabled;
             if (automatic) options.Validate();
             var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -105,15 +112,15 @@ namespace JVTWpf
                 var clip = queue[i];
                 if (!clip.Encode) continue;
                 string stem = automatic ? options.Stem(clip, i + 1, localTime) : ExportNaming.ManualStem(clip.OutputName);
-                plan.Clips.Add(clip, Allocate(stem, folder, automatic || avoidExisting, reserved, existing));
+                plan.Clips.Add(clip, Allocate(stem, folder, automatic || avoidExisting || webm, reserved, existing, extension));
             }
 
             var firstMerge = queue.FirstOrDefault(clip => clip.Merge);
             if (firstMerge != null)
             {
                 string stem = automatic ? options.Stem(firstMerge, queue.IndexOf(firstMerge) + 1, localTime) + "_merged"
-                    : ExportNaming.ManualStem(firstMerge.OutputName) + ".mp4_merged";
-                plan.Merged = Allocate(stem, folder, automatic || avoidExisting, reserved, existing);
+                    : ExportNaming.ManualStem(firstMerge.OutputName) + (webm ? "_merged" : ".mp4_merged");
+                plan.Merged = Allocate(stem, folder, automatic || avoidExisting || webm, reserved, existing, extension);
             }
             return plan;
         }

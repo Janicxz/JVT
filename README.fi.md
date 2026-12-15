@@ -2,6 +2,8 @@
 
 [English guide](README.md) · [JVT:n sivusto](https://janicxz.github.io/JVT/fi/)
 
+JVT:n oma lähdekoodi on avointa ja julkaistu **GNU GPL v3 -lisenssillä tai sen uudemmalla versiolla**. [Lisenssi ja julkaisua vastaava lähdekoodi](LICENSING.md) · [Ohjeet osallistumiseen](CONTRIBUTING.md). Kolmansien osapuolten osilla on omat lisenssinsä.
+
 **Klipit jakoon. Takaisin peliin.**
 
 Leikkaa pelitallenteista klippejä ja yhdistä eri tallenteiden parhaat palat yhdeksi koosteeksi. Discordin vientiesiasetukset auttavat pysymään kokorajoissa. Kaikki omalla koneella.
@@ -12,7 +14,7 @@ Valitse ensimmäisellä käynnistyksellä **Yksinkertainen** nopeaan leikkaamise
 
 Jos jono on tyhjä, merkitse tallenteesta lyhyempi alue ja valitse **Vie merkitty alue** (tai Ctrl+Enter). JVT vie alueen valitulla esiasetuksella lisäämättä leikettä jonoon. Kun jonossa on leikkeitä, pikavienti käyttää vientiin tai yhdistämiseen valittuja leikkeitä. Merkitsemätöntä tallennetta ei viedä automaattisesti.
 
-Uusi asennus tarkistaa ensin toiston ja viennin työkalut. Voit ohittaa valinnaiset vaiheet tai valita tallennussovellukset ja hyväksyä ehdotetut kansiot. Levyn haku käynnistyy vain, jos valitset levyn ja käynnistät haun itse. Valitse erikseen viimeaikaiset tallenteet, mediakirjaston indeksointi, kansioiden seuranta tai uusimman tallenteen lataus käynnistyksessä. Seuranta ei käynnistä automaattista vientiä. Avaa ohjattu käyttöönotto uudelleen **Ohje → Ohjattu käyttöönotto…**.
+Uusi asennus tarkistaa ensin toiston ja viennin työkalut. Valitse **Asenna FFmpeg** ja vahvista kerran. JVT lataa ja tarkistaa vain puuttuvat tai yhteensopimattomat osat. Jos asennus keskeytyy, voit jatkaa yrittämällä uudelleen. Kun toistokirjastot on asennettu ensimmäisellä käynnistyskerralla, viimeistele käyttöönotto tai ohita valinnaiset vaiheet. JVT käynnistyy uudelleen ja avaa tallenteen, jolla käynnistit sen. Kohdassa **Lisäasetukset ja offline-asennus** voit asentaa toisto- tai vientityökalut erikseen tai tarkistaa itse purkamasi tiedostot. Voit ohittaa valinnaiset vaiheet tai valita tallennussovellukset ja hyväksyä ehdotetut kansiot. Levyn haku käynnistyy vain, jos valitset levyn ja käynnistät haun itse. Valitse erikseen viimeaikaiset tallenteet, mediakirjaston indeksointi, kansioiden seuranta tai uusimman tallenteen lataus käynnistyksessä. Seuranta ei käynnistä automaattista vientiä. Avaa ohjattu käyttöönotto uudelleen **Ohje → Ohjattu käyttöönotto…**.
 
 Avaa **Ohje → Pikaopas…**, jos haluat ohjeet FFmpeg-asennukseen ja ensimmäisen leikkeen tekoon ilman internetyhteyttä. **Ohje → Opastettu kierros…** korostaa editorin painikkeita vaihe kerrallaan. Kierroksen voi keskeyttää tai aloittaa alusta milloin vain. Se ei muokkaa tallenteita eikä käynnistä vientiä.
 
@@ -22,7 +24,7 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 
 ## Aloita tästä
 
-1. Avaa [uusin julkaisu](https://github.com/Janicxz/JVT/releases/latest). Jos julkaisussa on `JVT-Windows-Setup.exe`, voit asentaa sen omalle käyttäjätilillesi ilman järjestelmänvalvojan oikeuksia. Vaihtoehtoisesti pura `JVT-Windows-Portable.zip` kansioon, johon voit kirjoittaa tiedostoja.
+1. Lataa [Windows-asennusohjelma](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Setup.exe) tai [siirrettävä ZIP-paketti](https://github.com/Janicxz/JVT/releases/latest/download/JVT-Windows-Portable.zip). Asennusohjelma ei vaadi järjestelmänvalvojan oikeuksia. Jos valitsit ZIPin, pura se kansioon, johon voit kirjoittaa tiedostoja.
 2. Asenna FFmpeg alla olevan ohjeen mukaan ja käynnistä `JVTWpf.exe`.
 3. Ota suomi käyttöön valitsemalla **View → Language → Suomi**. Tallenna mahdolliset keskeneräiset työt ja käynnistä JVT uudelleen. Voit palata englantiin samasta valikosta.
 4. Vedä tallenne esikatseluun. Merkitse leikkeen alku näppäimellä **I** ja loppu näppäimellä **O**. Lisää leike jonoon näppäimellä **X**. Toista tarvittaessa.
@@ -46,9 +48,17 @@ Jos haluat viedä muun alueen muuttamatta jonoa, valitse **Tiedosto → Vie nyky
 
 JVT tallentaa keskeneräiset muokkaukset oletuksena paikallisesti. Käynnistyksen jälkeen **Palauta muokkaus** avaa tallenteen, rajausmerkit, pysäytetyn toistokohdan, jonon ja leikkeiden asetukset. **Ei nyt** säilyttää kopion kohdassa **Tiedosto → Palauta** ja keskeyttää automaattitallennuksen. Jos et halua automaattista palautuskopiota, poista **Tallenna palautuskopio automaattisesti** käytöstä muokkaustyökaluissa. Alkuperäinen video ja erikseen tallennettu istunto säilyvät ennallaan.
 
+## Äänen mykistys tai piippaus valitulla alueella
+
+Valitse edistyneessä näkymässä jonossa oleva leike, avaa **Äänimikseri**, valitse lähderaita ja avaa **Ajastetut äänipeitot**. Anna alku ja loppu sekunteina rajatun leikkeen alusta normaalinopeudella. Valitse mykistys tai piippaus ja ota mikserin asetukset käyttöön. Peitto säilyy samassa kohdassa alkuperäistä tallennetta, vaikka rajaat tai jaat leikettä tai muutat sen nopeutta. Tarkista peitto äänen esikatselussa tai renderöidyssä esikatselussa. Tavallinen toisto käyttää alkuperäistä ääntä. Toiminto ei tunnista arkaluontoista sisältöä automaattisesti eikä takaa anonymiteettiä. Kuuntele valmis vientitiedosto ennen jakamista.
+
 ## Valmiiden vientitiedostojen jakaminen
 
+Pikaviennin jälkeen voit kopioida tai vetää uusimmat tiedostot toiseen sovellukseen suoraan vientiriviltä. Jos otat käyttöön asetuksen **Kopioi viety video leikepöydälle**, onnistunut pikavienti kopioi kaikki valmistuneet tiedostot automaattisesti. Asetus on oletuksena pois päältä eikä koske tausta- tai erävientejä tai keskeytyneitä vientejä.
+
 Valitse **Viennin tulokset** -ikkunassa yksi tai useita tiedostoja Ctrl- tai Shift-näppäimellä. **Kopioi videotiedosto** tai **Ctrl+C** tulosluettelossa kopioi leikepöydälle Windowsin tiedostoluettelon lataamatta videoita muistiin. Voit myös vetää valitut tiedostot toiseen sovellukseen. Liittäminen ja pudottaminen toimivat vain sovelluksissa, jotka tukevat Windowsin tiedostomuotoista leikepöytää tai pudotusta. **Kopioi tiedostopolku** kopioi polun tekstinä, ja **Avaa kohdekansio** avaa tiedostot Resurssienhallinnassa.
+
+JVT näyttää lyhyen ilmoituksen, kun itse käynnistämäsi vienti valmistuu, eikä avaa erillistä tulosikkunaa. Jos automaattinen kopiointi on käytössä, ilmoitus kertoo, onnistuiko kopiointi leikepöydälle. Ilmoitukset voi poistaa käytöstä kohdasta **Asetukset → Ilmoita, kun vienti valmistuu**. Valmiit tiedostot löytyvät edelleen vientihistoriasta. JVT näyttää ilmoitukset oletuksena Windowsin ilmoitusalueella ilman ääntä ja noudattaa Windowsin ilmoitusasetuksia. Jos haluat nähdä ilmoitukset muokkauksen aikana JVT-ikkunassa, poista **Asetukset → Käytä Windowsin ilmoituksia** käytöstä. Seurantakansion automaattisista vienneistä ei tule ilmoitusta.
 
 ## Työtila
 
@@ -58,7 +68,7 @@ Valitse **Näytä → Irrota lähde-esikatselu…**, jos haluat siirtää videon
 
 ## Toistoväli ja avainruudut
 
-**Toista merkitty väli** toistaa lähde-esikatselussa leikkeen alku- ja loppumerkin välin. Tauolla voit tarkastella myös välin ulkopuolisia ruutuja. **Edellinen avainruutu** ja **Seuraava avainruutu** siirtävät toistokohtaa. Aikajanalla varmennetut avainruudut näkyvät violetteina vinoneliöinä.
+**Toista merkitty väli** toistaa lähde-esikatselussa leikkeen alku- ja loppumerkin välin. Tauolla voit tarkastella myös välin ulkopuolisia ruutuja. **Edellinen avainruutu** ja **Seuraava avainruutu** siirtävät toistokohtaa. Aikajanalla varmennetut avainruudut näkyvät violetteina vinoneliöinä. Jos tallenteessa on useita ääniraitoja, valitse aikajanalla aaltomuotona näytettävä raita. Valinta ei muuta viennin äänimiksausta.
 
 **Kohdista avainruutuihin** on oletuksena pois päältä. Kun se on käytössä, JVT näyttää alku- tai loppumerkille sekä pyydetyn että käytetyn kohdan. Jos avainruutuja ei voitu tarkistaa, tarkat leikkaukset toimivat silti. **Tarkista pikavienti** tarkistaa lähteen ja aloituskohdan. JVT tarkistaa tuloksen ja yhdistettävien leikkeiden yhteensopivuuden vielä viennin aikana.
 
@@ -133,7 +143,7 @@ Valitse yksi leike ja valitse pikavalikosta **Kopioi ominaisuudet**. Valitse koh
 
 ## Leikkeiden äänekkyyden tasaus
 
-Avaa **Analysoi äänekkyys…** leikkeen tiedoista tai äänimikseristä. **Analysoi jonon äänekkyys…** mittaa kaikki vietäviksi tai yhdistettäviksi merkityt leikkeet. Valitse tavoite (−30…−10 LUFS) ja huippuraja (−9…−1 dBTP). Tarkista mittaukset ja ehdotettu vahvistus ennen hyväksymistä. Analyysin voi peruuttaa ja vahvistuksen kumota tai poistaa.
+Avaa **Analysoi äänekkyys…** leikkeen tiedoista tai äänimikseristä. **Analysoi jonon äänekkyys…** mittaa kaikki vietäviksi tai yhdistettäviksi merkityt leikkeet. Kun teet koostetta, merkitse siihen tulevat leikkeet yhdistettäviksi ja valitse vientiasetusten vierestä **Tasaa koosteen äänenvoimakkuus…**. Tarkista arvioidut äänekkyydet ennen säädön hyväksymistä. Oletusarvot ovat −16 LUFS ja −1 dBTP. Äänettömät ja hyvin lyhyet leikkeet jäävät ennalleen. Jos leikkeessä on erillisiä vientiraitoja, yhdistä ne ensin äänimikserissä. Valitse tavoite (−30…−10 LUFS) ja huippuraja (−9…−1 dBTP). Tarkista mittaukset ja ehdotettu vahvistus ennen hyväksymistä. Analyysin voi peruuttaa ja vahvistuksen kumota tai poistaa.
 
 JVT mittaa vietävän miksauksen leikkausväliltä häivytysten ja nopeuden muutoksen jälkeen. Se jättää AAC-koodaukselle 1,5 dB varaa ja tarkistaa koodatun leikkeen ennen julkaisua. Hiljaisesta tai alle 0,4 sekunnin leikkeestä ei välttämättä saada tulosta. Vahvistus ei muuta lähdetiedostoa, mutta edellyttää uudelleenkoodausta. Analysoi uudelleen, jos tallenne, leikkausväli tai ääniasetukset muuttuvat.
 
@@ -146,7 +156,16 @@ Kestopalkki huomioi nopeusmuutokset. Napsauta palkkia siirtyäksesi vastaavaan k
 
 ### Pikanäppäimet
 
-Valitse **Asetukset → Pikanäppäimet…**. Etsi komento, valitse se ja anna uusi pikanäppäin. Muutokset tulevat käyttöön tallennettaessa. Voit palauttaa yhden komennon tai kaikki oletukset. Tekstikenttien ja valikoiden tavalliset näppäimet säilyvät ennallaan.
+Valitse **Asetukset → Pikanäppäimet…**. Näet valitun profiilin pikanäppäimet
+ennen tallentamista ja voit muokata niitä. **JVT** on oletusprofiili, joka
+säilyttää aiemmat näppäinvalinnat. **Premiere-tyylinen** profiili säilyttää
+välilyönnin, I/O:n ja vasemman/oikean nuolinäppäimen toistoa, merkintää ja
+ruuduttaista siirtymistä varten. Shift+I/O siirtää merkittyyn alkuun tai loppuun,
+ja Ctrl+Shift+Z tekee perutun toiminnon uudelleen. Sekunnin siirtymät, leikkeiden
+jonotus ja vienti toimivat kuten JVT:ssä, eivät kuten Premieressä. Profiilien
+muutokset tallennetaan erikseen. Palauta valitun profiilin alkuperäiset
+näppäimet painikkeella **Palauta profiilin oletukset**. Tekstikenttien ja
+valikoiden tavalliset näppäimet säilyvät ennallaan.
 
 ## Laatuperusteinen koodaus
 
@@ -157,6 +176,8 @@ Vientiasetuksissa voit valita **Laatuperusteinen koodaus** kiinteän bittinopeud
 H.264 säilyy oletusvalintana jakamista varten. HEVC- ja AV1-viennissä voi käyttää testattua NVIDIA-, AMD- tai Intel-laitteistokoodainta tai ohjelmistokoodausta. Jos laitteistokoodaus epäonnistuu, sallittu varakoodaus käyttää samaa koodekkia. Tulostiedosto on MP4, ja kokoraja tarkistetaan viennin jälkeen. Vanhemmat soittimet ja nykyinen JVT:n esikatselu eivät välttämättä toista kaikkia HEVC- tai AV1-tallenteita.
 
 ## Erävienti
+
+Valitse vientiesiasetuksen vierestä **WebM (.webm)**, jos haluat viedä yksittäisen leikkeen, koko tallenteen tai koosteen WebM-tiedostoksi. WebM on valittavissa myös eräviennissä. Vienti käyttää ohjelmistokoodausta (VP9 ja Opus) ja vaatii FFmpeg-versiolta WebM-paketoinnin sekä `libvpx-vp9`- ja `libopus`-koodaimet. WebM-viennissä ei voi käyttää kokorajaa tai pikakopiointia. Valitse MP4, jos tarvitset Discordin kokorajan.
 
 Valitse tallenteet viimeisimpien tallenteiden luettelosta ja avaa **Erävienti…**. Leikejonosta voit viedä valitun leikkeen useassa muodossa valitsemalla **Useita tiedostomuotoja…**. MP4 käyttää valittua vientiesiasetusta, ja GIF- ja WebP-animaatioilla on omat asetuksensa. Tiedostot nimetään yksilöllisesti, eikä aiempia vientejä korvata.
 
